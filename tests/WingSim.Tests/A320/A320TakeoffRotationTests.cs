@@ -19,8 +19,16 @@ namespace WingSim.Tests.A320;
 /// strike. Before 1.8: 5.2–6.8°/s and 1.6–2.1 s. The FCTM's 3.0 ± 0.5°/s, 3–5 s and 7–10° are not met (research 14
 /// FECHA 1.8 🟡): the elevator is DATCOM's and passes CS 25.107(e) with one engine out (<see cref="EngineOutFullStickStillRotates"/>),
 /// so the rest points at the sidestick-to-elevator law, linear here as in FlightGear's a320-fcs.xml (±0.02 dead band);
-/// no published Airbus sidestick order curve was found to shape it (backlog 08 §12). The bands below are the measured
-/// physics, guarding it against drift.
+/// no published Airbus sidestick order curve was found to shape it (backlog 08 §12; the FCOM's ground mode is described
+/// as a direct relationship between stick and elevator deflection).
+/// </para>
+/// <para>
+/// Two kinds of test, kept apart. Hard criteria: no tail strike and the ground attitude below the 11.7° limit with the
+/// FCTM's stick (<see cref="FctmStickRotationClearsTheTail"/>), and CS 25.107(e)'s engine-out rotation of at least 3°/s
+/// (<see cref="EngineOutFullStickStillRotates"/>). Characterisation (drift) guards, named so: they pin the measured,
+/// off-target values of the open FECHA 1.8 🟡 criteria and print the FCTM's targets beside them, so a change in the
+/// aircraft shows up; they are not acceptance (<see cref="FctmStickRotationCharacterisation"/>,
+/// <see cref="FctmStickMeanRotationRateCharacterisation"/>, <see cref="Northwest985NoseLiftCharacterisation"/>).
 /// </para>
 /// </summary>
 public sealed class A320TakeoffRotationTests(ITestOutputHelper output)
@@ -87,33 +95,52 @@ public sealed class A320TakeoffRotationTests(ITestOutputHelper output)
         return data;
     }
 
+    /// <summary>
+    /// Hard criterion: the FCTM's 2/3 stick held from VR never strikes the tail, and the ground attitude stays below the
+    /// 11.7° limit with the main gear compressed (FCOM), in every CONF, CG and mass.
+    /// </summary>
     [Theory]
     [MemberData(nameof(Cases))]
-    public void FctmStickRotation(int conf, double cgPercentMac, double massT)
+    public void FctmStickRotationClearsTheTail(int conf, double cgPercentMac, double massT)
+    {
+        var r = HeldStick(conf, cgPercentMac, massT * 1000);
+        output.WriteLine($"CONF {A320Takeoff.Conf(conf)}, {cgPercentMac} % MAC, {massT} t, 2/3 stick held: max pitch on the ground " +
+                         $"{r.MaxGroundPitch:0.0}° (limit 11.7°), tail strike {r.TailStrike}");
+        Assert.False(r.TailStrike, "tail strike");
+        Assert.InRange(r.MaxGroundPitch, 5, 11.7);
+    }
+
+    /// <summary>
+    /// Characterisation (drift) guard of the open research 14 FECHA 1.8 🟡 criterion, not acceptance: the FCTM wants ≈ 3°/s
+    /// (3.0 ± 0.5), 3–5 s from VR to the lift-off and 7–10° at the lift-off; the model, measured 2026-10-16, rotates at
+    /// 3.50–5.16°/s, lifts off 1.8–2.8 s after VR at 6.8–8.4°. The bands pin those values.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void FctmStickRotationCharacterisation(int conf, double cgPercentMac, double massT)
     {
         var r = HeldStick(conf, cgPercentMac, massT * 1000);
         output.WriteLine($"CONF {A320Takeoff.Conf(conf)}, {cgPercentMac} % MAC, {massT} t: THS {r.Ths:0.00}° UP, 2/3 stick held: rotation " +
-                         $"{r.Rate:0.00}°/s, VR to lift-off {r.VrToLiftoff:0.00} s, lift-off {r.LiftoffPitch:0.0}°, max pitch on the ground " +
-                         $"{r.MaxGroundPitch:0.0}°, tail strike {r.TailStrike}");
-        Assert.False(r.TailStrike, "tail strike");
-        Assert.InRange(r.MaxGroundPitch, 5, 11.7);
+                         $"{r.Rate:0.00}°/s (FCTM 3.0 ± 0.5), VR to lift-off {r.VrToLiftoff:0.00} s (FCTM 3–5), lift-off {r.LiftoffPitch:0.0}° " +
+                         $"(FCTM 7–10) [FECHA 1.8 🟡, drift guard]");
         Assert.InRange(r.Rate, 3.2, 5.5);
         Assert.InRange(r.VrToLiftoff, 1.6, 3.1);
         Assert.InRange(r.LiftoffPitch, 6.5, 9.0);
     }
 
     /// <summary>
-    /// Averaged over the 18 cases: 4.27°/s measured after FECHA 1.8 (the FCTM's 3°/s is not met, see the class summary);
-    /// ± 0.3 guards the physics against drift.
+    /// Characterisation (drift) guard of the open research 14 FECHA 1.8 🟡 criterion, not acceptance: averaged over the
+    /// 18 cases the FCTM's stick should give 3.0 ± 0.5°/s; measured 2026-10-16, 4.27°/s; ± 0.3 pins it.
     /// </summary>
     [Fact]
-    public void FctmStickMeanRotationRate()
+    public void FctmStickMeanRotationRateCharacterisation()
     {
         var cases = Cases().Select(c => ((int)c[0], (double)c[1], (double)c[2])).ToArray();
         var rates = new double[cases.Length];
         Parallel.For(0, cases.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
             rates[i] = HeldStick(cases[i].Item1, cases[i].Item2, cases[i].Item3 * 1000).Rate);
-        output.WriteLine($"rotation with 2/3 stick held: {rates.Average():0.00}°/s on average, {rates.Min():0.00}–{rates.Max():0.00}°/s");
+        output.WriteLine($"rotation with 2/3 stick held: {rates.Average():0.00}°/s on average (FCTM 3.0 ± 0.5), {rates.Min():0.00}–{rates.Max():0.00}°/s " +
+                         "[FECHA 1.8 🟡, drift guard]");
         Assert.Equal(4.27, rates.Average(), 0.3);
     }
 
@@ -147,11 +174,12 @@ public sealed class A320TakeoffRotationTests(ITestOutputHelper output)
     /// thrust line 0° (fan axis), nacelles +5 kN·m, fuselage Munk +16 kN·m, tail in ground effect, gear drag. The leading
     /// candidate is the jet-induced downwash at the THS at TOGA, bounded at 5.4° at 110 kt in still air (Ricou–Spalding)
     /// and plausibly 1–2° in the moving stream; it needs a validation source before it enters the model (backlog 08 §12).
-    /// Guarded here: the mis-set THS unloads the nose gear by itself between 100 kt and VR.
+    /// Characterisation (drift) guard of that open FECHA 1.8 🟡 criterion, not acceptance: the nose gear unloads for good
+    /// between 100 kt and VR (the FDR and the crew's ≤ 100 kt is printed beside it).
     /// </para>
     /// </summary>
     [Fact]
-    public void Northwest985MisSetThsUnloadsTheNoseGearBeforeVr()
+    public void Northwest985NoseLiftCharacterisation()
     {
         const double massKg = 69600, cg = 37.6, misSetThs = 1.7;
         var profile = A320Takeoff.Create(1.13, cg);
@@ -186,7 +214,7 @@ public sealed class A320TakeoffRotationTests(ITestOutputHelper output)
         }
         output.WriteLine($"NW985: THS {misSetThs:0.0}° UP at {cg} % MAC (the correct setting 1.7° DN), VR {vr:0} KCAS: " +
                          $"the nose gear unloads for good at {unloaded:0} kt and the nose rises 1° at {noseLift:0} kt " +
-                         $"(NTSB: ≈ 100 kt or below; FECHA 1.8 acceptance 100–115 kt)");
+                         $"(NTSB: ≈ 100 kt or below; FECHA 1.8 acceptance 100–115 kt) [FECHA 1.8 🟡, drift guard]");
         output.WriteLine($"  each second, KCAS:nose gear kN/pitch rise °: {string.Join(" ", trace)}");
         Assert.InRange(unloaded, 100, vr);
     }
