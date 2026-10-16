@@ -35,8 +35,8 @@ public sealed class GlobeTerrainRenderer : IDisposable
     /// Palette slots 9–14 of TerrainMaterial.fxh (linear albedo): weathered rock (granite/gneiss and andesite
     /// screes, ~0.1), old snow (~0.8), the diffuse body of deep sea water (~0.01, blue-green) and of
     /// shallow water over sand (seabed attenuated by a few metres of water); 13–14 are the mean colours of the
-    /// grass detail textures (the material divides by them so near and far agree; texture, not uniforms, to
-    /// spare ps_3_0 constant registers).
+    /// grass detail textures (the material divides by them so near and far agree; they live in the palette texture
+    /// with the other slots).
     /// </summary>
     public static readonly Vector3[] ExtraPalette =
     [

@@ -108,6 +108,34 @@ public sealed class FieldSourceTests : IDisposable
         Assert.Null(none.Field);
     }
 
+    /// <summary>
+    /// <c>--weather-snapshot</c>: a frozen copy of the cache replayed through <see cref="OfflineHttpHandler"/> with the
+    /// simulated time as the source's clock gives the cached cycle at the flight's time, sends nothing out and leaves the
+    /// snapshot's files as they were (no download written, no cycle trimmed), on any later day.
+    /// </summary>
+    [Fact]
+    public async Task FrozenSnapshotReplaysOfflineAndStaysUntouched()
+    {
+        using (var handler = new FakeNomads(online: true))
+        using (var source = new GfsFieldSource(_cache, new HttpClient(handler), () => Cycle.AddHours(6)))
+            await source.FetchFieldAsync(new WeatherFieldRequest(Region, Cycle.AddMinutes(10), Cycle.AddMinutes(50)));
+        var before = Directory.GetFiles(_cache, "*", SearchOption.AllDirectories)
+            .Select(f => (f, File.GetLastWriteTimeUtc(f), new FileInfo(f).Length)).OrderBy(x => x.f).ToArray();
+
+        var flight = Cycle.AddMinutes(30);
+        using var client = OfflineHttpHandler.CreateClient();
+        using var replay = new GfsFieldSource(_cache, client, () => flight);
+        var result = await replay.FetchFieldAsync(new WeatherFieldRequest(Region, flight, flight.AddMinutes(20)));
+        Assert.Equal(WeatherFieldOrigin.Cache, result.Origin);
+        Assert.Equal(Cycle, result.Field!.Cycle);
+        Assert.True(result.Field.Contains(-20, -47));
+
+        var after = Directory.GetFiles(_cache, "*", SearchOption.AllDirectories)
+            .Select(f => (f, File.GetLastWriteTimeUtc(f), new FileInfo(f).Length)).OrderBy(x => x.f).ToArray();
+        Assert.Equal(before, after);
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://nomads.ncep.noaa.gov/")));
+    }
+
     [Fact]
     public void FieldIsNotStaleInsideItsTimes()
     {

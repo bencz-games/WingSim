@@ -10,8 +10,8 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// under (its shadow on the apron, self-shadowing of the airframe) and its own landing, turnoff and taxi lamps (the
 /// nose gear and engines in their beams). Each frame the <see cref="LightingSettings.LocalShadowSlots"/> shadow-casting
 /// lights of the shading budget that light the aircraft most get a perspective map in a 2 × 1 atlas of
-/// <see cref="LightingSettings.LocalShadowSize"/>² tiles (R32F, linear depth along the light's view axis, its own depth buffer; DesktopGL cannot
-/// sample depth textures). Two slots is what the aircraft and pavement shaders' constant files hold. Only the focus
+/// <see cref="LightingSettings.LocalShadowSize"/>² tiles (R32F, linear depth along the light's view axis, its own depth buffer; MonoGame's API has
+/// no sampled depth texture, see <see cref="ShadowCascades"/>). Two slots is what the aircraft and pavement shaders' constant files hold. Only the focus
 /// object (the aircraft) casts: a map from a floodlight is the cone from the mast through the aircraft's bounding
 /// sphere, which contains every point its shadow can fall on; a lamp on the aircraft looks along its beam over its whole
 /// cutoff cone (up to <see cref="MaxLampHalfAngle"/>), since outside its map it lights everything, through the airframe.

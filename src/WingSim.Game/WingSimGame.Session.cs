@@ -267,6 +267,10 @@ public sealed partial class WingSimGame
             _setup.Weather = _setup.Weather with { SurfaceWind = new SurfaceWindSpec(wind.FromDeg, wind.Knots) };
             _setup.WeatherWindFollowsRunway = false;
         }
+        // --real-weather and --weather-snapshot: the setup's own switch is on, as when the user turns it on in the menu
+        // (the weather page then shows the report in force, not the preset's).
+        if (_options.RealWeather && !_setup.Weather.RealWeather)
+            _setup.Weather = _setup.Weather with { RealWeather = true };
         _weatherApplied = _setup.Weather;
     }
 

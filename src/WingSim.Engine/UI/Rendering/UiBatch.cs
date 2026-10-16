@@ -489,10 +489,11 @@ public sealed class UiBatch : IDisposable
         long start = System.Diagnostics.Stopwatch.GetTimestamp();
         Quads += _quads;
         _vb.SetData(_vertices, 0, _quads * 4, SetDataOptions.Discard);
-        // Rebind everything explicitly. MonoGame (DesktopGL) skips a binding when the same object is set again,
-        // but buffer and texture creation, SetData and GetData elsewhere (background-load uploads, thumbnail
-        // read-backs) bind GL objects behind its cache: a stale GL_ELEMENT_ARRAY_BUFFER from a model upload drew
-        // the UI's vertices with the model's indices (torn loading screen). null-then-set forces the real binds.
+        // Rebind everything explicitly. MonoGame skips a binding when the same managed object is set again, but a
+        // discarding SetData (just above) swaps the native buffer behind the managed one (the runtime hands out a free
+        // buffer while the GPU still reads the old), and the uploads, installs and read-backs of the frame's GPU work
+        // point change device state around it; with the OpenGL backend a stale index buffer drew the UI's vertices with
+        // a model's indices (torn loading screen). null-then-set forces the real binds.
         _device.SetVertexBuffer(null);
         _device.SetVertexBuffer(_vb);
         _device.Indices = null;

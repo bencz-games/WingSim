@@ -241,8 +241,9 @@ public sealed class TerrainRenderer : IDisposable
     /// </summary>
     /// <summary>
     /// Writes the airport ground's height (flattened runway profiles, blend ring) into the grid vertices for
-    /// the camera's position: MojoShader has no vertex texture fetch, so the vertex shader reads it from the
-    /// position's y instead of the height raster. ~15 000 bilinear samples, once per camera move; no allocation.
+    /// the camera's position: the vertex shader reads it from the position's y, so the flat airfield's grid needs no
+    /// height texture (SM 6.0 could fetch one in the vertex shader; this test world keeps the CPU path, which costs
+    /// ~15 000 bilinear samples once per camera move and allocates nothing).
     /// </summary>
     private void UpdateHeights(Vec3d camera)
     {

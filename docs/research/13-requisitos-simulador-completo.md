@@ -1076,7 +1076,7 @@ uma: implementada, em andamento ou especificada).
 | R1 | helicóptero, tiltrotor, eVTOL | [R1-rotorcraft-tiltrotor-evtol.md](14-specs/R1-rotorcraft-tiltrotor-evtol.md) |
 | T1 | tráfego IA, tráfego ao vivo, veículos de solo, *pushback* | [T1-trafego-ia-e-veiculos-de-solo.md](14-specs/T1-trafego-ia-e-veiculos-de-solo.md) |
 | T2 | serviços de tráfego aéreo (ATC) | [T2-ats-controle-de-trafego.md](14-specs/T2-ats-controle-de-trafego.md) |
-| Visual (pesquisa 11) | vegetação (W5), glória (E8), luzes de obstáculo (W5); o resto (adaptação local, GI, SSR, *motion blur*, estradas 3D…) | **V1, a especificar** (índice da pesquisa 14) |
+| Visual (pesquisa 11) | vegetação (W5), glória (E8), luzes de obstáculo (W5); o resto (adaptação local, GI, SSR, *motion blur*, estradas 3D…) | **[V1](14-specs/V1-paridade-visual.md)**, especificada 2026-10-16 (nuvens e meio: [N1](14-specs/N1-nuvens-e-meio-participante.md)) |
 | FECHA | defeitos abertos das frentes dadas como concluídas (revisão de 2026-10-16) | [FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) |
 
 ---

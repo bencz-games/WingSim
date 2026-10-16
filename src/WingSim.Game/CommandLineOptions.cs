@@ -215,6 +215,14 @@ public sealed class CommandLineOptions
     public bool RealWeather { get; private set; }
 
     /// <summary>
+    /// <c>--weather-snapshot DIR</c>: real weather frozen in a copy of the weather cache (METARs, TAFs, winds aloft and the
+    /// <c>gfs</c>/<c>ecmwf</c> field subsets, e.g. <c>data/cache/parity/weather/sbrj-2026-10-16T0609Z</c>), read offline:
+    /// no request leaves the machine and nothing in DIR is written or trimmed. Implies <see cref="RealWeather"/>. The
+    /// owner's real weather changes every hour; a capture scene of it must replay the same weather on any day (FECHA 4.13).
+    /// </summary>
+    public string? WeatherSnapshot { get; private set; }
+
+    /// <summary>
     /// <c>--weather-field gfs|ecmwf|off</c>: the global model behind real weather (research 14 B1): the 4D field each
     /// aircraft samples at its own position, corrected by the METARs (default: the menu's choice, GFS).
     /// </summary>
@@ -263,7 +271,9 @@ public sealed class CommandLineOptions
     /// <summary>
     /// <c>--dump-frames dir</c>: saves every frame of a scripted run as <c>dir/frame_NNN.png</c> (with
     /// <c>--frames N</c>), simulating and rendering with a fixed 1/60 s step so runs with different
-    /// settings show the same instants (temporal stability and AA comparisons).
+    /// settings show the same instants (temporal stability and AA comparisons). With <c>--ui-screenshot</c> it records the
+    /// menu screen as the user sees it (the setup preview behind the panels, in real time): <c>--frames N</c> frames once
+    /// the preview and its terrain have settled, with the same flicker metric (<c>--check-flicker</c>).
     /// </summary>
     public string? DumpFramesPath { get; private set; }
 
@@ -565,6 +575,12 @@ public sealed class CommandLineOptions
                 case "--cloud-seed": o.CloudSeed = int.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--metar": o.Metar = Next(); break;
                 case "--real-weather": o.RealWeather = true; break;
+                case "--weather-snapshot":
+                    o.WeatherSnapshot = Path.GetFullPath(Next());
+                    if (!Directory.Exists(o.WeatherSnapshot))
+                        throw new ArgumentException($"--weather-snapshot: no directory '{o.WeatherSnapshot}'.");
+                    o.RealWeather = true;
+                    break;
                 case "--weather-field":
                     o.WeatherField = Next().ToLowerInvariant();
                     if (o.WeatherField is not ("gfs" or "ecmwf" or "off"))

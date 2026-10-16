@@ -5,8 +5,8 @@ energy of the luminance in a box, mean |I(y) − (I(y−1) + I(y+1)) / 2| in 8-b
 
 The parity scene terrain-pass (tools/parity/capture.sh: a 737 flying past the hills of Rio at 900 ft, 17:30) has the sea
 beside a hill's silhouette at 1240 385 1420 440; its SMAA twin terrain-pass-smaa (no history) measures the same box's
-own texture. Research 12, "Cortina hachurada ao lado de morros": TAA 1.96 (SMAA 0.82, DesktopGL 1.45) before the
-history trust, 0.90 after. compare.py prints the box for both scenes.
+own texture. Research 12, "Cortina hachurada ao lado de morros": TAA 1.96 (SMAA 0.82) before the history trust, 0.90
+after. compare.py prints the box for both scenes.
 """
 import sys
 

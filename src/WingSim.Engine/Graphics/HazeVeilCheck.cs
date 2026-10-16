@@ -6,8 +6,8 @@ namespace WingSim.Engine.Graphics;
 /// Regression check for the aerial-perspective "veil": in the <c>debug-haze</c> lighting view every lit surface
 /// is the same grey before the atmosphere, and over a few hundred metres the atmosphere changes it by well
 /// under 1 %. So the near surfaces (aircraft, runway) must read the same just above and just below the
-/// camera's eye level; a bug that adds the ground-path in-scatter below the horizon (MojoShader turning
-/// 2/R into 0.0) makes the lower half markedly brighter. Used by <c>--check-haze</c> on the real GPU.
+/// camera's eye level; a bug that adds the ground-path in-scatter below the horizon (the first one was a shader
+/// compiler turning 2/R into 0.0) makes the lower half markedly brighter. Used by <c>--check-haze</c> on the real GPU.
 /// </summary>
 public static class HazeVeilCheck
 {

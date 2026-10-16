@@ -5,9 +5,10 @@ using System.Runtime.ExceptionServices;
 namespace WingSim.Game;
 
 /// <summary>
-/// GPU work posted by loader threads and run on the main (GL) thread between frames under a time budget, so
-/// a background load uploads many textures and buffers per frame while the window keeps rendering. MonoGame
-/// would otherwise marshal each GL call separately, one per frame.
+/// GPU work posted by loader threads and run on the main (render) thread between frames under a time budget, so
+/// a background load uploads many textures and buffers per frame while the window keeps rendering. The runtime records
+/// every GPU call into the frame's command buffer, which only the render thread touches (the fork's off-thread storage
+/// uploads excepted); MonoGame would otherwise marshal each call onto it separately.
 /// </summary>
 internal sealed class MainThreadWork
 {

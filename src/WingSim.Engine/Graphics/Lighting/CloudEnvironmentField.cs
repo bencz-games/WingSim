@@ -6,7 +6,8 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// <summary>
 /// What the cloud layers change in the probe's environment, for the diffuse spherical harmonics. The
 /// specular map gets the clouds from the GPU (CloudRenderer.EnvironmentClouds); reading that map back for
-/// the SH stalled the GL pipeline for ~10 ms every update, so the diffuse part uses the layers analytically
+/// the SH stalls the pipeline (a GetData submits and waits for the frame; ~10 ms per update when measured with the
+/// OpenGL backend), so the diffuse part uses the layers analytically
 /// instead: a direction that meets the nearest layer below the probe sees its sunlit top, one that meets
 /// the nearest layer above sees its base, each with the layer's coverage. A thick cumulus deck reflects about
 /// 80 % of the light falling on it and transmits about 20 % (albedo of optically thick water cloud), spread

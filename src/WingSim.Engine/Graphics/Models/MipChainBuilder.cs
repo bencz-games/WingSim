@@ -7,8 +7,10 @@ namespace WingSim.Engine.Graphics.Models;
 public readonly record struct MipLevel(int Width, int Height, byte[] Rgba);
 
 /// <summary>
-/// Decodes embedded PNG/JPEG images and builds full mip chains on the CPU, because MonoGame DesktopGL can
-/// neither generate mips for runtime-created textures nor store sRGB textures. Each
+/// Decodes embedded PNG/JPEG images and builds full mip chains on the CPU: every level is block-compressed on the CPU
+/// at load (<see cref="BlockCompressor"/>), MonoGame's API generates mips only for render targets, and the colour maps
+/// are filtered in linear light and stored encoded (the shaders decode them), as the textures of the rest of the scene
+/// are. Each
 /// <see cref="TextureKind"/> is filtered the way it is interpreted:
 /// <list type="bullet">
 /// <item><b>sRGB colour</b>: averaged in linear light (decode → box filter → exact sRGB encode); averaging

@@ -110,7 +110,7 @@ float4 PS_Prefilter(FullscreenOut i) : SV_Target0
     float weight = 0;
     [loop] for (uint s = 0; s < PrefilterSamples; s++)
     {
-        // Fibonacci set (u1 stratified, u2 = s·φ⁻¹ mod 1): the same samples the DesktopGL prefilter used.
+        // Fibonacci set (u1 stratified, u2 = s·φ⁻¹ mod 1): low discrepancy, deterministic (no temporal noise).
         float u1 = (s + 0.5) / PrefilterSamples;
         float u2 = frac(s * 0.61803398875);
         float cosTheta = sqrt((1.0 - u1) / (1.0 + (a * a - 1.0) * u1));

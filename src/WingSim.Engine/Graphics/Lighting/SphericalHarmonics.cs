@@ -9,7 +9,7 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// cosine, L2 reproduces it within a few per cent on average (Ramamoorthi &amp; Hanrahan 2001, "An
 /// Efficient Representation for Irradiance Environment Maps"), so the lit shaders evaluate 9 MADs per
 /// channel instead of sampling a cubemap. The projection runs on the CPU from the same sky tables the
-/// GPU samples: no read-back, no loops near the SM3 limits.
+/// GPU samples, so it needs no read-back (a <c>GetData</c> submits and waits for the frame).
 /// <para>
 /// Basis order and constants match <c>ShIrradiance</c> in <c>Lighting.fxh</c>; directions are any unit
 /// vector in render space (x east, y up, z south).

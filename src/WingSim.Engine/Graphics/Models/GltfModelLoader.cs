@@ -24,8 +24,8 @@ public sealed record GltfLoadOptions
     /// <summary>
     /// Runs a block of GPU work (one texture with its mips, one primitive's buffers) on the graphics thread and
     /// waits for it. Null runs it inline. A loader thread passes a budgeted main-thread queue here, so the CPU
-    /// work stays on the worker while the uploads go through in batches instead of one marshalled GL call per
-    /// frame (MonoGame's fallback when GL is touched from another thread).
+    /// work stays on the worker while the uploads go through in batches on the render thread, the one that records
+    /// the frame's command buffer (MonoGame would otherwise marshal each call onto it separately).
     /// </summary>
     public Action<Action>? RunOnGraphicsThread { get; init; }
 
@@ -252,7 +252,7 @@ public static class GltfModelLoader
 
     /// <summary>
     /// Composes, decodes and mip-filters every (source, kind) the materials reference — in parallel, CPU
-    /// only — then uploads them on the calling (GL) thread. A source used both as colour and as data is
+    /// only — then uploads them on the calling (render) thread. A source used both as colour and as data is
     /// built twice, because its mips are filtered differently.
     /// </summary>
     private static Dictionary<(TextureSource Source, TextureKind Kind), Texture2D> LoadTextures(GraphicsDevice device, ModelRoot root, List<MaterialDescription> materials,

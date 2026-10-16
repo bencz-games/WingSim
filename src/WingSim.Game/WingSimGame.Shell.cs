@@ -31,6 +31,8 @@ public sealed partial class WingSimGame : ISimulatorShell
     private ThumbnailService _thumbnails = null!;
     private bool _cmdFly, _cmdResume, _cmdSetup, _cmdQuit, _cmdPreview, _cmdLocation, _cmdTime, _cmdWeather, _cmdGraphics, _cmdSave, _cmdBindings;
     private int _shotStage, _shotCounter;
+    private int _menuDumpStart = -1;                    // --ui-screenshot --dump-frames: _shotCounter of the first recorded frame
+    private readonly Stopwatch _menuSettleWatch = new(); // how long the recording has waited for the preview's terrain
     private DisplayResolution[] _resolutions = [];
 
     private void CreateMenus()
@@ -804,6 +806,37 @@ public sealed partial class WingSimGame : ISimulatorShell
                 $"Take-off plan ({label}): {wx.Source} OAT {wx.OatC:0.0} °C QNH {wx.QnhHpa:0.0} wind {wx.WindFromDeg:000}/{wx.WindKt:0} kt; flaps {plan.Selected.Flap.Name}, V1/VR/V2 {plan.Selected.V1:0.0}/{plan.Selected.Vr:0.0}/{plan.Selected.V2:0.0}, assumed {(plan.AssumedTemperatureC is { } t ? t.ToString("0", CultureInfo.InvariantCulture) + " °C" : "none")}, trim {plan.Selected.StabTrim:0.00}{fmc}"));
     }
 
+    /// <summary>
+    /// <c>--ui-screenshot</c> with <c>--dump-frames</c>: records <c>--frames</c> frames of the screen once the preview's
+    /// terrain and city have streamed in (at most <c>--terrain-wait</c> s), as the owner sees the setup preview, and
+    /// prints the flicker metric. Returns true while recording (the final screenshot follows).
+    /// </summary>
+    private bool RecordMenuFrames(string dumpDir)
+    {
+        if (_menuDumpStart < 0)
+        {
+            if (!_menuSettleWatch.IsRunning)
+                _menuSettleWatch.Start();
+            bool settled = _gameWorld.Globe is not { } globe || (globe.IsSettled && (_gameWorld.City?.IsSettled ?? true));
+            if (!settled && _menuSettleWatch.Elapsed.TotalSeconds < _options.TerrainWait)
+                return true;
+            // Let the temporal filters converge on the settled scene before the first recorded frame.
+            _menuDumpStart = _shotCounter + 120;
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"Preview settled after {_menuSettleWatch.Elapsed.TotalSeconds:0.0} s{(settled ? "" : " (terrain wait exceeded)")}"));
+        }
+        int k = _shotCounter - _menuDumpStart;
+        if (k < 0)
+            return true;
+        if (k < _options.ScreenshotFrames)
+        {
+            _capture.RecordMenuFrame(Path.Combine(dumpDir, string.Create(CultureInfo.InvariantCulture, $"frame_{k:000}.png")));
+            return true;
+        }
+        _capture.ReportStability();
+        return false;
+    }
+
     private void PrepareUiScreenshot(string screen)
     {
         _menus.PrepareScreenshot(screen, _options.UiSearch);
@@ -919,6 +952,8 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (screen.StartsWith("setup-globe", StringComparison.Ordinal) && UpdateGlobeShots(screen))
             return;
         if (_shotCounter < 240)
+            return;
+        if (_options.DumpFramesPath is { } dumpDir && RecordMenuFrames(dumpDir))
             return;
         long input = 0, build = 0, submit = 0;
         int allocating = 0;

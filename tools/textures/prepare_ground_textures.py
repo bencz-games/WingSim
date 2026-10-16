@@ -9,9 +9,9 @@ src/WingSim.Game/Content/Textures/Ground:
   <name>_n.jpg        1024², tangent-space normal, OpenGL convention (ambientCG NormalGL)
   <name>_orh.jpg      1024², R = ambient occlusion, G = roughness, B = height (displacement, mean surface
                       at 0.5: parallax occlusion mapping and height-based blending). The `_orm` packing
-                      with the metalness channel (always 0 on the ground) replaced by height: the
-                      pavement shader would otherwise exceed the 16 sampler registers of ps_3_0 next
-                      to the shared lighting samplers.
+                      with the metalness channel (always 0 on the ground) replaced by height: one
+                      texture fewer per material in the pavement shader, whose 16 texture slots per
+                      stage are shared with the lighting's.
 JPEGs of data maps are written with 4:4:4 chroma (no subsampling), so the channels do not bleed.
   asphalt_n.jpg B     sealed-crack mask from the height map of a cracked asphalt scan (normal Z is rebuilt)
 

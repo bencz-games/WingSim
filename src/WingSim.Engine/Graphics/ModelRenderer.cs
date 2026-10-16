@@ -61,10 +61,10 @@ public sealed class ModelRenderer : IDisposable
     });
 
     /// <summary>
-    /// Glass is depth-tested, so it draws with the colour + linear-depth MRT still bound (on DesktopGL,
-    /// rebinding the colour target alone loses the depth test against the opaque pass). Its pixel shader
-    /// only writes COLOR0; target 1 blends Zero/One so the linear depth is left untouched (GL has no
-    /// per-target write mask in MonoGame).
+    /// Glass is depth-tested, so it draws with the colour + linear-depth MRT and the scene's depth buffer still bound
+    /// (one render pass, no target switch). Its pixel shader only writes COLOR0; target 1 blends Zero/One so the
+    /// linear depth is left untouched (the same as a write mask of none, which the fork's independent blend also
+    /// offers).
     /// </summary>
     private static BlendState KeepLinearDepth(BlendState state)
     {

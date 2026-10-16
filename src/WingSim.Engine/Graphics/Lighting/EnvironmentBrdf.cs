@@ -5,8 +5,8 @@ namespace WingSim.Engine.Graphics.Lighting;
 /// for each (n·v, perceptual roughness) the GGX/Smith specular albedo factors A and B such that the
 /// directional albedo is F0·A + B. A + B is also the single-scattering energy E_ss used by the
 /// multiple-scattering compensation (Fdez-Agüera, "A Multiple-Scattering Microfacet Model for
-/// Real-Time Image-based Lighting", JCGT 2019). Integrated once on the CPU with a Hammersley set
-/// (the GPU has no integer ops in SM3) and uploaded as a small RG16F texture.
+/// Real-Time Image-based Lighting", JCGT 2019). Integrated once on the CPU with a Hammersley set and uploaded as a
+/// small RG16F texture: the same table the unit tests check, built once at start-up (≈1 M samples).
 /// </summary>
 public static class EnvironmentBrdf
 {

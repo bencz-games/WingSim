@@ -24,6 +24,7 @@ tests drive the same object, so what a step is and when the simulation holds sti
 | `WeatherDirector` | `Weather/WeatherDirector.cs` | Owns the session's `WeatherSystem`; scenario transitions in sim time; real-weather polling; the 4D weather field (region renewed ahead of the aircraft, METAR analysis refreshed every 10 min, the render column at the reference point with smooth transitions). |
 | `AviationWeatherSource` | `Weather/AviationWeatherSource.cs` | `IRealWeatherSource`/`IAreaWeatherSource`/`IStationSource` over aviationweather.gov (METAR/TAF, bulk CSV) and Open-Meteo winds aloft, with disk cache and rate limits. |
 | `GfsFieldSource`, `EcmwfFieldSource` | `Weather/` | `IWeatherFieldSource`s (research 14 B1): GFS 0.25° from the NOMADS grib filter (server-side subset) or AWS Open Data byte ranges; ECMWF IFS Open Data (CCSDS). Cached, offline fallback (cached cycle, held frozen), never throw. |
+| `OfflineHttpHandler` | `Weather/OfflineHttpHandler.cs` | An HTTP handler that refuses every request: given to the weather sources, they replay a frozen weather snapshot from its cache (the game's `--weather-snapshot`, the frozen real weather of the capture scenes). |
 | `WeatherFieldCache`, `FieldDownloader` (internal) | `Weather/` | `data/cache/weather/<model>/<cycle>/f<FFF>_<region>.(grib2\|wsf)`: covering lookup, offline search, trim by age (7 days) and size (500 MB); HTTP with byte ranges. |
 
 ## Dependencies

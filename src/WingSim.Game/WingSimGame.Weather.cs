@@ -32,8 +32,20 @@ public sealed partial class WingSimGame
     private EcmwfFieldSource? _ecmwf;
     private bool _weatherChanged;
 
-    /// <summary>The live METAR/TAF source (NOAA aviationweather.gov), created on first use.</summary>
-    private AviationWeatherSource RealWeatherSource => _realWeather ??= new AviationWeatherSource(AviationWeatherSource.DefaultCacheDirectory);
+    /// <summary>The live METAR/TAF source (NOAA aviationweather.gov), created on first use; a frozen snapshot's cache with
+    /// <c>--weather-snapshot</c>.</summary>
+    private AviationWeatherSource RealWeatherSource => _realWeather ??= _options.WeatherSnapshot is { } snapshot
+        ? new AviationWeatherSource(snapshot, SnapshotClient)
+        : new AviationWeatherSource(AviationWeatherSource.DefaultCacheDirectory);
+
+    // --weather-snapshot: every request of the weather sources fails (they read the snapshot's cache instead).
+    private HttpClient? _snapshotClient;
+
+    private HttpClient SnapshotClient => _snapshotClient ??= OfflineHttpHandler.CreateClient();
+
+    // --weather-snapshot: the field sources' "now" is the simulated time, so the snapshot's cycle is the newest they
+    // expect and their cache trim (cycles older than a week) never touches it.
+    private DateTime SnapshotClock() => _utc;
 
     /// <summary>The METAR the weather in force was decoded from (real weather), for the menus.</summary>
     private string? AppliedMetar => _weather?.Current.RealWeather == true ? _weather.Current.ReportedMetar : null;
@@ -60,13 +72,18 @@ public sealed partial class WingSimGame
         _realWeather?.Dispose();
         _gfs?.Dispose();
         _ecmwf?.Dispose();
+        _snapshotClient?.Dispose();
     }
 
-    /// <summary>The global model's source for the set-up's choice (null: none).</summary>
+    /// <summary>The global model's source for the set-up's choice (null: none); the snapshot's subsets with <c>--weather-snapshot</c>.</summary>
     private IWeatherFieldSource? FieldSource => _setup.WeatherModel switch
     {
-        WeatherFieldSource.Gfs => _gfs ??= new GfsFieldSource(),
-        WeatherFieldSource.Ecmwf => _ecmwf ??= new EcmwfFieldSource(),
+        WeatherFieldSource.Gfs => _gfs ??= _options.WeatherSnapshot is { } snapshot
+            ? new GfsFieldSource(Path.Combine(snapshot, "gfs"), SnapshotClient, SnapshotClock)
+            : new GfsFieldSource(),
+        WeatherFieldSource.Ecmwf => _ecmwf ??= _options.WeatherSnapshot is { } snapshot
+            ? new EcmwfFieldSource(Path.Combine(snapshot, "ecmwf"), SnapshotClient, SnapshotClock)
+            : new EcmwfFieldSource(),
         _ => null,
     };
 
