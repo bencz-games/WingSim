@@ -199,9 +199,13 @@ cite file and function; write WingSim's own code. What is worth reading:
   `src/Radio` for the ITM radio propagation over terrain.
 - **Traffic and sound:** `src/AIModel` and `src/Traffic` for AI traffic, ships and wake; `simgear/sound` for Doppler
   and attenuation.
-- **FGData** (`references/FlightGear/fgdata`, version 2024.1.7, GPL-2.0; the ALS renderer, not the newer HDR
-  pipeline): the algorithms and physical constants are the interest, not the pipeline.
-  - `Shaders/`: sky dome and haze (`skydome-ALS`, `hazes`, `include_fog`), runway and approach lights by angle and
+- **FGData** (`references/FlightGear/fgdata`, the `next` branch, 2024.2.0, GPL-2.0): the algorithms and physical
+  constants are the interest, not the pipeline.
+  - `Shaders/HDR`, the newer renderer, for comparison with ours (research 16, N1 §3.7):
+    - the atmosphere: transmittance, multiple scattering, sky view and aerial perspective tables, in **spectral form**
+      (4 wavelength samples → linear sRGB, `atmos_spectral.glsl`, after F. García's skytracer);
+    - histogram exposure, GTAO, the environment map prefilter, clustered lights, WS3.0 terrain, water;
+  - `Shaders/` (ALS, the older renderer): sky dome and haze (`skydome-ALS`, `hazes`, `include_fog`), runway and approach lights by angle and
     distance (`surface-light-ALS`, `scenery-lights`, `runway-ALS`), windshield rain and frost (`glass-ALS`), cloud
     layers and 3D clouds, water, thrust flame;
   - `Lighting/`: sun, sky and ambient light tables by sun elevation;
