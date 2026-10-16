@@ -14,6 +14,11 @@
 - Reset bit a bit (FECHA 1.6, 2026-10-16): recolocar o 737 ou o A320 repete um avião novo bit a bit
   (`FlightComponent.Reset`, `FlightDynamicsModel.Reset`, `OnReset` dos scripts); o A320 colocado no solo e depois
   no ar apara como direto no ar (1.5).
+- FECHA §3 (2026-10-16): as panes que faltavam da A1 no componente que as sofre (trava de cima do trem, pneu
+  estourado, freio perdido, vazamento e bomba de combustível, EEC travado, reverso destravado), os congelamentos do
+  instrutor (posição, altitude, combustível), "salvar como cenário" com reprodução bit a bit, o menu Cenários
+  (`--scenario`), rajada e METAR como ações de cenário e o conversor de roteiros do JSBSim (`fgimport script`).
+  THS de decolagem do A320 só pelo CG (1.4), validado pela rotação em todas as CONF, CG e massas.
 - A320 FECHA §1 (2026-10-16): arrasto de perfil próprio de flaps e slats e tração de decolagem em altitude da FADEC:
   os 8 pontos dos gráficos de decolagem do AC e a calculadora a ±5 % (antes ±13 %); CFM56-5B4 com o N1 do motor (TOGA
   89,2 %, cruzeiro FL350 84,0 %, CL 90,1 %, antes 100 / 88,8 / 98,9 %).
@@ -92,7 +97,7 @@ antiga trazia como futuras coisas já feitas: nuvens volumétricas, TAF, viga da
 2. **FECHA:** os defeitos abertos das frentes dadas como concluídas
    ([especificação](research/14-specs/FECHA-defeitos-das-frentes-concluidas.md)): decolagem pesada e dia quente do
    A320, N1 de cruzeiro, THS por CONF, trim solo → ar, reset bit a bit; colisão `engines.N.state`, *strings* e custo do
-   grafo de sistemas; panes e instrutor pendentes da A1; atraso das luzes, nuvens, sol, farol, janelas; 60 fps na cabine
+   grafo de sistemas; panes e instrutor pendentes da A1 (feitos, §3); atraso das luzes, nuvens, sol, farol, janelas; 60 fps na cabine
    sobre a cidade; fila de transferência do fork.
 3. **A3 etapa 2:** lei normal (C*, *auto-trim*, *flare*, proteções), depois alternada, direta e reconfiguração.
 4. **P1.1–P1.5:** *cache* de scripts e variáveis tipadas; sistemas do A320 por capítulo ATA com balanço físico

@@ -51,6 +51,8 @@ public sealed class MassModel
     private VarHandle[] _fuelVars = [];
     private VarHandle[] _payloadVars = [];
     private VarHandle[] _pumpVars = [];
+    private VarHandle[] _pumpFailed = [];
+    private VarHandle[] _leakVars = [];
     private VarHandle[] _feedOut = [];
     private VarHandle[] _engineFlow = [];
     private VarHandle _crossfeed = VarHandle.Invalid;
@@ -137,6 +139,14 @@ public sealed class MassModel
         bus.Register("mass.empty_kg", "kg", _def.EmptyMass, "mass", "Operating empty mass");
         bus.Register("mass.empty_cg_x_m", "m", _def.EmptyCg[0], "mass", "Body x of the operating empty CG (datum, forward positive)");
         _pumpVars = _pumpNames.Select(n => bus.Register(n, "bool", 1)).ToArray();
+        // Failures (research 14 A1 §3.3): a leak from each tank, and (where the package lets the mass model own them) the
+        // boost pumps. One failure variable per pump, shared by the lines it appears on.
+        _leakVars = _def.Tanks.Select(t => bus.Register($"failures.fuel.{t.Name}.leak_kgps", "kg/s", 0, "mass",
+            "Failure: fuel leaking out of the tank (structure, a fitting), kg/s")).ToArray();
+        _pumpFailed = _def.PumpFailures
+            ? _pumpNames.Select(n => bus.Register($"failures.fuel.pump.{n[(n.LastIndexOf('.') + 1)..]}", "bool", 0, "mass",
+                "Failure: the boost pump stops; its line is pressurised only by another running pump on it")).ToArray()
+            : [];
         if (!string.IsNullOrEmpty(_def.CrossfeedVar))
             _crossfeed = bus.Register(_def.CrossfeedVar, "bool", 0);
         _feedOut = _engineIds.Select(e => bus.Register($"engines.{e}.fuel_feed", "bool", 1, "mass", "Fuel reaching the engine (feed pressure)")).ToArray();
@@ -304,10 +314,40 @@ public sealed class MassModel
             return true;
         for (int i = line.PumpStart; i < line.PumpStart + line.PumpCount; i++)
         {
-            if (_bus[_pumpVars[i]] >= 0.5)
+            if (_bus[_pumpVars[i]] >= 0.5 && (_pumpFailed.Length == 0 || _bus[_pumpFailed[i]] < 0.5))
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Fuel lost through leaks over <paramref name="dt"/> (s): each tank with a leak failure loses its rate until it is
+    /// empty, unusable fuel included (a leak drains the tank from below its pump inlets). Returns the mass lost, kg.
+    /// </summary>
+    public double Leak(double dt)
+    {
+        double lost = 0;
+        for (int t = 0; t < _leakVars.Length; t++)
+        {
+            double rate = _bus[_leakVars[t]];
+            if (!(rate > 0))
+                continue;
+            double take = Math.Min(rate * dt, _fuel[t]);
+            _fuel[t] -= take;
+            lost += take;
+        }
+        if (lost > 0 && Math.Abs(_lastBuiltFuel - TotalFuel) > 5)
+            Rebuild();
+        return lost;
+    }
+
+    /// <summary>Clears the fuel failures (a serviceable aircraft for a new flight).</summary>
+    public void Repair()
+    {
+        foreach (var v in _leakVars)
+            _bus[v] = 0;
+        foreach (var v in _pumpFailed)
+            _bus[v] = 0;
     }
 
     private bool CrossfeedOpen => _crossfeed.IsValid && _bus[_crossfeed] >= 0.5;

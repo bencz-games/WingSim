@@ -34,8 +34,10 @@ public sealed class ScenarioCondition
     private readonly int[] _first, _count; // children of All/Any: _children[_first .. _first + _count)
     private readonly int[] _children;
 
-    private ScenarioCondition(Kind[] kind, Op[] op, VarHandle[] handle, double[] value, int[] first, int[] count, int[] children)
+    private ScenarioCondition(ScenarioConditionDocument source, Kind[] kind, Op[] op, VarHandle[] handle, double[] value, int[] first, int[] count,
+        int[] children)
     {
+        Source = source;
         _kind = kind;
         _op = op;
         _handle = handle;
@@ -112,8 +114,11 @@ public sealed class ScenarioCondition
         }
 
         Add(document);
-        return new ScenarioCondition([.. kind], [.. op], [.. handle], [.. value], [.. first], [.. count], [.. children]);
+        return new ScenarioCondition(document, [.. kind], [.. op], [.. handle], [.. value], [.. first], [.. count], [.. children]);
     }
+
+    /// <summary>The document it was compiled from (what "save as scenario" writes back).</summary>
+    public ScenarioConditionDocument Source { get; }
 
     /// <summary>Evaluates the condition (allocation free).</summary>
     /// <param name="bus">The bus it was compiled against.</param>

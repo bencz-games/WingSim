@@ -706,7 +706,7 @@ Serviços transversais:
 |---|---|---|
 | Tempo de simulação | ✅ | `FixedStepClock` |
 | Unidades e referenciais | ✅ | `Core/Units`, convenções |
-| Cenários | 🟡 | menus ✅; cenários salvos/JSON 🔴 |
+| Cenários | ✅ | menus ✅; cenários JSON (`ScenarioRunner`, A1), menu Cenários e "salvar como cenário" com reprodução bit a bit (FECHA 3.2, `InstructorScenarioTests`) |
 | Dados de aeronaves | ✅ | pacotes |
 | Telemetria | 🟡 | `--trace`; falta gravador CSV de variáveis do barramento |
 | Replay | 🔴 | |
@@ -894,7 +894,10 @@ Num simulador profissional, o instrutor controla:
 - cenários;
 - *debrief* com gráficos.
 
-No WingSim isso vira um menu, não opções de linha de comando (memória "build the spec").
+No WingSim isso vira um menu, não opções de linha de comando (memória "build the spec"). Estado (FECHA 3.2, 2026-10-16):
+congelamentos de posição, altitude e combustível ✅ (página Panes do menu de pausa, `sim.freeze.*`); falhas ✅ (A1);
+clima em voo 🟡 (rajada e METAR como ações de cenário e da `InstructorStation`; no menu, pela página Tempo e clima);
+cenários ✅ (menu Cenários: voar, salvar o voo); *debrief* 🔴 (A7).
 
 ### 29.12 Operações de solo e degelo
 

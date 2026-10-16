@@ -26,9 +26,9 @@ de condição (P-3C, E-2D; pacotes arquivados na *tag* `aircraft-archive-2026-10
   e o teste C# equivalente dão 901 amostras × 11 colunas e o estado final bit a bit iguais.
 - **Menus** (`--ui-screenshot pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`):
   Motores (737 e P-3C), Panes (instrutor), as ações novas no editor de teclas, os eixos por manete; 0 B por quadro.
-- **Pendências:** panes de trem, pneu, freio e combustível (§3.3), *surge*, EEC travado, reverso destravado e
-  ingestão; panes no motor a pistão; congelamentos do instrutor (`sim.freeze.*`), "salvar como cenário" e o menu
-  Cenários; ações de clima (rajada, METAR) nos cenários; o conversor de roteiros do JSBSim; a calibração de detentes
+- **Pendências:** *surge* e ingestão (as panes de trem, pneu, freio e combustível, EEC travado e reverso destravado
+  foram feitas na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) 3.1, `FailureEffectsTests`); panes no motor a pistão (os congelamentos do instrutor (`sim.freeze.*`), "salvar como cenário", o menu Cenários e as
+  ações de clima (rajada, METAR) nos cenários foram feitos na FECHA 3.2, `InstructorScenarioTests`; o conversor de roteiros do JSBSim na FECHA 3.3, `JsbsimScriptConverterTests`); a calibração de detentes
   só aparece com um pacote que tenha detentes (o A320); `OnReset` implementado só no `EngineFire.cs` (os atuadores
   dos scripts e os estados de atraso dos componentes ainda não voltam ao avião novo: pesquisa 08 §10). Revisão de
   2026-10-16: as pendências do escopo desta frente estão na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) §3 e
@@ -252,8 +252,10 @@ O `ScenarioRunner` (Simulation) executa sem jogo. O mesmo arquivo:
 - roda no jogo, pelo menu Cenários;
 - grava o traço CSV de `record`, que é o embrião do gravador da A7.
 
-Conversor opcional: `tools/scenarios/jsbsim_script_to_json.py` traduz um roteiro do JSBSim (`scripts/737_*.xml`) para
-reaproveitar casos de teste. Só os comandos com equivalente; o resto é listado.
+Conversor: `fgimport script` (`tools/fgimport/ScriptConverter.cs`; FECHA 3.3) traduz um roteiro do JSBSim
+(`scripts/*.xml`) para reaproveitar casos de teste. Só os comandos com equivalente; o resto é listado no cabeçalho do
+arquivo gerado. Planejado como `tools/scenarios/jsbsim_script_to_json.py`; ficou em C# no importador da A2 porque lê o
+mesmo XML do JSBSim e assim o teste converte e voa o roteiro no mesmo processo, sem Python nem arquivo gerado em git.
 
 ## 5. Menu do instrutor (IOS) de panes
 

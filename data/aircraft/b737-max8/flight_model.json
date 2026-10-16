@@ -17,8 +17,10 @@
     // 737-8 W&B figure): ~25 L per main tank, ~37 L centre.
     // Feed (737NG/MAX FCOM fuel system): two AC pumps per main tank feed their own engine (suction feed possible
     // with the pumps off); the two centre override/jettison pumps (CTR L → engine 1, CTR R → engine 2) out-pressure
-    // the main tank pumps, so the centre tank empties first; the crossfeed valve joins the two manifolds.
+    // the main tank pumps, so the centre tank empties first; the crossfeed valve joins the two manifolds. The pump
+    // variables are the cockpit switches: the mass model owns their failures (failures.fuel.pump.<name>, failures.json).
     "crossfeedVar": "controls.fuel.crossfeed",
+    "pumpFailures": true,
     "tanks": [
       { "name": "center", "label": "Center tank", "capacity": 13020, "initial": 30, "unusable": 30, "position": [-17.6, 0, 1.6], "priority": 0,
         "feeds": [ { "engine": 1, "pumps": ["controls.fuel.pump.ctr_l"] },
@@ -253,7 +255,7 @@
                 "pressurePsi": 185, "inertia": 4, "relaxationLongitudinal": 0.25, "relaxationLateral": 0.4,
                 "bearingTorque": 20 },
       "tillerVar": "controls.tiller", "pedalVar": "controls.pedals.pos", "tillerAngle": 78, "pedalAngle": 7, "steeringRate": 20,
-      "dragArea": 0.4, "retractionTorque": 300, "limitLoad": 258000, "sideUltimateLoad": 150000 },
+      "dragArea": 0.4, "retractionTorque": 300, "limitLoad": 258000, "sideUltimateLoad": 150000, "positionVar": "gear.nose.position" },
     { "type": "gear.strut", "name": "main_L", "variables": "gear.main.L", "contact": [-19.745, -2.86, 3.98],
       "stroke": 0.36, "gasLength": 0.40, "extendedForce": 101000, "polytropicExponent": 1.1,
       "dampingCompression": 60000, "dampingRebound": 250000, "dampingLinear": 20000,
@@ -264,7 +266,7 @@
       "brake": { "maxTorque": 47000 },
       "antiSkid": { "targetSlip": 0.10 },
       "brakeVar": "controls.brakes.left", "parkingBrakeVar": "controls.parking_brake", "autoBrakeVar": "brakes.autobrake.command",
-      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 520000, "sideUltimateLoad": 410000 },
+      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 520000, "sideUltimateLoad": 410000, "positionVar": "gear.main.L.position" },
     { "type": "gear.strut", "name": "main_R", "variables": "gear.main.R", "contact": [-19.745, 2.86, 3.98],
       "stroke": 0.36, "gasLength": 0.40, "extendedForce": 101000, "polytropicExponent": 1.1,
       "dampingCompression": 60000, "dampingRebound": 250000, "dampingLinear": 20000,
@@ -275,7 +277,7 @@
       "brake": { "maxTorque": 47000 },
       "antiSkid": { "targetSlip": 0.10 },
       "brakeVar": "controls.brakes.right", "parkingBrakeVar": "controls.parking_brake", "autoBrakeVar": "brakes.autobrake.command",
-      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 520000, "sideUltimateLoad": 410000 },
+      "dragArea": 1.1, "retractionTorque": 2500, "limitLoad": 520000, "sideUltimateLoad": 410000, "positionVar": "gear.main.R.position" },
 
     {
       "type": "contact.points",

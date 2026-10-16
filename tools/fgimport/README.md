@@ -30,9 +30,30 @@ WingSim's without a rename, a bus-name collision, a string comparison against an
 | `PropertyListReader` | `PropertyList.cs` | FlightGear PropertyList reading (`include`, `n`, `type`) for initial values, node types (`int`, `long`, `bool` → `interface.json` `types`) and the rule list. |
 | `PropertyMapDocument` | `PropertyMap.cs` | `import/fg-property-map.json`: inputs, outputs (one FlightGear property may feed several WingSim variables, e.g. one flap actuator → `surfaces.flap.L.deg` and `.R.deg`; the model's surface and gear animations read these exports), constants, physics subtrees, `renames` (a FlightGear property whose natural bus name belongs to another producer gets its own, e.g. `/engines/engine[0]/state` → `fg.engines.1.state`; listed in `IMPORT.md`), `enumerations` (a string property carried as declared codes, e.g. the FMGC vertical mode). |
 | `ImportReport` | `ImportReport.cs` | `IMPORT.md`. |
+| `ScriptConverter`, `ScriptOptions`, `ScriptConversion` | `ScriptConverter.cs` | `fgimport script`: a JSBSim script → a WingSim scenario, with the list of what was not converted. |
 | `WriterScan` | `AircraftImporter.cs` | Who wrote a pending input in FlightGear (Nasal `setprop`/node handles, cockpit XML, C++ instruments, core). |
 
 Validation against JSBSim: `tools/validation/jsbsim/systems/run_jsbsim.py` (PyPI `jsbsim`, offline).
+
+## JSBSim scripts → scenarios (`fgimport script`)
+
+```bash
+dotnet run --project tools/fgimport -- script path/to/script.xml --package data/aircraft/b737-max8 \
+    [--jsbsim-root references/jsbsim] [--air-start approach|cruise] --out my.scenario.json
+```
+
+Converts a JSBSim script (`FGScript`) into a `wingsim.scenario/1` file (research 14 A1 §4.2, FECHA 3.3;
+`ScriptConverter`, `ScriptOptions`, `ScriptConversion` in `ScriptConverter.cs`). Kept from `FGScript::RunScript`: an
+event fires on its condition's rising edge (once, or again after a falling edge when `persistent`), `delay` becomes
+`after` the event with the same condition (or an action-less trigger event), FG_STEP is `set`, FG_RAMP is `ramp`, the
+run's end is the end condition, `<output>` properties are the record. JSBSim's own properties map to WingSim's
+host-standard variables (elevator and rudder change sign: JSBSim's are nose down and nose left; an engine's start lever
+is `propulsion/cutoff_cmd` on `propulsion/active_engine`; `gear/unit[i]/WOW` matches the JSBSim aircraft's contacts to
+the package's `gear.strut` legs by position). The initial condition at rest on the ground is the package's `runway` start
+state (JSBSim has no parking brake, so the scenario releases WingSim's); in the air, `--air-start` names the state. What
+has no equivalent (FG_EXP, FG_DELTA, `<function>` values, `continuous`, tests against properties, time upper bounds,
+unmapped or script-local properties, `<output>` groups) is left out and listed in the file's header and on the console.
+Test: `JsbsimScriptConverterTests` (the V1 cut written for JSBSim's 737 flies bit for bit like the hand-written scenario).
 
 ## Dependencies
 

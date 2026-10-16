@@ -169,18 +169,22 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// The take-off THS: the trim the TrimSolver needs to hold the initial climb at V2 + 15 kt with TOGA, gear down, in each
-    /// take-off CONF, at a forward, a mid and an aft CG, against the package's schedule (±0.3°).
+    /// The physical trim of each take-off CONF, an output beside the package's setting (research 14 FECHA 1.4): the THS the
+    /// TrimSolver needs to hold the initial climb at V2 + 15 kt with TOGA, gear down, at a forward, a mid and an aft CG.
+    /// The package sets the THS by the CG alone (performance.json trimByCg, the Airbus rotation setting,
+    /// A320TakeoffRotationTests); the climb trim differs by CONF (≈ 1.9° between 1+F and 3) and the fly-by-wire trims
+    /// itself after lift-off. Checked: the solver holds the climb at every CG, and the climb trim falls as the CG moves
+    /// aft as the setting does (the same ≈ 0.27° per % MAC).
     /// </summary>
     [Theory]
     [InlineData("1+F")]
     [InlineData("2")]
     [InlineData("3")]
-    public void TakeoffTrimMatchesTheTrimSolver(string conf)
+    public void TakeoffTrimPerConfFromTheTrimSolver(string conf)
     {
         var model = Model();
         var flap = model.Definition.Flaps.Single(f => f.Name == conf);
-        int failures = 0;
+        var trims = new List<(double Cg, double Solver, double Setting)>();
         foreach (double cg in new[] { 20.0, 28.0, 35.0 })
         {
             using var sim = A320Harness.Create();
@@ -203,11 +207,13 @@ public sealed class A320PerformanceTests(ITestOutputHelper output)
             Assert.True(final.Converged, final.ToString());
             output.WriteLine($"CONF {conf}: γ {lo * 180 / Math.PI:0.0}° at V2 + 15 = {v2 + 15:0} KCAS, lever {sim["controls.throttle.1"]:0.000}");
             double trim = sim["controls.stab_trim"], table = model.StabTrim(flap, sim["mass.cg_x_m"]);
-            output.WriteLine($"CONF {conf} CG {sim["mass.cg_pct_mac"]:0.0} % MAC (x {sim["mass.cg_x_m"]:0.000}): solver THS {trim:0.00}° UP, package {table:0.00}° UP");
-            if (Math.Abs(trim - table) > 0.3)
-                failures++;
+            output.WriteLine($"CONF {conf} CG {sim["mass.cg_pct_mac"]:0.0} % MAC (x {sim["mass.cg_x_m"]:0.000}): solver THS {trim:0.00}° UP, package setting {table:0.00}° UP");
+            trims.Add((sim["mass.cg_pct_mac"], trim, table));
         }
-        Assert.Equal(0, failures);
+        double solverSlope = (trims[^1].Solver - trims[0].Solver) / (trims[^1].Cg - trims[0].Cg);
+        double settingSlope = (trims[^1].Setting - trims[0].Setting) / (trims[^1].Cg - trims[0].Cg);
+        output.WriteLine($"CONF {conf}: climb trim {solverSlope:0.000}°/% MAC, setting {settingSlope:0.000}°/% MAC");
+        Assert.InRange(solverSlope / settingSlope, 0.8, 1.25);
     }
 
     private static (double Slope, double Intercept) Fit((double X, double Y)[] pts)

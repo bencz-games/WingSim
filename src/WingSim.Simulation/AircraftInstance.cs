@@ -49,6 +49,10 @@ public sealed class AircraftInstance : IDisposable
         // Host-standard variables every aircraft has (the input layer writes them; HUD and tests read them).
         bus.Register(EngineSelectVariable, "mask", 0, "host",
             "Thrust levers the engine-select keys act on: bit n-1 = engine n; 0 = all (research 14 A1 §2.2)");
+        // The instructor's freezes (research 14 A1 §5, FECHA 3.2), applied by AircraftEntity on the fixed step.
+        bus.Register(FreezePositionVariable, "bool", 0, "host", "Instructor freeze: the aircraft keeps its latitude and longitude while it flies");
+        bus.Register(FreezeAltitudeVariable, "bool", 0, "host", "Instructor freeze: the aircraft keeps its height while it flies");
+        bus.Register(FreezeFuelVariable, "bool", 0, "host", "Instructor freeze: no fuel is burned or lost");
         bindComponents?.Invoke(bus);
 
         // Systems graphs (research 14 A2): their outputs exist before the scripts load (scripts read them), their inputs
@@ -129,6 +133,15 @@ public sealed class AircraftInstance : IDisposable
 
     /// <summary>Selected thrust levers of the engine-select keys (bit n−1 = engine n, 0 = all).</summary>
     public const string EngineSelectVariable = "input.engine_select";
+
+    /// <summary>Instructor freeze of the horizontal position (bool).</summary>
+    public const string FreezePositionVariable = "sim.freeze.position";
+
+    /// <summary>Instructor freeze of the height (bool).</summary>
+    public const string FreezeAltitudeVariable = "sim.freeze.altitude";
+
+    /// <summary>Instructor freeze of the fuel quantity (bool).</summary>
+    public const string FreezeFuelVariable = "sim.freeze.fuel";
 
     /// <summary>One fixed simulation step: the systems graph (at its rate groups), then the scripts.</summary>
     public void Simulate(double dt)

@@ -88,6 +88,10 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     private VarHandle _ratingMode, _assumedTemp, _derate, _outN1Limit, _outN1Max, _outN1Corrected, _outRatingMode;
     private VarHandle _fuelShutoff;
     private EngineFailures _failures;
+    // Turbofan-only failures (research 14 A1 §3.3): the EEC hung on its last N1 demand, a thrust reverser unlocked.
+    private VarHandle _eecHang, _reverserUnlock;
+    private bool _eecHung;
+    private double _eecHungTarget;
     private Vec3d _previousMomentum, _spoolReaction; // body axes: h of the last step, −dh/dt over it
     private bool _momentumValid;
 
@@ -224,6 +228,13 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _ignitionSelect = Optional(bus, _def.IgnitionSelectVar, "enum", 1);
         _fuelShutoff = Optional(bus, _def.FuelShutoffVar, "bool", 0);
         _failures.Bind(bus, _def.Index, Name);
+        _eecHang = bus.Register($"failures.engine.{_def.Index}.eec_hang", "bool", 0, Name,
+            "Failure: the EEC holds its last N1 demand and no longer follows the thrust lever");
+        // Only an engine with reversers can have one unlock.
+        _reverserUnlock = _reverseLever.IsValid
+            ? bus.Register($"failures.engine.{_def.Index}.reverser_unlock", "bool", 0, Name,
+                "Failure: a thrust reverser unlocks and its sleeves open whatever the lever (uncommanded deployment)")
+            : VarHandle.Invalid;
         // Inputs produced by other components and scripts (WOW, flaps, gear…) are resolved at the first step,
         // so registering them here cannot override their producer's initial value.
         _starterAir = _ground = _flap = _gear = _antiIce = VarHandle.Invalid;
@@ -350,6 +361,8 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         _n1Max = _n1Limit = _n1Climb = _n1FlexContinuous = _def.MaxN1;
         _n1Corrected = 0;
         _flexLatched = false;
+        _eecHung = false;
+        _eecHungTarget = 0;
         _ratingModeNow = default;
         _previousMomentum = _spoolReaction = Vec3d.Zero;
         _momentumValid = false;
@@ -359,6 +372,10 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
     public override void Repair()
     {
         _failures.Repair();
+        _bus[_eecHang] = 0;
+        if (_reverserUnlock.IsValid)
+            _bus[_reverserUnlock] = 0;
+        _eecHung = false;
         if (_state == TurbofanState.Seized)
             _state = TurbofanState.Off;
     }
@@ -522,14 +539,31 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         double idle = IdleN1(env.AltitudeMsl);
         UpdateRating(air, mach, idle);
 
-        // Reverser sleeves: commanded by the reverse thrust lever.
+        // Reverser sleeves: commanded by the reverse thrust lever. An unlocked reverser opens whatever the lever says:
+        // with its locks gone the actuators or, in flight, the fan stream push the sleeves aft, and the fan flow goes
+        // through the cascades at whatever N1 the lever holds (Lauda Air 004, 1991: deployed at climb thrust).
         double reverseCmd = _reverseLever.IsValid ? _bus[_reverseLever] : 0;
-        double sleeveTarget = reverseCmd > 0.05 ? 1 : 0;
+        bool unlocked = _reverserUnlock.IsValid && _bus[_reverserUnlock] >= 0.5;
+        double sleeveTarget = reverseCmd > 0.05 || unlocked ? 1 : 0;
         _reverser = HoldSteadyState ? sleeveTarget : MathUtil.MoveTowards(_reverser, sleeveTarget, dt / _def.ReverserTransitTime);
 
         double target = reverseCmd > 0.05
             ? idle + (_def.ReverserMaxN1 - idle) * Math.Clamp((reverseCmd - 0.05) / 0.95, 0, 1) * _reverser
             : LeverN1(_bus[_throttle]);
+        // EEC hung: it keeps governing the N1 it was asked for when it hung; levers and ratings no longer reach it.
+        if (_bus[_eecHang] >= 0.5)
+        {
+            if (!_eecHung)
+            {
+                _eecHung = true;
+                _eecHungTarget = target;
+            }
+            target = _eecHungTarget;
+        }
+        else
+        {
+            _eecHung = false;
+        }
         // Partial power loss: the EEC can no longer reach the top of the range.
         double loss = _failures.ThrustLoss;
         if (loss > 0)

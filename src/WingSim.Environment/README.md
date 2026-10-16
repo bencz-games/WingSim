@@ -26,7 +26,7 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 | `WeatherScenario` (+ specs) | What the user, a preset or a METAR asked for; serialisable (`data/weather`). |
 | `WeatherScenarioMapper` | Scenario → one physical `WeatherSnapshot`. |
 | `WeatherSnapshot` | Immutable state: atmosphere column, wind profile and features, turbulence settings, clouds, medium, runway condition; implements `IWindField`. |
-| `WeatherSystem` | Owner of the snapshot in force; swaps new snapshots at step boundaries (`Synchronize`). |
+| `WeatherSystem` | Owner of the snapshot in force; swaps new snapshots at step boundaries (`Synchronize`). Gust events (`AddEvent`: the instructor's and the scenarios' (1 − cos) gusts) join every snapshot's features, survive submitted snapshots and leave once over. |
 | `WeatherTransition`, `WeatherPresets` | Smooth scenario changes in sim time; named presets. |
 | `WindProfile`, `WindModel`, `WindLayer`, `SurfaceWind`, `BoundaryLayer` | Layered winds aloft, METAR surface wind, boundary-layer profile with Ekman turning. |
 | `WindQuery`, `WindFeature`, `IWindField` | Point query (ECEF, MSL, AGL, time); deterministic wind features (gusts, microbursts) added to the mean wind. |

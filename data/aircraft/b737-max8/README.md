@@ -19,12 +19,12 @@ WingSim's validated reference aircraft, alongside the primary aircraft, the A320
 | `variables.json` | The package's bus variables: pilot controls (`controls.*`), surface and system state |
 | `animations.json` | Surfaces, gear, doors and lights on bus variables |
 | `lights.json` | Exterior lights to FAR 25.1389–25.1401 (`ExteriorLightTests`): position, anti-collision, landing, turnoff, taxi, logo, wing |
-| `failures.json` | Instructor-station catalogue: engine failures (fire, flame-out, seizure, partial power loss), air data probes (pitot inlet and drain, static ports, AoA vanes, TAT), ADIRUs, IRS, ISFD and its attitude sensors, radio altimeters, VHF NAV and ADF |
+| `failures.json` | Instructor-station catalogue: engine failures (fire, flame-out, seizure, partial power loss, EEC hung, reverser unlocked), gear uplocks, burst tyres and lost brakes, fuel pumps and tank leaks, air data probes (pitot inlet and drain, static ports, AoA vanes, TAT), ADIRUs, IRS, ISFD and its attitude sensors, radio altimeters, VHF NAV and ADF |
 | `model/materials.json` | Material roles and texture bindings of the rebuilt model |
 | `thumbnail.png` | Aircraft-menu thumbnail |
 | `scripts/Adiru.cs` | The air data and inertial avionics (research 14 A4): ADR of each ADIRU over its own pitot, static source and vane (`Sdk/Avionics/AirDataComputer` with an SSEC [est]), `adr.N.*` and `ir.N.*` at ARINC 429 label rates with their sign/status, magnetic heading by a stored variation table (epoch 2025), wind; IAS, ALT and AOA DISAGREE comparators (5 kt / 5 s, 200 ft / 5 s, 10° / 10 s [verificar]); the ISFD on the auxiliary pitot and alternate static; the crew's altimeter settings at a new flight (STD above FL180, else the reported QNH) |
 | `scripts/FlightControls.cs` | Primary and secondary flight controls: hydraulic rate limits, roll spoilers, speedbrakes, stabilizer trim, rudder pressure limiter, yaw damper, flap/slat schedule, column feel (`B737ColumnFeelTests`) |
-| `scripts/LandingGear.cs` | Gear lever → doors → gear → doors sequencing |
+| `scripts/LandingGear.cs` | Gear lever → doors → gear → doors sequencing, each leg's position for its strut (`gear.nose|main.L|main.R.position`, the overall `gear.position` is the least extended), the uplock failures (`failures.gear.<leg>.jam_up`) |
 | `scripts/AutoBrake.cs` | RTO / 1 / 2 / 3 / MAX: decelerations 4, 5, 7.2, 14 ft/s² held by a PI loop; RTO above 90 kt; disarm logic |
 | `scripts/ExteriorLights.cs` | Light interlocks (the taxi light is on the nose strut and goes dark as the gear retracts) |
 | `scripts/StallWarning.cs` | Stick shaker: flap-dependent α onset below the measured stall angles (FAR 25.207) |

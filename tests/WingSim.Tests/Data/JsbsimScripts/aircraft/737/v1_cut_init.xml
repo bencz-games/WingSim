@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<!--
+  WingSim test fixture (FECHA 3.3), JSBSim's reset00 with the engines running: the 737 at rest on the runway, ready to
+  take off. Written for tools/fgimport's script converter test; runs as is in JSBSim 1.3.2.
+-->
+<initialize name="v1_cut_init">
+  <ubody unit="FT/SEC">    0.0  </ubody>
+  <vbody unit="FT/SEC">    0.0  </vbody>
+  <wbody unit="FT/SEC">    0.0  </wbody>
+  <latitude unit="DEG">   47.0  </latitude>
+  <longitude unit="DEG"> 122.0  </longitude>
+  <phi unit="DEG">         0.0  </phi>
+  <theta unit="DEG">       0.0  </theta>
+  <psi unit="DEG">        90.0  </psi>
+  <altitude unit="IN">    49.0  </altitude>
+  <running> -1 </running>
+  <trim> 1 </trim>
+</initialize>

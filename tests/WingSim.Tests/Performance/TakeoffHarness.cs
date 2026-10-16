@@ -283,11 +283,11 @@ public static class TakeoffHarness
     /// <summary>
     /// One take-off: all engines, continued after an engine failure at <paramref name="vEfKcas"/>, or rejected at
     /// the V1 that follows it. <paramref name="secondSegment"/> keeps flying a continued take-off to measure the
-    /// second-segment gradient.
+    /// second-segment gradient. <paramref name="trace"/> is called every <paramref name="traceSteps"/> steps.
     /// </summary>
     public static TakeoffRunResult Run(TakeoffConditions c, RunKind kind, double vEfKcas = double.NaN, bool secondSegment = false,
         TakeoffSpeeds? speedsOverride = null, Action<SimHarness, double>? trace = null, Action<SimHarness>? setup = null,
-        TakeoffProfile? profile = null)
+        TakeoffProfile? profile = null, int traceSteps = 120)
     {
         profile ??= TakeoffProfile.B737;
         using var sim = Prepare(c, setup, profile);
@@ -474,7 +474,7 @@ public static class TakeoffHarness
                 }
             }
 
-            if (trace is not null && (int)Math.Round(t / Dt) % 120 == 0)
+            if (trace is not null && (int)Math.Round(t / Dt) % traceSteps == 0)
                 trace(sim, t);
             sim.Aircraft.Step(Dt);
             t += Dt;

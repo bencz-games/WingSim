@@ -3,6 +3,8 @@
 // failures.engine.N.* by the propulsion.turbofan components; the fire is put out by scripts/EngineFire.cs (the fire
 // protection system). Cockpit effects follow the 737 FCOM (8.20 Fire Protection, 7.20 Engines) as far as WingSim models
 // the indications today (text HUD, warnings.* variables).
+// FECHA 3.1: the gear uplocks by scripts/LandingGear.cs, the tyres and brakes by the gear.strut components, the boost
+// pumps and tank leaks by the mass model (mass.pumpFailures), failures.engine.N.eec_hang and .reverser_unlock by the turbofans.
 {
   "schema": "wingsim.failures/1",
   "groups": [
@@ -27,6 +29,12 @@
           "values": [ { "value": 0.25, "label": "25 % lost" }, { "value": 0.5, "label": "50 % lost" },
                       { "value": 0.75, "label": "75 % lost" }, { "value": 1.0, "label": "Idle only" } ],
           "cockpit": "N1 stops short of the commanded value, EGT higher for the same N1, thrust asymmetry.",
+          "repairable": false },
+        { "var": "failures.engine.{n}.eec_hang", "perEngine": true, "label": "Engine {n} EEC hung", "kind": "bool",
+          "cockpit": "N1 of engine {n} stays where it was and no longer follows its thrust lever: thrust asymmetry at the next lever change.",
+          "repairable": false },
+        { "var": "failures.engine.{n}.reverser_unlock", "perEngine": true, "label": "Engine {n} reverser unlocked", "kind": "bool",
+          "cockpit": "The reverser sleeves of engine {n} open whatever the lever: reverse thrust at the N1 the lever holds, strong yaw and roll towards engine {n} in flight; thrust lever to idle.",
           "repairable": false }
       ]
     },
@@ -80,6 +88,59 @@
         { "var": "failures.nav.1", "label": "VHF NAV 1", "kind": "bool", "cockpit": "NAV 1 flags: VOR, LOC, G/S and DME.", "repairable": true },
         { "var": "failures.nav.2", "label": "VHF NAV 2", "kind": "bool", "cockpit": "NAV 2 flags.", "repairable": true },
         { "var": "failures.adf.1", "label": "ADF", "kind": "bool", "cockpit": "ADF pointer parks.", "repairable": true }
+      ]
+    },
+    {
+      // FECHA 3.1 (research 14 A1 §3.3): the uplocks by scripts/LandingGear.cs (the gear sequencing), the tyres and brakes by
+      // the gear.strut components of flight_model.json.
+      "ata": "32", "label": "Landing gear, wheels and brakes",
+      "failures": [
+        { "var": "failures.gear.nose.jam_up", "label": "Nose gear uplock jammed", "kind": "bool",
+          "cockpit": "The nose gear does not come down (stays up and locked; a leg already down stays down until retracted). Gear not down indications.", "repairable": false },
+        { "var": "failures.gear.main.L.jam_up", "label": "Left main gear uplock jammed", "kind": "bool",
+          "cockpit": "The left main gear does not come down.", "repairable": false },
+        { "var": "failures.gear.main.R.jam_up", "label": "Right main gear uplock jammed", "kind": "bool",
+          "cockpit": "The right main gear does not come down.", "repairable": false },
+        { "var": "failures.gear.nose.tyre_burst", "label": "Nose tyre burst", "kind": "enum",
+          "values": [ { "value": 1, "label": "One tyre" }, { "value": 2, "label": "Both tyres" } ],
+          "cockpit": "The tyre runs deflated on its rim: the nose sits lower, rolling drag up, vibration.", "repairable": false },
+        { "var": "failures.gear.main.L.tyre_burst", "label": "Left main tyre burst", "kind": "enum",
+          "values": [ { "value": 1, "label": "One tyre" }, { "value": 2, "label": "Both tyres" } ],
+          "cockpit": "The left main leg sits lower and drags: the aircraft pulls left on the ground.", "repairable": false },
+        { "var": "failures.gear.main.R.tyre_burst", "label": "Right main tyre burst", "kind": "enum",
+          "values": [ { "value": 1, "label": "One tyre" }, { "value": 2, "label": "Both tyres" } ],
+          "cockpit": "The right main leg sits lower and drags: the aircraft pulls right on the ground.", "repairable": false },
+        { "var": "failures.gear.main.L.brake_loss", "label": "Left main brakes lost", "kind": "bool",
+          "cockpit": "No braking on the left main gear (pedals, autobrake, parking brake): braking pulls right, longer stop.", "repairable": false },
+        { "var": "failures.gear.main.R.brake_loss", "label": "Right main brakes lost", "kind": "bool",
+          "cockpit": "No braking on the right main gear: braking pulls left, longer stop.", "repairable": false }
+      ]
+    },
+    {
+      // FECHA 3.1: the boost pumps and the tank leaks by the mass model (flight_model.json mass.pumpFailures).
+      "ata": "28", "label": "Fuel",
+      "failures": [
+        { "var": "failures.fuel.pump.ctr_l", "label": "Centre tank left pump", "kind": "bool",
+          "cockpit": "The pump stops (LOW PRESSURE light): centre tank fuel no longer reaches engine 1 (its main tank feeds it) unless the crossfeed is open and the other centre pump runs.", "repairable": false },
+        { "var": "failures.fuel.pump.ctr_r", "label": "Centre tank right pump", "kind": "bool",
+          "cockpit": "The pump stops (LOW PRESSURE light): centre tank fuel no longer reaches engine 2 (its main tank feeds it) unless the crossfeed is open and the other centre pump runs.", "repairable": false },
+        { "var": "failures.fuel.pump.l_fwd", "label": "Main tank 1 forward pump", "kind": "bool",
+          "cockpit": "The pump stops (LOW PRESSURE light): the other pump of the tank keeps the line pressurised; with both off the engine suction-feeds from its main tank.", "repairable": false },
+        { "var": "failures.fuel.pump.l_aft", "label": "Main tank 1 aft pump", "kind": "bool",
+          "cockpit": "The pump stops (LOW PRESSURE light): the other pump of the tank keeps the line pressurised; with both off the engine suction-feeds from its main tank.", "repairable": false },
+        { "var": "failures.fuel.pump.r_fwd", "label": "Main tank 2 forward pump", "kind": "bool",
+          "cockpit": "The pump stops (LOW PRESSURE light): the other pump of the tank keeps the line pressurised; with both off the engine suction-feeds from its main tank.", "repairable": false },
+        { "var": "failures.fuel.pump.r_aft", "label": "Main tank 2 aft pump", "kind": "bool",
+          "cockpit": "The pump stops (LOW PRESSURE light): the other pump of the tank keeps the line pressurised; with both off the engine suction-feeds from its main tank.", "repairable": false },
+        { "var": "failures.fuel.center.leak_kgps", "label": "Centre tank leak", "kind": "enum",
+          "values": [ { "value": 0.05, "label": "Seep (0.05 kg/s)" }, { "value": 0.5, "label": "Leak (0.5 kg/s)" }, { "value": 3, "label": "Heavy (3 kg/s)" } ],
+          "cockpit": "The tank's quantity falls faster than the engines burn; fuel imbalance; the fuel used no longer matches the quantity.", "repairable": false },
+        { "var": "failures.fuel.left.leak_kgps", "label": "Main tank 1 leak", "kind": "enum",
+          "values": [ { "value": 0.05, "label": "Seep (0.05 kg/s)" }, { "value": 0.5, "label": "Leak (0.5 kg/s)" }, { "value": 3, "label": "Heavy (3 kg/s)" } ],
+          "cockpit": "The tank's quantity falls faster than the engines burn; fuel imbalance; the fuel used no longer matches the quantity.", "repairable": false },
+        { "var": "failures.fuel.right.leak_kgps", "label": "Main tank 2 leak", "kind": "enum",
+          "values": [ { "value": 0.05, "label": "Seep (0.05 kg/s)" }, { "value": 0.5, "label": "Leak (0.5 kg/s)" }, { "value": 3, "label": "Heavy (3 kg/s)" } ],
+          "cockpit": "The tank's quantity falls faster than the engines burn; fuel imbalance; the fuel used no longer matches the quantity.", "repairable": false }
       ]
     }
   ]

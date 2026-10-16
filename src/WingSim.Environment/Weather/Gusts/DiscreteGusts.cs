@@ -39,6 +39,9 @@ public sealed class CosineGustEvent : WindFeature
     /// <summary>Duration of the decay, s.</summary>
     public double DecayTime { get; }
 
+    /// <summary>Simulation time the gust is over, s.</summary>
+    public double EndTime => StartTime + RiseTime + HoldTime + DecayTime;
+
     /// <summary>Profile 0–1 at a time.</summary>
     public double Profile(double time)
     {
