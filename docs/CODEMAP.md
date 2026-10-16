@@ -13,7 +13,7 @@ envelope, propulsive interactions, dynamic structure, fuel physics, 4D weather f
 terrain flow, convection and radar, wind along the airframe and wakes, icing, QTG, model/cockpit conversion, audio,
 displays, external HUD, aurora and high-altitude sky, pilot stimuli, rotorcraft, AI traffic and ground vehicles, air
 traffic services, package architecture (P1), ray tracing and the MonoGame fork (R2), the A320 structure (S1), the 4D
-field's leftovers (B1.1), runway and sea surface (W4), obstacles, vegetation and signage (W5), pilot physiology (E7),
+field's leftovers (B1.1), runway and sea surface (W4), obstacles, vegetation and signage (W5), high-resolution local terrain and city from free sources (W6), pilot physiology (E7),
 atmospheric optics (E8), the complete turbofan (M1), fine aerodynamics (A10), aerosols and electrical phenomena (B6),
 fronts and mesoscale (B7), and FECHA (the open defects of the workstreams already declared done). The graphics backend (MonoGame 3.8.6, the move to Vulkan and the SM 6.0 shader
 library) is planned in `docs/research/12-monogame-backend.md`.
