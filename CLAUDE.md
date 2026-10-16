@@ -199,6 +199,16 @@ cite file and function; write WingSim's own code. What is worth reading:
   `src/Radio` for the ITM radio propagation over terrain.
 - **Traffic and sound:** `src/AIModel` and `src/Traffic` for AI traffic, ships and wake; `simgear/sound` for Doppler
   and attenuation.
+- **FGData** (`references/FlightGear/fgdata`, version 2024.1.7, GPL-2.0; the ALS renderer, not the newer HDR
+  pipeline): the algorithms and physical constants are the interest, not the pipeline.
+  - `Shaders/`: sky dome and haze (`skydome-ALS`, `hazes`, `include_fog`), runway and approach lights by angle and
+    distance (`surface-light-ALS`, `scenery-lights`, `runway-ALS`), windshield rain and frost (`glass-ALS`), cloud
+    layers and 3D clouds, water, thrust flame;
+  - `Lighting/`: sun, sky and ambient light tables by sun elevation;
+  - `Materials/regions`: regional land-class textures and colours (W5, V1 §8);
+  - `Nasal/local_weather`: the physics of convective clouds and thermals (B2, B4, N1), read for the model, not the
+    code;
+  - `Aircraft/*/Sounds`: which samples follow which engine and airframe variables (E2).
 
 ## Assets and licences
 
