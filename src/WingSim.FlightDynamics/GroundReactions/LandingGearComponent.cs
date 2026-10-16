@@ -176,6 +176,8 @@ public sealed class LandingGearComponent : FlightComponent
     private VarHandle _outCompression, _outLoad, _outWow, _outWheelRpm, _outSteer, _outDamage;
     private VarHandle _outStrut, _outTyre, _outStrutForce, _outWheelSpeed, _outDrag, _outSide, _outBrakePsi;
     private VarHandle _outBrakeTemp, _outWheelTemp, _outAntiSkid, _outTouchdownSink, _outTyreDamage;
+    // Failures (research 14 A1 §3.3): tyres burst on this leg (count, from the first wheel), its brakes lost.
+    private VarHandle _tyreBurst, _brakeLoss;
 
     // Strut / unsprung state.
     private double _s, _sDot;
@@ -201,6 +203,7 @@ public sealed class LandingGearComponent : FlightComponent
         public double Ux, Uy, Omega;     // contact-patch deflections (m), spin rate (rad/s, + = rolling forward)
         public double VxPrev, VyPrev;    // slip velocities used to integrate the previous step
         public bool HadContact;
+        public double Pressure;          // tyre inflation, 1 full .. 0 burst and flat (a fuse plug melt is the brake's state)
         public BrakeState Brake;
         public AntiSkidState AntiSkid;
 
@@ -234,7 +237,10 @@ public sealed class LandingGearComponent : FlightComponent
         _tyreDamping = 2 * _tyre.VerticalDampingRatio * Math.Sqrt(_tyre.VerticalStiffness * def.UnsprungMass / _wheelY.Length);
         _hydroplaningSpeed = TyreModel.HydroplaningSpeed(_tyre.PressurePsi);
         for (int i = 0; i < _wheels.Length; i++)
+        {
             BrakeModel.Reset(ref _wheels[i].Brake, 288.15);
+            _wheels[i].Pressure = 1;
+        }
     }
 
     public bool Collapsed => _collapsed;
@@ -253,18 +259,26 @@ public sealed class LandingGearComponent : FlightComponent
         _collapsed = _thermalInitialised = false;
         _airborneTime = _groundTime = 0;
         _touchdownProtection = false;
+        _burstTyres = 0;
         _forceBody = _momentBody = Vec3d.Zero;
         _load = _strutForce = _meanDeflection = _sideForce = _longForce = _touchdownSink = 0;
         _wow = false;
         Array.Clear(_wheels);
         for (int i = 0; i < _wheels.Length; i++)
+        {
             BrakeModel.Reset(ref _wheels[i].Brake, 288.15);
+            _wheels[i].Pressure = 1;
+        }
     }
 
     public override void Repair()
     {
         _collapsed = false;
         _bus[_outDamage] = 0;
+        _bus[_tyreBurst] = 0;
+        if (_brakeLoss.IsValid)
+            _bus[_brakeLoss] = 0;
+        _burstTyres = 0;
         // A new flight (placement) is a new aircraft (research 14 A0 §5.2: a reset reproduces a fresh flight bit for
         // bit): strut extended and at rest, wheels not spinning, no contact history, anti-skid and touchdown timers
         // cleared, brakes and wheels back at ambient with intact fuse plugs (as a new aircraft's first step sets them).
@@ -283,6 +297,7 @@ public sealed class LandingGearComponent : FlightComponent
             w.Ux = w.Uy = w.Omega = w.VxPrev = w.VyPrev = 0;
             w.HadContact = false;
             w.AntiSkid = default;
+            w.Pressure = 1;
             BrakeModel.Reset(ref w.Brake, 288.15);
         }
     }
@@ -351,7 +366,31 @@ public sealed class LandingGearComponent : FlightComponent
         _outTouchdownSink = bus.Register(p + "touchdown_sink_mps", "m/s", 0, Name, "Closing speed at the last first contact");
         _outDamage = bus.Register("damage." + _def.Variables, "bool", 0, Name, "Gear collapsed");
         _outTyreDamage = bus.Register("damage." + _def.Variables + ".tyre", "bool", 0, Name, "Tyre deflated (fuse plug melted)");
+        _tyreBurst = bus.Register("failures." + _def.Variables + ".tyre_burst", "count", 0, Name,
+            $"Failure: number of burst tyres on this leg (0..{_wheelY.Length}): each runs on its rim, deflated");
+        _brakeLoss = _brakeModel is null
+            ? VarHandle.Invalid
+            : bus.Register("failures." + _def.Variables + ".brake_loss", "bool", 0, Name,
+                "Failure: no brake pressure reaches this leg's brakes (pedals, autobrake and parking brake)");
     }
+
+    /// <summary>Whether wheel <paramref name="i"/> runs deflated: its fuse plugs melted or its tyre burst.</summary>
+    private bool Deflated(int i, in Wheel w) => w.Brake.FuseMelted || (i < _burstTyres && w.Pressure < 0.5);
+
+    /// <summary>
+    /// Inflation of wheel <paramref name="i"/>'s tyre, 1 full .. 0 flat: fuse plugs melted are flat (their state change is
+    /// already a slow thermal event), a burst tyre loses its air over <see cref="BurstDeflationTime"/>.
+    /// </summary>
+    private static double Inflation(in Wheel w) => w.Brake.FuseMelted ? 0 : w.Pressure;
+
+    /// <summary>
+    /// Time a burst tyre takes to lose its pressure, s [est: the air leaves a carcass rupture in a few tenths of a second].
+    /// Instantaneous deflation dropped the loaded leg onto its rim within one step, and the impact read as an ultimate
+    /// load that collapsed the leg.
+    /// </summary>
+    private const double BurstDeflationTime = 0.3;
+
+    private int _burstTyres;
 
     public override void PreStep(StepContext env, in RigidBodyState state)
     {
@@ -490,7 +529,7 @@ public sealed class LandingGearComponent : FlightComponent
         {
             ref var w = ref _wheels[i];
             // The pavement under this wheel (GroundSample) may report a worse condition than the bus inputs and the weather.
-            double brakeEnergy = TangentialStep(ref w, dt, Math.Min(rwycc, w.GroundRwycc), Math.Max(depth, w.GroundDepthMm));
+            double brakeEnergy = TangentialStep(ref w, dt, Math.Min(rwycc, w.GroundRwycc), Math.Max(depth, w.GroundDepthMm), Inflation(w));
             if (_brakeModel is not null)
                 _brakeModel.UpdateThermal(ref w.Brake, brakeEnergy, env.Air.Temperature, airflow, dt);
             sideTotal += w.Fy;
@@ -548,7 +587,7 @@ public sealed class LandingGearComponent : FlightComponent
             brakeTemp = Math.Max(brakeTemp, w.Brake.HeatSinkTemperature);
             wheelTemp = Math.Max(wheelTemp, w.Brake.WheelTemperature);
             antiSkid |= w.AntiSkid.Active;
-            flat |= w.Brake.FuseMelted;
+            flat |= Deflated(i, w);
         }
         double invCount = 1.0 / _wheels.Length;
         double kelvin = Core.Units.Units.CelsiusToKelvinOffset;
@@ -577,12 +616,18 @@ public sealed class LandingGearComponent : FlightComponent
     private void ReadInputs(in RigidBodyState state, double dt)
     {
         _gearDown = _bus[_position];
+        _burstTyres = (int)Math.Clamp(Math.Round(_bus[_tyreBurst]), 0, _wheels.Length);
+        for (int i = 0; i < _burstTyres; i++)
+            _wheels[i].Pressure = Math.Max(0, _wheels[i].Pressure - dt / BurstDeflationTime);
         double brake = _brake.IsValid ? _bus[_brake] : 0;
         if (_autobrake.IsValid)
             brake = Math.Max(brake, _bus[_autobrake]);
         _parkingSet = _parking.IsValid && _bus[_parking] >= 0.5;
         if (_parkingSet)
             brake = 1;
+        // A lost brake (a burst line, a failed brake unit) receives no pressure from any source.
+        if (_brakeLoss.IsValid && _bus[_brakeLoss] >= 0.5)
+            brake = 0;
         _brakeCommand = _brakeModel is null ? 0 : Math.Clamp(brake, 0, 1);
         _antiSkidEnabled = _def.AntiSkid is not null && _bus[_antiSkidOn] >= 0.5 && !_parkingSet;
 
@@ -682,7 +727,7 @@ public sealed class LandingGearComponent : FlightComponent
                 if (deflection <= 0)
                     continue;
                 double ctw = ct + _carriedDamping * MathUtil.SmoothStep(0, CarriedDampingDeflection, deflection);
-                double ft = TyreVerticalForce(deflection, w.Closing - sDot, kt, ctw, w.Brake.FuseMelted, out double k);
+                double ft = TyreVerticalForce(deflection, w.Closing - sDot, kt, ctw, Inflation(w), out double k);
                 numerator += ft;
                 denominator += k * h + ctw;
             }
@@ -702,7 +747,7 @@ public sealed class LandingGearComponent : FlightComponent
                 double deflection = w.Penetration + w.Closing * tau - s;
                 if (deflection > 0)
                     w.Load += TyreVerticalForce(deflection, w.Closing - sDot, kt,
-                        ct + _carriedDamping * MathUtil.SmoothStep(0, CarriedDampingDeflection, deflection), w.Brake.FuseMelted, out _) / Substeps;
+                        ct + _carriedDamping * MathUtil.SmoothStep(0, CarriedDampingDeflection, deflection), Inflation(w), out _) / Substeps;
             }
         }
         _s = s;
@@ -732,12 +777,18 @@ public sealed class LandingGearComponent : FlightComponent
         return force;
     }
 
-    /// <summary>One tyre's vertical force (≥ 0) for a deflection and deflection rate, and its local stiffness.</summary>
-    private double TyreVerticalForce(double deflection, double rate, double kt, double ct, bool flat, out double stiffness)
+    /// <summary>
+    /// One tyre's vertical force (≥ 0) for a deflection and deflection rate at an inflation (1 full .. 0 flat), and its
+    /// local stiffness.
+    /// </summary>
+    private double TyreVerticalForce(double deflection, double rate, double kt, double ct, double inflation, out double stiffness)
     {
-        // A deflated tyre (fuse plug melted) is a much softer spring that bottoms on the rim early [est].
-        double k = flat ? kt * 0.15 : kt;
-        double rim = flat ? _tyre.RimDeflection * 0.3 : _tyre.RimDeflection;
+        // A deflated tyre (fuse plug melted, burst) keeps only its carcass's structural stiffness (≈ 15 % [est]): the air
+        // spring scales with the inflation pressure. The leg sinks until the rim bears on the ground through the folded
+        // carcass, at ≈ 85 % of the inflated tyre's rim deflection [est: the carcass layers between rim and ground]; so a
+        // flat tyre deflects more than an inflated one under the same load, as the leg sits lower.
+        double k = kt * (0.15 + 0.85 * inflation);
+        double rim = _tyre.RimDeflection * (0.85 + 0.15 * inflation);
         double f;
         if (deflection <= rim)
         {
@@ -757,7 +808,7 @@ public sealed class LandingGearComponent : FlightComponent
     /// Brake pressure and anti-skid for one wheel, then the tangential tyre model with wheel spin over the
     /// coming step (implicit sub-steps). Returns the energy dissipated in the brake, J.
     /// </summary>
-    private double TangentialStep(ref Wheel w, double dt, double rwycc, double depth)
+    private double TangentialStep(ref Wheel w, double dt, double rwycc, double depth, double inflation)
     {
         double fz = w.Load;
         double R = _tyre.RollingRadius;
@@ -821,7 +872,7 @@ public sealed class LandingGearComponent : FlightComponent
 
         double mu = _tyre.PeakFriction * grip.PeakFactor;
         double slideRatio = _tyre.SlidingFriction * grip.SlidingFactor / mu;
-        double rolling = _tyre.RollingResistance * grip.RollingFactor * (w.Brake.FuseMelted ? 3 : 1);
+        double rolling = _tyre.RollingResistance * grip.RollingFactor * (3 - 2 * inflation);
         double frictionCapacity = brakeTorque + rolling * fz * R + _tyre.BearingTorque;
         double brakeShare = frictionCapacity > 0 ? brakeTorque / frictionCapacity : 0;
 

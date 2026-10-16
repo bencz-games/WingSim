@@ -20,12 +20,18 @@ namespace A320;
 /// FCOM]: while a main shock absorber is compressed the gear cannot be selected UP (the lever goes back to DOWN) and the
 /// retraction is inhibited, so the airplane never retracts its gear standing on it. In flight the lever moves freely.
 /// </para>
+/// <para>
+/// Failures (research 14 A1 §3.3, <c>failures.gear.&lt;leg&gt;.jam_up</c>): a leg whose uplock does not release stays up and
+/// locked (a leg already down stays down until it is retracted, then cannot come down again); the gravity extension
+/// releases the same uplocks and does not help.
+/// </para>
 /// </summary>
 public sealed class LandingGear : AircraftScript
 {
     private const double NoseExtend = 12, NoseRetract = 10.5, MainExtend = 16, MainRetract = 9;
 
     private VarRef _lever, _overall, _nose, _mainL, _mainR, _wowL, _wowR, _inhibited, _doorNose, _doorL, _doorR;
+    private VarRef _jamNose, _jamL, _jamR;
     private const double DoorRate = 0.6;
     private double _published = 1;
 
@@ -42,13 +48,16 @@ public sealed class LandingGear : AircraftScript
         _doorL = Context.DefineVar("gear.door.main.L.position", "ratio", 0, "Left main gear door, 0 closed .. 1 open");
         _doorR = Context.DefineVar("gear.door.main.R.position", "ratio", 0, "Right main gear door, 0 closed .. 1 open");
         _inhibited = Context.DefineVar("gear.retraction_inhibited", "bool", 0, "LGCIU ground logic: a main shock absorber compressed, gear UP refused");
+        _jamNose = Context.DefineVar("failures.gear.nose.jam_up", "bool", 0, "Failure: the nose gear uplock does not release (the leg stays up)");
+        _jamL = Context.DefineVar("failures.gear.main.L.jam_up", "bool", 0, "Failure: the left main gear uplock does not release (the leg stays up)");
+        _jamR = Context.DefineVar("failures.gear.main.R.jam_up", "bool", 0, "Failure: the right main gear uplock does not release (the leg stays up)");
     }
 
     /// <summary>A new flight: gear down and locked, doors closed, as on a new aircraft (the placement then sets the gear it needs).</summary>
     public override void OnReset()
     {
         _published = 1;
-        foreach (var v in new[] { _overall, _nose, _mainL, _mainR, _doorNose, _doorL, _doorR, _inhibited })
+        foreach (var v in new[] { _overall, _nose, _mainL, _mainR, _doorNose, _doorL, _doorR, _inhibited, _jamNose, _jamL, _jamR })
             v.Reset();
     }
 
@@ -61,9 +70,9 @@ public sealed class LandingGear : AircraftScript
         if (onGround && !_lever.AsBool)
             _lever.Value = 1; // the lever cannot be put UP with the airplane on its wheels
         bool down = _lever.AsBool || onGround;
-        Move(_nose, down, down ? NoseExtend : NoseRetract, dt);
-        Move(_mainL, down, down ? MainExtend : MainRetract, dt);
-        Move(_mainR, down, down ? MainExtend : MainRetract, dt);
+        Move(_nose, _jamNose, down, down ? NoseExtend : NoseRetract, dt);
+        Move(_mainL, _jamL, down, down ? MainExtend : MainRetract, dt);
+        Move(_mainR, _jamR, down, down ? MainExtend : MainRetract, dt);
         _published = Math.Min(_nose.Value, Math.Min(_mainL.Value, _mainR.Value));
         _overall.Value = _published;
         Door(_doorNose, _nose.Value, dt);
@@ -79,8 +88,10 @@ public sealed class LandingGear : AircraftScript
         door.Value = Math.Abs(target - now) <= step ? target : now + Math.Sign(target - now) * step;
     }
 
-    private static void Move(VarRef leg, bool down, double time, double dt)
+    private static void Move(VarRef leg, VarRef jam, bool down, double time, double dt)
     {
+        if (jam.AsBool && leg.Value <= 0)
+            return; // held by its uplock
         double target = down ? 1 : 0;
         double step = dt / time;
         double now = leg.Value;

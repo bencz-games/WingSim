@@ -197,7 +197,10 @@ the rating by detent (CL, FLX/MCT, TOGA) in `TurbofanComponent` (`UpdateLeverRat
 
 A failure is a bus variable `failures.<system>.<item>.<mode>` registered by the component or script that implements it:
 `failures.engine.N.{flameout, seize, fire, thrust_loss}` by every engine component (`FlightDynamics/Propulsion/EngineFailures`,
-`TurbofanComponent`, `TurboshaftComponent`); scripts with `Context.DefineVar`, reading them into the `Sdk/Control`
+`TurbofanComponent`, `TurboshaftComponent`), `eec_hang` and `reverser_unlock` by the turbofan; the tyres and brakes of
+each leg (`failures.<leg variables>.tyre_burst`, `.brake_loss`) by `GroundReactions/LandingGearComponent`; tank leaks and
+(with `mass.pumpFailures`) boost pumps by `MassBalance/MassModel`; the gear uplocks by the packages' `LandingGear.cs`;
+scripts with `Context.DefineVar`, reading them into the `Sdk/Control`
 blocks with `BindFailure` (`Actuator`, `Sensor`, `Switchable`). The 737's fire protection (detection, warning, fire
 switches, bottles) is the package script `data/aircraft/b737-max8/scripts/EngineFire.cs`. The package's catalogue
 `failures.json` (`Packages/Failures/FailureCatalog`) tells the instructor station how to present them. Writers:

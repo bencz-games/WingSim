@@ -143,6 +143,18 @@ turboélice) registra as suas panes no barramento, com os mesmos nomes para qual
 | `failures.engine.N.seize` | bool | rotores travados (estado 8): N1 e N2 a zero em ≈ 2 s (`seizeTau` 0,4 s [est]), fan travado com `seizedDragFactor` × o arrasto de moinho (2 [est]); o momento angular do rotor passa à célula (torque de reação −dh/dt) |
 | `failures.engine.N.fire` | bool | fogo na nacele: EGT + `fireEgtRise` (80 °C [est]); o motor continua até o corte de combustível. Detecção, aviso e extintores são do pacote (737: `scripts/EngineFire.cs`), que zera a variável quando o agente apaga o fogo |
 | `failures.engine.N.thrust_loss` | razão 0..1 | perda parcial: a fração da faixa acima da marcha lenta que o EEC não alcança, com EGT + `degradedEgtRise` × perda (150 °C [est]) |
+| `failures.engine.N.eec_hang` | bool | só turbofan: o EEC/FADEC fica na demanda de N1 que tinha e não segue mais a manete (nem os *ratings*); reparada, volta a seguir |
+| `failures.engine.N.reverser_unlock` | bool | só turbofan com reverso: as luvas abrem no tempo de trânsito, seja qual for a manete, e o fluxo do fan sai pelas cascatas no N1 que a manete pede (Lauda Air 004, 1991: aberto em empuxo de subida) |
+
+Panes de trem e de combustível (FECHA 3.1), com o mesmo contrato:
+
+| variável | quem registra | efeito |
+|---|---|---|
+| `failures.gear.<perna>.jam_up` (bool) | script de sequência do trem do pacote (737 e A320 `scripts/LandingGear.cs`) | a trava de cima não solta: a perna fica recolhida e travada (a que já está embaixo fica até ser recolhida); a posição da perna (`gear.<perna>.position`, o `positionVar` do `gear.strut`) fica em 0 |
+| `failures.<variables do gear.strut>.tyre_burst` (contagem) | `gear.strut` | os N primeiros pneus da perna estouram: perdem a pressão em 0,3 s [est] e rodam vazios (≈ 15 % da rigidez, o aro apoia a ≈ 85 % da deflexão do aro inflado, 3 × a resistência ao rolamento) |
+| `failures.<variables do gear.strut>.brake_loss` (bool) | `gear.strut` com freio | nenhuma pressão chega aos freios da perna (pedais, *autobrake*, freio de estacionamento) |
+| `failures.fuel.<tanque>.leak_kgps` (kg/s) | modelo de massa | o tanque perde a taxa até esvaziar, combustível inutilizável incluído |
+| `failures.fuel.pump.<nome>` (bool) | modelo de massa, com `mass.pumpFailures: true` | a bomba (variável de interruptor da linha de alimentação, `<nome>` o último segmento) para: a linha só tem pressão se outra bomba nela funciona. Para pacotes cujas bombas são os interruptores da cabine (737); o A320 publica o estado das bombas pelo seu script, com as panes dentro dele |
 
 Turboélices (`propulsion.turboshaft`): o travamento solta o acoplamento de segurança da caixa de redução (a hélice
 fica livre e embandeira pelo NTS), a perda parcial reduz a potência no eixo, o fogo soma `fireTitRise` (50 °C [est])

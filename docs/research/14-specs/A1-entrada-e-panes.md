@@ -26,8 +26,8 @@ de condição (P-3C, E-2D; pacotes arquivados na *tag* `aircraft-archive-2026-10
   e o teste C# equivalente dão 901 amostras × 11 colunas e o estado final bit a bit iguais.
 - **Menus** (`--ui-screenshot pause-engines`, `pause-failures`, `settings-engine-keys`, `settings-lever-axes`):
   Motores (737 e P-3C), Panes (instrutor), as ações novas no editor de teclas, os eixos por manete; 0 B por quadro.
-- **Pendências:** panes de trem, pneu, freio e combustível (§3.3), *surge*, EEC travado, reverso destravado e
-  ingestão; panes no motor a pistão; congelamentos do instrutor (`sim.freeze.*`), "salvar como cenário" e o menu
+- **Pendências:** *surge* e ingestão (as panes de trem, pneu, freio e combustível, EEC travado e reverso destravado
+  foram feitas na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) 3.1, `FailureEffectsTests`); panes no motor a pistão; congelamentos do instrutor (`sim.freeze.*`), "salvar como cenário" e o menu
   Cenários; ações de clima (rajada, METAR) nos cenários; o conversor de roteiros do JSBSim; a calibração de detentes
   só aparece com um pacote que tenha detentes (o A320); `OnReset` implementado só no `EngineFire.cs` (os atuadores
   dos scripts e os estados de atraso dos componentes ainda não voltam ao avião novo: pesquisa 08 §10). Revisão de

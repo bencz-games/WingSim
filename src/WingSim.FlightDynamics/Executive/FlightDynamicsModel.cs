@@ -82,6 +82,7 @@ public sealed class FlightDynamicsModel : IForceModel
     {
         foreach (var component in _components)
             component.Repair();
+        Mass.Repair();
     }
 
     /// <summary>
@@ -251,6 +252,7 @@ public sealed class FlightDynamicsModel : IForceModel
         foreach (var c in _components)
             fuelFlow += c.FuelFlow;
         Mass.Burn(fuelFlow * dt);
+        Mass.Leak(dt);
         _step.FuelAvailable = Mass.TotalFuel > 0.01;
 
         _sensorFrame?.Update(_stepStartState, state, _step, _lastSpecificForceBody, _step.Time + dt, dt);

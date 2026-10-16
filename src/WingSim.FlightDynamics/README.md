@@ -42,7 +42,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 | `AtmosphereCoupling` | `Atmosphere/` | Atmosphere and wind at the CG once per step (`FGAtmosphere` + `FGWinds` coupling); publishes `weather.*`. |
 | `AirData` | `Auxiliary/` | Flight conditions at the CG (`FGAuxiliary`): TAS, Mach, q̄, CAS, EAS, α, β, TAT. |
 | `AirDataPublisher` | `Auxiliary/` | Publishes `airdata.*` (incl. the static and pitot total pressures), `attitude.*`, `motion.*`, `position.*` after the step; `airdata.alpha_valid` (AoA valid above `AlphaValidMinimumCasKt`, 60 kt: the Airbus ADR threshold). |
-| `MassModel`, `TankFeedDefinition` | `MassBalance/` | Mass, CG, inertia from empty mass + payload stations + tanks (point masses: a heavy wing moves the lateral CG and rolls the aircraft); fuel feed (pumps, crossfeed, suction, starvation); tank constants, ZFW and the imbalance of each declared pair against its limit on the bus. |
+| `MassModel`, `TankFeedDefinition` | `MassBalance/` | Mass, CG, inertia from empty mass + payload stations + tanks (point masses: a heavy wing moves the lateral CG and rolls the aircraft); fuel feed (pumps, crossfeed, suction, starvation); tank constants, ZFW and the imbalance of each declared pair against its limit on the bus; failures: tank leaks (`failures.fuel.<tank>.leak_kgps`) and, with `mass.pumpFailures`, the boost pumps (`failures.fuel.pump.<name>`). |
 | `LoadSheet` (+ `LoadCondition`, `ImbalanceStatus`) | `MassBalance/` | The load and trim sheet of a `MassDefinition`: the manufacturer's fill order, balancing, the burn order for the landing mass, mass and CG (% MAC) of a load, the CG envelope, weight limits, imbalance limits. Used by `MassModel` and the menus; allocation-free. |
 | `TrimSolver` (+ `TrimCondition`, `TrimSpeed`, `TrimOptions`, `TrimResult`, `ITrimmablePropulsion`) | `Initialization/` | Longitudinal trim on the full model (Newton: α, pitch effector, throttle); a control with no grip where it starts (a zero Jacobian column: thrust held at a rating limit above a lever detent) is moved across its range before the system is declared singular. |
 
@@ -58,7 +58,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition`, `TurbofanLeverDetentsDefinition` | N1/N2 spool, start/windmill/relight state machine, corrected thrust law F/δ = f(N1c/`ThrustCorrectedN1`, M) with a Mach-dependent exponent (net thrust at cruise), EEC flat rating (TO/CLB/CON/GA, each by a linear rise or a table of corrected N1 by pressure altitude, assumed temperature, derate), Airbus thrust lever detents (CL, FLX/MCT, TOGA: the detent selects the rating, FLX latched from the take-off), EGT, fuel flow with part-power TSFC, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss. |
+| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition`, `TurbofanLeverDetentsDefinition` | N1/N2 spool, start/windmill/relight state machine, corrected thrust law F/δ = f(N1c/`ThrustCorrectedN1`, M) with a Mach-dependent exponent (net thrust at cruise), EEC flat rating (TO/CLB/CON/GA, each by a linear rise or a table of corrected N1 by pressure altitude, assumed temperature, derate), Airbus thrust lever detents (CL, FLX/MCT, TOGA: the detent selects the rating, FLX latched from the take-off), EGT, fuel flow with part-power TSFC, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss, EEC hung on its last N1 demand, reverser unlocked (sleeves open whatever the lever). |
 | `PropellerComponent`, `PropellerDefinition`, `PropellerPerformance`, `PropellerShaft`, `ActuatorDiscWake` (`ISlipstreamSource`) | BEMT propeller: governor, beta/reverse, feather, P-factor and normal force, torque reaction, gyroscopic coupling, slipstream on the strips. |
 | `TurboshaftComponent`, `TurboshaftDefinition` | Single-shaft turboprop (T56). |
 | `PistonComponent`, `PistonDefinition` | Supercharged piston engine (R-4360). |
@@ -69,7 +69,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `LandingGearComponent` (+ `LandingGearDefinition`, `WheelDefinition`) | Oleo strut (polytropic gas, orifice, metering pin), wheels, steering (tiller/pedals), retraction, WOW, damage. |
+| `LandingGearComponent` (+ `LandingGearDefinition`, `WheelDefinition`) | Oleo strut (polytropic gas, orifice, metering pin), wheels, steering (tiller/pedals), retraction, WOW, damage; failures: burst tyres (deflating over 0.3 s, then on the rim) and lost brakes (`failures.<leg>.tyre_burst`, `.brake_loss`). |
 | `TyreModel`, `TyreDefinition` | Combined-slip tyre with relaxation lengths, hydroplaning. |
 | `BrakeModel`, `AntiSkid` | Brake torque with heat sink and fuse plugs; anti-skid tracking the μ–slip peak. |
 | `SurfaceFriction`, `SurfaceGrip` | Friction by surface type and RWYCC (FAA AC 25-32, 14 CFR 25.109). |
