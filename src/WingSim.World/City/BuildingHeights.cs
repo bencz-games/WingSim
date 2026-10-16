@@ -75,6 +75,40 @@ public static class BuildingHeights
         _ => Math.Tan(DefaultPitch) * 0.5 * f.ShortSide,
     };
 
+    /// <summary>The tallest structure ever built is 828 m (Burj Khalifa): no tagged height above this is real.</summary>
+    public const double TallestStructure = 830;
+
+    /// <summary>The most storeys any building has (Burj Khalifa: 163).</summary>
+    public const double MostStoreys = 165;
+
+    /// <summary>
+    /// Whether a tagged height can belong to this building: not above <see cref="TallestStructure"/>, not above the
+    /// tallest of its class (garages, carports and roofs on pillars 40 m; houses 40 m; places of worship 170 m, Ulm Minster
+    /// 161.5 m; stadiums 120 m), and not more slender than the most slender towers built (height ≤ 30 × the short side of
+    /// the footprint's oriented box, Steinway Tower 1:24; thin structures excepted). A height that fails is a unit or
+    /// typing error in OSM (way 1250470004, a roof near São Paulo's Campo de Marte, has <c>height=5824</c>; FECHA 7.1).
+    /// </summary>
+    /// <param name="height">Tagged height, m.</param>
+    /// <param name="cls">Building class.</param>
+    /// <param name="footprint">Footprint measures.</param>
+    /// <returns>True when the height is possible.</returns>
+    public static bool IsPlausible(double height, BuildingClass cls, FootprintMetrics footprint)
+    {
+        if (!(height <= TallestStructure))
+            return false;
+        double classMax = cls switch
+        {
+            BuildingClass.Garage => 40,
+            BuildingClass.House => 40,
+            BuildingClass.Religious => 170,
+            BuildingClass.Stadium => 120,
+            _ => TallestStructure,
+        };
+        if (height > classMax)
+            return false;
+        return cls == BuildingClass.Tower || footprint.ShortSide <= 0 || height <= 30 * footprint.ShortSide;
+    }
+
     /// <summary>Applies the rules to one building. <paramref name="seed"/> picks the statistics quantile deterministically.</summary>
     public static HeightEstimate Estimate(IReadOnlyDictionary<string, string> tags, BuildingClass cls, RoofShape roof, FootprintMetrics footprint,
         double latitude, double longitude, IStoreyStatistics? statistics, ulong seed)
@@ -88,6 +122,17 @@ public static class BuildingHeights
         double minHeight = BuildingTags.ParseLength(tags.GetValueOrDefault("min_height"));
         double minLevel = BuildingTags.ParseLength(tags.GetValueOrDefault("building:min_level"));
         var flags = BuildingTraits.None;
+        // Tags that cannot be true for this building fall through to the next rule (FECHA 7.1).
+        if (height > 0 && !IsPlausible(height, cls, footprint))
+        {
+            height = double.NaN;
+            flags |= BuildingTraits.ImplausibleTag;
+        }
+        if (levels > 0 && (levels > MostStoreys || !IsPlausible(levels * storey, cls, footprint)))
+        {
+            levels = double.NaN;
+            flags |= BuildingTraits.ImplausibleTag;
+        }
 
         if (!double.IsNaN(roofHeight) || !double.IsNaN(roofLevels))
             flags |= BuildingTraits.RoofHeightTagged;

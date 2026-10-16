@@ -82,7 +82,7 @@ public static partial class Program
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"""
             City tiles: {report.Tiles} (level {CityTiles.Level}), {bytes / 1048576.0:0.0} MB, {timer.Elapsed.TotalSeconds:0} s
               buildings {report.Buildings:N0} (parts {report.Parts:N0}; outlines replaced by parts {report.OutlinesReplacedByParts:N0}; dropped {report.Dropped:N0}; on aerodromes, left to the airports {report.InsideAerodromes:N0})
-              heights: tagged {report.HeightTagged:N0}, from levels {report.LevelsTagged:N0}, estimated {report.Estimated:N0}
+              heights: tagged {report.HeightTagged:N0}, from levels {report.LevelsTagged:N0}, estimated {report.Estimated:N0}, impossible tags rejected {report.ImplausibleTags:N0}
               landmarks from nodes {report.Landmarks}, bridges {report.Bridges:N0}, procedural infill {report.Synthetic:N0}
             """));
         return 0;

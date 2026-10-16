@@ -19,6 +19,9 @@ public sealed class CityBakeReport
     public int Synthetic { get; set; }
     public int Dropped { get; set; }
 
+    /// <summary>Buildings whose <c>height</c> or <c>building:levels</c> tag was impossible and was replaced by the next rule.</summary>
+    public int ImplausibleTags { get; set; }
+
     /// <summary>OSM buildings dropped because they touch an aerodrome (the airport renders its own).</summary>
     public int InsideAerodromes { get; set; }
     public int Tiles { get; set; }
@@ -200,6 +203,8 @@ public static class CityBaker
     private static void Count(CityBakeReport report, BuildingTraits flags)
     {
         report.Buildings++;
+        if ((flags & BuildingTraits.ImplausibleTag) != 0)
+            report.ImplausibleTags++;
         if ((flags & BuildingTraits.Part) != 0)
             report.Parts++;
         if ((flags & BuildingTraits.HeightTagged) != 0)
@@ -223,7 +228,7 @@ public static class CityBaker
         if (manMade is not ("statue" or "tower" or "mast" or "chimney" or "communications_tower" or "lighthouse" or "obelisk") && historic != "monument")
             return null;
         double height = BuildingTags.ParseLength(p.Tags.GetValueOrDefault("height"));
-        if (!(height >= 8))
+        if (!(height >= 8) || height > BuildingHeights.TallestStructure)
             return null;
         double side = BuildingTags.ParseLength(p.Tags.GetValueOrDefault("diameter"));
         if (double.IsNaN(side))

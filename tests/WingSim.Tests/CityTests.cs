@@ -236,6 +236,36 @@ public sealed class BuildingHeightTests
         Assert.True((h.Flags & BuildingTraits.HeightTagged) != 0);
     }
 
+    /// <summary>
+    /// FECHA 7.1: OSM way 1250470004, a roof on pillars near São Paulo's Campo de Marte, is tagged <c>height=5824</c> (a
+    /// unit error); baked as tagged it stood as a 900 m tower over the city. An impossible tag falls to the next rule.
+    /// </summary>
+    [Fact]
+    public void ImpossibleTagsFallToTheNextRule()
+    {
+        var roof = Estimate(new() { ["building"] = "roof", ["height"] = "5824" }, BuildingClass.Garage);
+        Assert.True(roof.Height < 10, $"roof {roof.Height} m");
+        Assert.True((roof.Flags & BuildingTraits.ImplausibleTag) != 0);
+        Assert.True((roof.Flags & BuildingTraits.HeightTagged) == 0);
+
+        // A house can not be 120 m tall; levels win when the height is impossible.
+        var house = Estimate(new() { ["height"] = "120", ["building:levels"] = "2" }, BuildingClass.House);
+        Assert.Equal(2, house.Levels);
+        Assert.True(house.Height < 10);
+        Assert.True((house.Flags & BuildingTraits.LevelsTagged) != 0);
+
+        // 900 storeys on an 8 m wide block: impossible, estimated instead.
+        var block = Estimate(new() { ["building:levels"] = "900" });
+        Assert.True(block.Height < 60, $"block {block.Height} m");
+        Assert.True((block.Flags & BuildingTraits.Estimated) != 0);
+
+        // Real tall buildings keep their tags: a 172 m tower on a 40 m footprint, a 212 m mast.
+        var tower = Estimate(new() { ["height"] = "172" }, BuildingClass.Commercial, metrics: new FootprintMetrics(1600, 40, 40));
+        Assert.Equal(172, tower.Height, 3);
+        Assert.True(BuildingHeights.IsPlausible(212, BuildingClass.Tower, new FootprintMetrics(144, 12, 12)));
+        Assert.False(BuildingHeights.IsPlausible(5824, BuildingClass.Tower, new FootprintMetrics(144, 12, 12)));
+    }
+
     [Fact]
     public void LevelsTimesStoreyPlusParapet()
     {

@@ -1069,6 +1069,12 @@ dotnet run --project tools/worldgen -- osm-points --region S,W,N,E --pbf X.osm.p
 - **Alturas** (`BuildingHeights`, testadas): `height` (com `m`, `ft`, vírgula decimal) é o topo com o telhado;
   senão `building:levels` × altura de pavimento da classe (3,0 m residencial, 3,8 comercial, 4,0 cívico, 6,0
   industrial/religioso; CTBUH) + 0,6 m de platibanda ou o telhado; `min_height`/`building:min_level` levantam a base.
+  Uma altura ou um número de andares **impossível** para o prédio é descartado e cai na regra seguinte
+  (`BuildingHeights.IsPlausible`: acima de 830 m, a maior estrutura já construída; acima do máximo da classe, 40 m para
+  garagens, coberturas e casas, 170 m para templos, 120 m para estádios; mais esbelto que 30 × o lado curto da planta,
+  salvo torres; mais de 165 andares). Caso real: o way 1250470004, uma cobertura perto do Campo de Marte, tem
+  `height=5824` no OSM e virava uma torre de 900 m (FECHA 7.1); o relatório do *bake* conta os descartes
+  (`ImplausibleTags`). As torres pontuais (`man_made`) acima de 830 m também caem.
   Sem nada marcado: **estatística regional** dos prédios marcados do mesmo grupo de classe e faixa de área (< 60,
   60–150, 150–400, 400–1 000, 1 000–3 000, > 3 000 m²) nos 3 × 3 tiles em volta (~7 km), com ≥ 12 amostras, senão a
   célula de nível 11 (~10 km), senão a região inteira; cada prédio sorteia, de forma determinística pelo id, um

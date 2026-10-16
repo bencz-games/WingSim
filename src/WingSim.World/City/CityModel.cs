@@ -78,6 +78,11 @@ public enum BuildingTraits : ushort
     Landmark = 256,
     /// <summary>Roof height tagged (<c>roof:height</c> or <c>roof:levels</c>); else the mesh builder derives it from the footprint.</summary>
     RoofHeightTagged = 512,
+    /// <summary>
+    /// A <c>height</c> or <c>building:levels</c> tag was rejected as impossible for the building (a unit or typing error in
+    /// OSM, <see cref="BuildingHeights.IsPlausible"/>): the height comes from the next rule instead.
+    /// </summary>
+    ImplausibleTag = 1024,
 }
 
 /// <summary>
