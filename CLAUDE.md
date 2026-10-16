@@ -186,6 +186,36 @@ joins the list once its public API is documented, and every new public member th
 validation data (e.g. its 737 model, CFM56 deck, FGWinds turbulence, FGLGear). Study it and cite it;
 do not copy its code verbatim into WingSim. `docs/research/` contains the specialist analyses.
 
+`references/FlightGear` (added by the owner, 2026-10-16; git-ignored like every reference) holds the source of
+`flightgear` (GPL-2.0), `simgear` (LGPL-2.0) and `terragear` (GPL-2.0), to learn what WingSim lacks, does wrong or can
+do better. Same rule: study, measure against it, cite file and function; write WingSim's own code. Where to look:
+- **Rendering:**
+  - `simgear/simgear/scene/viewer`: the Compositor, the multi-pass pipeline described by XML;
+  - `scene/sky`: sky dome, sun, moon, stars, cloud layers and 3D clouds;
+  - `scene/material`: effects and material library;
+  - `flightgear/src/Viewer`: renderer, cameras, views.
+
+  The shaders, effects and compositor pipelines themselves (ALS, HDR) live in **FGData**, which is not in this folder.
+- **World:**
+  - `simgear/scene/tgdb`: tile loading, random vegetation, buildings and objects from land classes, STG and BTG;
+  - `simgear/scene/model`, `simgear/bucket`: the tile grid;
+  - `terragear`: scenery generation from DEMs, land cover and `apt.dat` airports, with runway markings and lights in
+    `src/Airports/GenAirports850`;
+  - `flightgear/src/Scenery`, `src/Airports`: ground network, runway preferences.
+- **Environment:**
+  - `flightgear/src/Environment`: METAR and real weather, ridge lift, terrain sampler, precipitation, environment
+    manager;
+  - `simgear/environment`;
+  - `simgear/magvar` (WMM);
+  - `simgear/ephemeris` and `timing` (sun, moon, stars).
+- **Systems and avionics:**
+  - `flightgear/src/Instrumentation`: ADF, DME, ILS and VOR receivers, GPS, TCAS, radar altimeter, transponder, HUD,
+    magnetic compass, gyros;
+  - `src/Autopilot`, `src/Systems`, `src/Navaids`, `src/Radio` (ITM propagation).
+- **Traffic and sound:**
+  - `flightgear/src/AIModel` (AI aircraft, ships, wake), `src/Traffic`, `src/ATC`;
+  - `flightgear/src/Sound`, `simgear/simgear/sound` (OpenAL sample groups, Doppler, distance attenuation).
+
 ## Assets and licences
 
 WingSim is a **private project** of its owner (private GitHub repository, `LICENSE`: all rights reserved). It is not

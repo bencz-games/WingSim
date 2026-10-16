@@ -91,7 +91,9 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   converter's test script is written for (its gear contacts name `gear/unit[i]`).
 - **FlightGear and SimGear** sources (GPL-2.0-or-later; `src/Autopilot`, `simgear/props/condition.cxx`,
   `simgear/structure/SGExpression.cxx`, `simgear/misc/inputvalue.cxx`): read for the semantics of the property rules
-  that `WingSim.Systems` re-implements — algorithms only, no code.
+  that `WingSim.Systems` re-implements — algorithms only, no code. Since 2026-10-16 the owner keeps the full
+  `flightgear`, `simgear` (LGPL-2.0) and `terragear` (GPL-2.0) trees in `references/FlightGear` (git-ignored) as a
+  reference for rendering, world generation, environment, avionics, traffic and sound: studied and cited, never copied.
 
 ## World data (downloaded at run time, never committed; see docs/WORLD_DATA.md §6 and §8)
 
