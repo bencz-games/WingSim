@@ -62,9 +62,18 @@ Amirfazli 2009; White & Schmucker 2008: 8–15 m/s para 1–3 mm em vidro limpo 
      papel, 200 nits por padrão, ombro só perto do pico do monitor), a interface desenhada no branco de papel, e o
      menu com pico, branco de papel e uma tela de calibração.
 
-   **Aceite:** num monitor HDR, a luminância medida na tela (PQ decodificado da captura) segue a cena até o pico
-   declarado, sem cortar o sol nem as lâmpadas abaixo dele; a interface no branco de papel; com HDR desligado, a
-   imagem SDR igual à de hoje (ColorChecker ΔE00 igual).
+   **SDR continua de primeira classe** (dono: "precisamos ter suporte para monitores que não têm HDR"). O caminho SDR
+   não é um modo degradado: é o padrão em todo monitor sem HDR (e quando o sistema não liga o HDR), escolhido sozinho
+   na partida pelo que a *swapchain* oferece, com a troca também pelo menu. Os dois caminhos saem da mesma cena e da
+   mesma exposição; só a transformação de tela muda.
+
+   **Aceite:**
+   - num monitor HDR (o do dono é HDR: validação na máquina dele), a luminância medida na tela (PQ decodificado da
+     captura) segue a cena até o pico declarado, sem cortar o sol nem as lâmpadas abaixo dele, e a interface fica no
+     branco de papel;
+   - em SDR (monitor sem HDR, ou HDR desligado), a imagem é igual à de hoje (ColorChecker ΔE00 igual) e continua
+     sendo melhorada pelos outros itens da V1;
+   - as cenas `@core` capturadas nos dois caminhos.
 
 **Aceite:** razão painel/céu da janela na tela dentro da faixa das fotos de `a320-cockpit-day`, `-dusk`, `-night`
 (regiões nomeadas, `refphoto.py`); ColorChecker igual ou melhor (ΔE00); exposição nas cenas de dia de fora sem mudar
