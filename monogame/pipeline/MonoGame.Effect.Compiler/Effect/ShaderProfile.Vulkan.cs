@@ -373,24 +373,12 @@ namespace MonoGame.Effect
 
                         if (!sampledImages.Any())
                         {
-                            // This is for handling textures that are read via .Load and not a sampler.
+                            // This is for handling textures that are read via .Load and not a sampler. WingSim (issue 010):
+                            // registered even when a sampler_state names the texture. The upstream code skipped those, so
+                            // a shader that only loads such a texture had no binding for it and read zeros.
                             var imageLoads = reflectionInfo.ImageLoads.Where(si => si.Variable == variable).DistinctBy(si => si.Variable);
                             foreach (var image in imageLoads)
                             {
-                                bool found = false;
-
-                                foreach (var ss in shaderResult.ShaderInfo.SamplerStates)
-                                {
-                                    if (ss.Value.TextureName == variable.Name)
-                                    {
-                                        found = true;
-                                        break;
-                                    }
-                                }
-
-                                if (found)
-                                    continue;
-
                                 var imageVariable = image.Variable;
                                 var imageType = (SpirvTypeImage)imageVariable.Pointer.PointerType;
 
@@ -608,7 +596,9 @@ namespace MonoGame.Effect
                             continue;
                         }
 
-                        if (s.samplerSlot > 0)
+                        // WingSim (issue 010): slot 0 is a slot (a texture loaded at t0, a sampler at s0 sampling
+                        // another register); "> 0" left them without a binding. No sampler is -1.
+                        if (s.samplerSlot >= 0)
                         {
                             samplerSlots |= (uint)(1 << s.samplerSlot);
                             binding.binding = (uint)(s.samplerSlot + SlotOffset);
@@ -616,7 +606,7 @@ namespace MonoGame.Effect
                             bindings.Add(binding);
                         }
 
-                        if (s.textureSlot > 0)
+                        if (s.textureSlot >= 0)
                         {
                             textureTypes[s.textureSlot] = ToTextureType(s.type);
 

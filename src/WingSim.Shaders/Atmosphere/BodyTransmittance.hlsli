@@ -15,7 +15,7 @@ float BodyTransmittance(uint body)
 {
     float od = 0.0;
     [loop] for (uint k = 0; k < BODY_SLICES; k++)
-        od += BodyOpticalDepthTexture.SampleLevel(BodyOpticalDepthSampler, float2((k + 0.5) / BODY_SLICES, (body + 0.5) * 0.5), 0).r;
+        od += BodyOpticalDepthTexture.Load(int3(k, body, 0)).r;
     return exp(-od);
 }
 

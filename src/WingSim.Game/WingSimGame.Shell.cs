@@ -507,6 +507,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (_shotCounter < 1_000_060)
             return;
         _capture.SaveScreenshot(_options.ScreenshotPath ?? $"ui-{screen}.png");
+        Console.WriteLine(LightReport());
         Exit();
     }
 
@@ -969,6 +970,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         Console.WriteLine(FormattableString.Invariant(
             $"UI: median {_uiMs:0.000} ms/frame CPU over 120 frames (max {_uiSamples.Max():0.000}), {_uiBatch.DrawCalls} draw calls, {_uiBatch.Quads} quads, submit {_uiBatch.SubmitMilliseconds:0.000} ms; max allocation per frame: input {input} B, build {build} B, submit {submit} B; {allocating} of 120 frames allocated"));
         _capture.SaveScreenshot(_options.ScreenshotPath ?? $"ui-{screen}.png");
+        Console.WriteLine(LightReport());
         Exit();
     }
 }

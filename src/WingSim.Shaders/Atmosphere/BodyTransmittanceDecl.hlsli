@@ -6,9 +6,8 @@
 // BODY_SLICES × 2: row 0 the sun, row 1 the Moon; r = the clouds' optical depth of one slice of the path (Clouds.fx
 // PS_BodySlices, or 0 without clouds).
 #define BODY_SLICES 64   /* CloudRenderer.BodySlices */
+// Read with Load (no sampler: monogame/issues/010).
 #define BODY_TRANSMITTANCE_RESOURCES(slot) \
-    Texture2D<float4> BodyOpticalDepthTexture : register(t##slot); \
-    SamplerState BodyOpticalDepthSampler : register(s##slot) = sampler_state { Texture = (BodyOpticalDepthTexture); \
-        MinFilter = Point; MagFilter = Point; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
+    Texture2D<float4> BodyOpticalDepthTexture : register(t##slot);
 
 #endif
