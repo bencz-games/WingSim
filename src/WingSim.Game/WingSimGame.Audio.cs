@@ -73,6 +73,72 @@ public sealed partial class WingSimGame
         _audioFrames++;
     }
 
+    private readonly System.Diagnostics.Stopwatch _audioCheckClock = new();
+    private int _audioCheckStage; // 0 waiting for the flight, 1 warming up, 2 measuring, 3 done
+    private double _audioCheckFrameSum, _audioCheckFrameMax;
+    private int _audioCheckFrames;
+    private long _audioCheckLastTicks;
+
+    /// <summary>
+    /// <c>--check-audio-device</c>: once flying, 2 s for the device and the scene to settle, then the stream measured for
+    /// the requested wall-clock seconds while the game runs as in normal play: blocks played against the 100 per second
+    /// the device needs, underruns, mix time, peak level and frame time. Exit code 0 when it played, 6 when it did not.
+    /// </summary>
+    private void UpdateAudioDeviceCheck()
+    {
+        double seconds = _options.CheckAudioDevice;
+        if (seconds <= 0 || _audioCheckStage == 3 || _mode != Mode.Flying)
+            return;
+        var output = _audio?.Output;
+        if (output is null)
+        {
+            Console.WriteLine("Audio device check FAILED: no output device opened (see the AUDIO line above).");
+            FinishAudioDeviceCheck(6);
+            return;
+        }
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        switch (_audioCheckStage)
+        {
+            case 0:
+                _audioCheckClock.Restart();
+                _audioCheckStage = 1;
+                return;
+            case 1:
+                if (_audioCheckClock.Elapsed.TotalSeconds < 2)
+                    return;
+                output.ResetStatistics();
+                _audioCheckClock.Restart();
+                _audioCheckLastTicks = now;
+                _audioCheckStage = 2;
+                return;
+        }
+        double frameMs = (now - _audioCheckLastTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        _audioCheckLastTicks = now;
+        _audioCheckFrameSum += frameMs;
+        _audioCheckFrameMax = Math.Max(_audioCheckFrameMax, frameMs);
+        _audioCheckFrames++;
+        double elapsed = _audioCheckClock.Elapsed.TotalSeconds;
+        if (elapsed < seconds && output.Failure is null)
+            return;
+        var (mixMean, mixMax, peak) = output.Statistics();
+        long blocks = output.BlocksSubmitted, underruns = output.Underruns;
+        double expected = elapsed / AudioFormat.BlockSeconds;
+        bool played = output.Failure is null && blocks >= 0.98 * expected && underruns == 0 && peak > 1e-4;
+        Console.WriteLine(
+            FormattableString.Invariant($"Audio device check {(played ? "passed" : "FAILED")}: {elapsed:0.0} s streamed, {blocks} blocks of 10 ms ({blocks / expected * 100:0.0} % of real time), ") +
+            FormattableString.Invariant($"{underruns} underruns, mix {mixMean:0.000} ms mean / {mixMax:0.000} ms max per block, peak {20 * Math.Log10(Math.Max(peak, 1e-9)):0.0} dBFS, ") +
+            FormattableString.Invariant($"frame {_audioCheckFrameSum / Math.Max(1, _audioCheckFrames):0.0} ms mean / {_audioCheckFrameMax:0.0} ms max, {_audio!.Scene.VoicesInUse} voices") +
+            (output.Failure is { } failure ? $"; the stream stopped: {failure}" : ""));
+        FinishAudioDeviceCheck(played ? 0 : 6);
+    }
+
+    private void FinishAudioDeviceCheck(int exitCode)
+    {
+        _audioCheckStage = 3;
+        System.Environment.ExitCode = exitCode;
+        Exit();
+    }
+
     /// <summary>The aircraft between its last two physics states, as the renderer draws it, and that instant.</summary>
     private EmitterPose AudioPose(out double time)
     {

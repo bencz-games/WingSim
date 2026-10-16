@@ -326,6 +326,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         // draw passes rebind what they use (these steps change render targets and bindings behind the passes' backs).
         _uploadsThisFrame = _mainThread.Process(_mode == Mode.Loading ? 12 : 6);
         UpdateGlitchCheck();
+        UpdateAudioDeviceCheck();
         ProcessMenuCommands();
         PollBackgroundWork();
         PollWorldTask();
