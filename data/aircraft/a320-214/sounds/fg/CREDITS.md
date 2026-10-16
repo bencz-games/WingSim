@@ -2,7 +2,7 @@
 
 Sounds of the FlightGear A320-family (revision 2509), GPL-2.0-only: the
 aircraft's authors and the sound authors named in its `Docs/THANKS.md` and file headers. Converted from WAV to FLAC
-(lossless; stereo files mixed to mono for positioning) by `tools/fgimport sounds`; the SHA-256 of each source WAV:
+(lossless; stereo files mixed to mono for positioning) by `tools/fgimport` (`sounds` or `convert`); the SHA-256 of each source WAV:
 
 | Package file | FlightGear file | SHA-256 (WAV) |
 |---|---|---|
