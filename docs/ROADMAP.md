@@ -35,7 +35,7 @@
   posição solar real, crepúsculo, estrelas, perspectiva aérea, adaptação de exposição.
 - Anti-aliasing: TAA em HDR (jitter Halton, vetores de movimento do avião com bones, clipping de
   variância, nitidez adaptativa) como padrão, SMAA 1x e FXAA como alternativas, render scale 0,5–2.
-- R-FIX (2026-10-15, em andamento): lâmpadas e luzes do aeroporto com histórico de oclusão por lâmpada (não piscam mais
+- R-FIX (2026-10-15; os defeitos que ficaram abertos estão na FECHA §4): lâmpadas e luzes do aeroporto com histórico de oclusão por lâmpada (não piscam mais
   atrás de silhuetas), confiança do histórico do TAA (sem cortina hachurada ao lado de morros), auditoria da migração
   Vulkan (research 12; um corte de câmera dá confiança cheia, e as luzes da cidade vistas do alto voltaram ao brilho de
   antes), luzes locais com *culling* por *tile* na GPU (todas as lâmpadas do avião acesas, sem orçamento
@@ -52,7 +52,7 @@
   reflexão). Compute no command buffer do quadro (`Dispatch`, `DispatchIndirect`, barreiras gráfico ↔ compute), imagens
   de armazenamento (`RWTexture2D`), buffers estruturados com envio de 64 MB por outra *thread* sem travar o quadro, perfis
   `cs_6_0` e `vs/ps/cs_6_5` (`RayQuery`) e o MGFX 12. Os 142 shaders do jogo saem idênticos; `--check-compute`
-  verifica o caminho no jogo e `monogame/runtime/repro/ComputeRepro` cada extensão, limpos nas camadas de validação.
+  verifica o caminho no jogo e `monogame/runtime/repro/ComputeRepro` cada extensão, limpos nas camadas de validação. Os defeitos que ficaram abertos estão na FECHA §6.
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).
@@ -67,20 +67,27 @@
 
 ## Próximas fases
 
-1. **Luz:** luzes de pista (borda, eixo, ALS, PAPI) no mesmo `FrameLights`; sombra projetada dos faróis
-   de pouso/táxi (hoje um plano de sombra por luz).
-2. **Nuvens volumétricas:** raymarching com ruído Perlin-Worley 3D e mapa de clima 2D. Perfis por tipo
-   (Cu, Sc, St, As, Ns, Cb), cirrus como camada 2D. Iluminação com a tabela do céu, reprojeção temporal
-   e ¼ da resolução. O mesmo mapa alimenta a física (turbulência, correntes, visibilidade).
-3. **Clima:** TAF como linha do tempo, GRIB, gelo na estrutura, virga, raios em Cb, distorção térmica da exaustão, sombra do CSM no meio volumétrico.
-4. **Estrutura flexível real** (`structure.beam`): viga modal alimentada pelas cargas das faixas,
-   substituindo o `WingFlexPlaceholder`.
-5. **Terreno e aeroportos** — ver [WORLD_DATA.md](WORLD_DATA.md). Relevo global feito (W1, §6): Copernicus
-   GLO-30/90 + ETOPO 2022 + EGM2008, `tools/worldgen`, streaming, CDLOD, física = render. Faltam
-   aeroportos reais (W3), sombra do relevo e o orçamento de GPU. Imagem Sentinel-2, uso do solo WorldCover, água
-   com ondas e luzes noturnas (W2, §8) por regiões assadas; falta a cobertura global dos níveis grossos. Cidades
-   em 3D do OSM (CITY, §9): Rio e São Paulo assados; falta assar sob demanda e baixar o custo do pior caso.
-6. **Cockpit:** PFD/ND/EICAS como texturas renderizadas (render targets), MCP/autopiloto, FMC básico,
-   sistemas (hidráulico A/B, elétrico, pneumático, combustível com crossfeed).
-7. **Input:** perfis por joystick/yoke/pedais e force feedback (bindings, curvas e o editor já existem: menu Configurações → Controles).
-8. **Áudio:** motores por N1/N2 com Doppler, vento, trem de pouso, toque no solo e avisos (GPWS, stall).
+A ordem combinada com o dono e o estado de cada frente estão no índice da
+[pesquisa 14](research/14-specs/README.md) ("Ordem de execução"); este resumo a segue (revisão de 2026-10-16: a lista
+antiga trazia como futuras coisas já feitas: nuvens volumétricas, TAF, viga da asa flexível, aeroportos reais).
+
+1. **A3 etapa 1** (em andamento): os sensores que as leis do A320 consomem (3 ADIRU com votação, radioaltímetro), sobre
+   o trabalho pausado da A4.
+2. **FECHA:** os defeitos abertos das frentes dadas como concluídas
+   ([especificação](research/14-specs/FECHA-defeitos-das-frentes-concluidas.md)): decolagem pesada e dia quente do
+   A320, N1 de cruzeiro, THS por CONF, trim solo → ar, reset bit a bit; colisão `engines.N.state`, *strings* e custo do
+   grafo de sistemas; panes e instrutor pendentes da A1; atraso das luzes, nuvens, sol, farol, janelas; 60 fps na cabine
+   sobre a cidade; fila de transferência do fork.
+3. **A3 etapa 2:** lei normal (C*, *auto-trim*, *flare*, proteções), depois alternada, direta e reconfiguração.
+4. **P1.1–P1.5:** *cache* de scripts e variáveis tipadas; sistemas do A320 por capítulo ATA com balanço físico
+   (hidráulico, elétrico, pneumático, APU); cabine clicável com *tooltip* e borda; pinturas e variantes; tempo de carga.
+5. **Telas e HUD:** E3 (PFD, ND, ECAM, MCDU, reserva) e E4 (HUD da câmera externa).
+6. **V1** (a especificar): a paridade visual com o MSFS que não tem frente (pesquisa 11).
+7. **Áudio** (E2, com trabalho pausado salvo).
+8. **Tempo e superfície:** B5 → B1.1 → B2 → B3 → B4 → C, com B7, B6, W4, M1 e A10 intercaladas.
+9. **Aviônica:** o resto da A4, A5 (piloto automático e FMGC), A6 (avisos), S2 (estrutura dinâmica, trabalho salvo).
+10. **R2.1–R2.5** (ray tracing), depois W5, E7, E8, e por fim T1, T2, R1, F1, A7–A9, D, E5 e E6.
+
+Sem frente própria ainda: perfis de entrada por joystick, *yoke* e pedais (backlog 08 §1; o editor de *bindings*,
+curvas e eixos já existe), *force feedback* (E6), sombra do relevo e orçamento de GPU do terreno (W1; o orçamento está
+na FECHA 5.3), cobertura global da imagem nos níveis grossos e cidades assadas sob demanda (W2, CITY).

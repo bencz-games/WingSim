@@ -3,6 +3,11 @@
 Objetivo: o planeta inteiro, gerado por **ferramentas offline** a partir de dados abertos e
 transmitido em **tiles** durante o voo. Nada é feito à mão, salvo refinamentos opcionais por aeroporto.
 
+> Revisão de 2026-10-16: as menções a ps_3_0, MojoShader e DesktopGL descrevem a implementação de antes da troca para
+> o Vulkan (2026-10-14). Os limites de constantes, de *samplers* e de leitura de textura no *vertex shader* não valem
+> mais (shaders SM 6.0, [pesquisa 12](research/12-monogame-backend.md)); o comportamento descrito ficou como era até
+> alguém mudá-lo. O orçamento de 12 luzes locais foi trocado pelo *culling* por *tile* da R-FIX item 2.
+
 ## 1. Fontes de dados
 
 | Camada | Fonte | Resolução | Licença | Observação |
@@ -595,8 +600,8 @@ as regras do Anexo 14 (sinalização, biruta, estruturas de ALS) e do Anexo 10 (
   refeitas (`TerrainTileCache.IsCurrent`: a geração do cache vem com a caixa invalidada; as últimas 64
   caixas são lembradas, malhas mais antigas são refeitas por segurança). Os tiles grossos (nível mínimo)
   da região ainda são recarregados de forma síncrona na thread principal.
-- No globo, as pistas sem pavimento recebem um só tom (grama seca): o Terrain.fx está no limite de
-  constantes do ps_3_0; o terreno plano distingue grama de cascalho/terra.
+- No globo, as pistas sem pavimento recebem um só tom (grama seca): a causa era o limite de constantes do
+  ps_3_0, que acabou com o Vulkan; o terreno plano distingue grama de cascalho/terra.
 - ILS só é conhecido onde o OurAirports lista frequências; nos demais a regra de plausibilidade pode
   errar (ex.: SBSP 35L recebe MALSR).
 - Pátio: além de taxilanes e lead-ins do OSM, cada `parking_position` com `ref` num pátio mapeado recebe
@@ -604,15 +609,15 @@ as regras do Anexo 14 (sinalização, biruta, estruturas de ALS) e do Anexo 10 (
   antes da parada); stands mapeados só como nó ganham um lead-in de 50 m. Iluminação de pátio
   (`ApronFloodlighting`): mastros de 25 m a ≈ 75 m, 200 klm cada, distribuição "batwing" com corte total
   a 70°: 20–35 lux nos stands (Anexo 14: 20 lux médios, uniformidade ≤ 4), iluminância por vértice no
-  Pavement.fx, mastros como geometria e anéis de lâmpadas como luzes. Só o pavimento recebe essa luz:
-  aeronaves, prédios e grama ao lado do pátio continuam escuros, e a exposição automática mede o céu
-  noturno e estoura o pátio (`w3-sbgr-night-apron.jpg` usa `--exposure 3.6`, a de um fotômetro de
-  incidência no pátio).
+  Pavement.fx, mastros como geometria e anéis de lâmpadas como luzes. Na primeira versão só o pavimento recebia essa luz; desde
+  "Luz de pátio em tudo" (acima) e o *culling* por *tile* da R-FIX item 2 ela ilumina aeronaves, prédios e grama.
+  A captura `w3-sbgr-night-apron.jpg` é dessa primeira versão (`--exposure 3.6`, a de um fotômetro de incidência
+  no pátio).
 - Mobiliário: as placas só existem onde o OSM dá nome às taxiways que se cruzam (SBGR tem 200 taxiways sem
   nome, então a maioria das junções fica sem placa de direção); placas de pista vazia, de saída de pista
   (Anexo 14 5.4.3.x) e de distância remanescente ainda não são geradas. À noite a placa mandatória (100 cd/m²
   no branco) satura em rosa-esbranquiçado: a exposição noturna e o caminho para o branco do tonemapper
-  fotográfico não têm adaptação local (o olho do piloto lê a placa); fica com o RQ. O mobiliário não projeta
+  fotográfico não têm adaptação local (o olho do piloto lê a placa); fica com a V1 (a especificar). O mobiliário não projeta
   sombra do sol, e a biruta segue o vento médio, sem rajadas.
 - Cache do OSM: extratos com mais de 30 dias são usados na hora e baixados de novo em segundo plano
   (`OverpassClient.RefreshIfStale`); a próxima carga do aeroporto usa o novo.

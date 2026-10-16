@@ -111,7 +111,7 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
 - **Sombras do sol (CSM):** uma cascata "foco" de 2048² ajustada à esfera do avião (≈2 cm/texel), que
   dá a autossombra e, por construção, toda a sombra do avião no chão; mais 3 cascatas da vista (splits
   práticos, esfera, snapping de texel) para outros projetores (terreno, prédios; desligadas enquanto o
-  mundo é plano). Profundidade em R32F (o DesktopGL do MonoGame não amostra texturas de profundidade),
+  mundo é plano). Profundidade em R32F (escolha da época do DesktopGL, que não amostrava texturas de profundidade; mantida no Vulkan),
   PCSS com o tamanho angular real do sol (penumbra = distância × tan 0,27°), normal offset + bias por
   inclinação. A sombra das nuvens (`CloudShadow`) multiplica o sol direto no próprio shader.
 - **IBL do céu vivo:** irradiância em harmônicos esféricos L2 projetados na CPU a partir das mesmas
@@ -131,8 +131,8 @@ Próximas fases: ver [ROADMAP.md](ROADMAP.md).
   10/θ³ + (5/θ² + 0,1p/θ)(1 + (A/62,5)⁴), A = 40, p = 0,5; 27,7 % além de 0,1°): imagem nítida da lente + halo
   com o formato CIE, inteiro para o olho ou com os 2 % de uma lente de câmera (VGI 1–3 %, ISO 9358; padrão),
   escolha "Light glare" nas configurações / `--glare camera|eye`. O alcance do halo vem da exposição adaptada
-  (lida no pixel shader; o MojoShader não faz fetch de textura no vertex shader, então o quad é dimensionado na
-  CPU para EV ≥ −3). Medido (EV100 −1,5, 1600×900): luz de navegação de 40 cd a 50 m satura 3,3 px (câmera) /
+  (lida no pixel shader; na época do MojoShader não havia fetch de textura no vertex shader, então o quad é dimensionado
+  na CPU para EV ≥ −3). Medido (EV100 −1,5, 1600×900): luz de navegação de 40 cd a 50 m satura 3,3 px (câmera) /
   7,5 px (olho); `LightGlareTests`.
   **Sombras das luzes locais** (`LocalShadows`, `LOCAL_LIGHT_SHADOWS` em Model.fx e Pavement.fx): a cada quadro
   as 2 luzes com `CastsShadows` (projetores do pátio, faróis spot do avião) que mais iluminam o avião (fluxo /
@@ -227,8 +227,10 @@ Validado contra referências medidas (ColorChecker, CIE, IES), não por gosto; n
 
 ## Anti-aliasing
 
-MSAA não existe aqui: no MonoGame DesktopGL (3.8.4 a 3.8.6) um render target multisample é sempre RGBA8, e a cena
-é HDR (RGBA16F). `--aa taa|smaa|fxaa|off` escolhe o filtro (F3 alterna; padrão TAA) e
+MSAA não é usado (pesquisa 12, varredura final, item (e)): o runtime Vulkan aceita alvos multisample, mas resolve só o
+primeiro anexo do MRT com filtro de caixa; a cena escreve cor, profundidade linear e movimento, que não se resolvem por
+média, e o MSAA não trata o *aliasing* de sombreamento nem o de *alpha test* (o TAA continua necessário); custaria
+≈ 115 MB de alvos em 1600×900 4×. Na época do DesktopGL um alvo multisample era sempre RGBA8, e a cena é HDR. `--aa taa|smaa|fxaa|off` escolhe o filtro (F3 alterna; padrão TAA) e
 `--render-scale 0.5–2` muda a resolução da cena (acima de 1 = supersampling; até 4 pela linha de comando,
 para capturas de referência 4×4 com `--aa off`); ver `FrameRenderer`.
 

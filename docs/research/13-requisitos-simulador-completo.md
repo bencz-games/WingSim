@@ -14,7 +14,8 @@ Complementa:
 
 Quando um item já tem critério de aceite num desses documentos, aqui só há a referência.
 
-> Estado das tabelas §1–22: atualizado item a item a cada integração (última: 2026-10-15). O estado de cada frente está no [índice da pesquisa 14](14-specs/README.md).
+> Estado das tabelas §1–22: atualizado item a item a cada integração (última: 2026-10-16, revisão de todas as docs; os
+> defeitos abertos das frentes concluídas estão na [FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md)). O estado de cada frente está no [índice da pesquisa 14](14-specs/README.md).
 
 **Legenda:**
 - ✅ feito e validado contra referência;
@@ -45,8 +46,9 @@ Contagem aproximada pelos itens da lista (≈ 330 linhas):
 **As quatro grandes lacunas estruturais** (o resto são itens dentro delas):
 
 1. **O último elo da cadeia: sensores, instrumentos e automação.**
-   - Os valores do barramento são perfeitos: não há pitot-estático, IRS, sensores de AoA, cockpit nem piloto
-     automático.
+   - Os valores do barramento são perfeitos: não há pitot-estático, IRS, sensores de AoA nem piloto automático. Os
+     sensores que as leis do A320 consomem estão em andamento (etapa 1 da A3, 2026-10-16); a cabine 3D do A320 existe
+     (E1 fase 1), sem telas (E3) e sem cliques (P1.3).
    - A cadeia atmosfera → forças → movimento está fechada e validada. A parte movimento → instrumentos → piloto/automação
      não existe.
 2. **A atmosfera é uma coluna vertical, não um campo 4D.**
@@ -55,8 +57,10 @@ Contagem aproximada pelos itens da lista (≈ 330 linhas):
    - Por isso não existem frentes, brisas, ondas de montanha, térmicas nem ciclo diurno: todos precisam de variação
      espacial e de uma superfície que troque calor.
 3. **Sistemas da aeronave e falhas.**
-   - Só o combustível existe. Faltam hidráulico, elétrico, pneumático/sangria, pressurização, APU, anti-gelo, injeção de
-     panes e os trims automáticos do 737 MAX (STS, Mach trim, MCAS).
+   - Em 2026-10-14 só o combustível existia. Hoje: a lógica de sistemas do A320 do FlightGear está importada (A2), a rede
+     elétrica é alimentada em voo normal (P1.0) e as panes são estado dos componentes (A1). Faltam o balanço físico de
+     hidráulico, elétrico, pneumático, pressurização e APU (P1.1–P1.2) e o anti-gelo (C). Os trims do 737 MAX ficaram
+     como registro (§30.4).
 4. **Gelo e contaminação aerodinâmica:** inexistente (§6).
 
 O que a lista **não menciona** e um simulador profissional tem (§29) inclui:
@@ -307,7 +311,8 @@ do §30):
 
 ### 8.1 Pistão
 
-O R-4360 (pacote P-3/C-97) já tem:
+O R-4360 (componente `PistonComponent`, testado em `PistonEngineTests`; os pacotes P-3 e C-97 estão arquivados desde
+2026-10-15) já tem:
 - MAP;
 - compressor de 2 velocidades;
 - turbocompressor;
@@ -476,7 +481,7 @@ projeto segue.
 | Luzes locais (lâmpadas do avião, holofotes e luzes do pátio iluminando superfícies) | ✅ | *culling* por *tile* na GPU com fatias de profundidade (R-FIX item 2): todas as lâmpadas visíveis sombreadas onde alcançam, sem orçamento global; a cabine recebe só as luzes com mapa de sombra (pelas janelas) |
 | Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6; especificadas na [W5](14-specs/W5-obstaculos-vegetacao-e-sinalizacao.md) §3.3 |
 | Dentro das nuvens | ✅ | |
-| Bordas e grão das nuvens (sem degraus, sem atraso em movimento) | ✅ | R-FIX item 4: medidos contra uma referência supersampled (`tools/parity/cloudedges.py`); em aberto a pré-filtragem que enche buracos pequenos do deck (backlog 08 §16, 4a) |
+| Bordas e grão das nuvens (sem degraus, sem atraso em movimento) | ✅ | R-FIX item 4: medidos contra uma referência supersampled (`tools/parity/cloudedges.py`); em aberto a pré-filtragem que enche buracos pequenos do deck ([FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 4.2) |
 | Ilusões visuais | ✅ emergente | sairão certas se geometria (inclinação da pista), luz e visibilidade estiverem certas; não se simula a ilusão em si |
 | Iluminação do cockpit | 🟡 | cabine 3D do A320 com as lâmpadas do painel; luz de fora só pelas janelas (mapa da cabine, R-FIX item 6) e luzes locais só com mapa de sombra; faltam *flood*, *dome* e a iluminação integral como luzes |
 | Coerência clima × visual | ✅ | teste de RVR; mesmo `Visibility` |
@@ -707,7 +712,7 @@ Serviços transversais:
 | Replay | 🔴 | |
 | Persistência e carregamento de estado (*save/load*) | 🔴 | |
 | Diagnóstico de desempenho | ✅ GPU / 🟡 CPU | *benchmarks* de CPU adiados (doc 09 A4) |
-| Testes automatizados e validação | ✅ | 1 190 testes |
+| Testes automatizados e validação | ✅ | 1 498 testes (2026-10-15) |
 
 ## 24. Validação
 
@@ -812,7 +817,7 @@ injetada → primeiro quadro com a mudança, medido no `CaptureController`.
 
 ### 29.2 Áudio físico
 
-Inexistente (doc 08 §1). Abrange:
+Nenhum som no `main` (doc 08 §1); a [E2](14-specs/E2-audio.md) tem trabalho pausado salvo num branch. Abrange:
 - motores por N1/N2 com diretividade (o ruído do fan vai para a frente, o do jato para trás) e Doppler;
 - ruído aerodinâmico × q;
 - trem e flaps;
@@ -1054,7 +1059,7 @@ uma: implementada, em andamento ou especificada).
 | FDM-A320 | modelo de voo do A320 | implementado; matriz na [pesquisa 08 §12](08-lacunas-e-backlog.md) |
 | S1 | asa flexível do A320 | [S1-estrutura-a320.md](14-specs/S1-estrutura-a320.md) |
 | S2 | estrutura dinâmica | [S2-estrutura-dinamica.md](14-specs/S2-estrutura-dinamica.md) |
-| FUEL / F1 | combustível por tanque (em andamento) / combustível físico | [F1-combustivel-fisico.md](14-specs/F1-combustivel-fisico.md) |
+| FUEL / F1 | combustível por tanque (implementada) / combustível físico | [F1-combustivel-fisico.md](14-specs/F1-combustivel-fisico.md) |
 | B1 | campo meteorológico 4D | [B1-campo-4d.md](14-specs/B1-campo-4d.md) |
 | B2 | superfície, camada limite, térmicas | [B2-superficie-camada-limite-termicas.md](14-specs/B2-superficie-camada-limite-termicas.md) |
 | B3 | escoamento sobre o relevo | [B3-escoamento-sobre-relevo.md](14-specs/B3-escoamento-sobre-relevo.md) |
@@ -1071,7 +1076,8 @@ uma: implementada, em andamento ou especificada).
 | R1 | helicóptero, tiltrotor, eVTOL | [R1-rotorcraft-tiltrotor-evtol.md](14-specs/R1-rotorcraft-tiltrotor-evtol.md) |
 | T1 | tráfego IA, tráfego ao vivo, veículos de solo, *pushback* | [T1-trafego-ia-e-veiculos-de-solo.md](14-specs/T1-trafego-ia-e-veiculos-de-solo.md) |
 | T2 | serviços de tráfego aéreo (ATC) | [T2-ats-controle-de-trafego.md](14-specs/T2-ats-controle-de-trafego.md) |
-| Visual (pesquisa 11) | vegetação, glória, luzes de obstáculo, SSR… | [11-msfs-visual-parity.md](11-msfs-visual-parity.md) (sem especificação própria) |
+| Visual (pesquisa 11) | vegetação (W5), glória (E8), luzes de obstáculo (W5); o resto (adaptação local, GI, SSR, *motion blur*, estradas 3D…) | **V1, a especificar** (índice da pesquisa 14) |
+| FECHA | defeitos abertos das frentes dadas como concluídas (revisão de 2026-10-16) | [FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) |
 
 ---
 
@@ -1122,7 +1128,7 @@ registrada.
 | VMCA e 2º segmento OEI | externo | ✅ `A320EngineOutTests.AirMinimumControlSpeed`, `SecondSegmentGradient`; `B737EngineOutTests` | — |
 | RNG por contador reprodutível e repetição bit a bit | externo | ✅ `Environment/Stochastic/CounterRng.cs`, `DeterminismTests` | — |
 | Panes pelo IOS | externo | ✅ A1 (`Game/Menus/FailuresPage`, `FailureScheduler`) | — |
-| Combustível por tanque | externo | 🟡 em andamento (frente FUEL) | FUEL |
+| Combustível por tanque | externo | ✅ FUEL (2026-10-14): tanque a tanque no menu e no instrutor, *load sheet*, desbalanceamento físico | FUEL |
 | Densidade × temperatura, *cold soak*, congelamento | externo | 🔴 | [F1](14-specs/F1-combustivel-fisico.md) |
 | *Sloshing* (CG e inércia em manobra) | externo | 🔴 | F1 |
 | Bombas descobertas em atitudes anormais; água no combustível | externo | 🔴 (só inanição por nível: `MassModel`) | F1 |

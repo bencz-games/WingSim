@@ -3,10 +3,12 @@
 Lista de recursos de renderização no nível do MSFS 2020/2024, sugerida pelo dono, comparada com o que o WingSim tem
 hoje. Legenda: ✅ feito e medido · 🟡 parcial · 🔴 faltando · ▶ em andamento.
 
-Restrição estrutural: o backend MonoGame 3.8 DesktopGL compila HLSL para GLSL via MojoShader no nível ps_3_0. Isso
-significa 224 registradores de constantes por shader, sem compute shaders, sem draw indirect, sem texture arrays nem
-bindless. Isso limita diretamente os itens de GPU-driven rendering (§11) e o tamanho dos shaders (já há várias
-variantes só para caber). Ver a proposta de estudo do backend no fim.
+Revisão de 2026-10-16: a restrição estrutural do DesktopGL (MojoShader, ps_3_0, 224 constantes, sem compute) acabou.
+O renderer roda em Vulkan com shaders SM 6.0 ([pesquisa 12](12-monogame-backend.md)), e o fork do MonoGame em
+`monogame/` tem compute, imagens e buffers de armazenamento e perfis SM 6.5 desde a R2.0 (2026-10-15). Os itens
+abaixo que não têm frente (adaptação local, GI, SSR, *motion blur*, estradas 3D, detalhe perto do solo, sujeira do
+avião, esteira na água, *culling* na GPU, *streaming* de texturas, render em várias *threads*) vão para a **V1** (a
+especificar; índice da [pesquisa 14](14-specs/README.md)).
 
 ## 1. Terreno e globo
 | Recurso | Estado | Onde / observação |
@@ -42,7 +44,7 @@ variantes só para caber). Ver a proposta de estudo do backend no fim.
 ## 3. Nuvens volumétricas
 | Recurso | Estado | Observação |
 |---|---|---|
-| Ray-march volumétrico, gêneros (Cu, St, Ci, Cb…) | ✅ / ▶ | **o visual ainda não convence** (forma em couve-flor, contraste, base escura) — frente de render |
+| Ray-march volumétrico, gêneros (Cu, St, Ci, Cb…) | ✅ / 🟡 | bordas, degraus e grão medidos contra referência *supersampled* (R-FIX item 4); contraste no cruzeiro 1,59 × 1,55 da foto; base dos Cu clara demais contra a foto de Corfidi: [FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 4.7; buracos do deck: FECHA 4.2 |
 | Muitas camadas com parâmetros | 🟡 | camadas do `WeatherScenario`; validar 32+ como no MSFS |
 | Auto-sombra, sombra no solo | ✅ | |
 | Formação/dissipação dinâmica, updrafts | 🔴 | campo advectado; física de turbulência por nuvem já existe |
@@ -66,7 +68,7 @@ variantes só para caber). Ver a proposta de estudo do backend no fim.
 | Anisotropia, SSS (vegetação) | 🔴 | |
 | Molhado, neve, sujeira, desgaste | 🟡 | pista ✅; sujeira/desgaste no avião 🔴 |
 | Para-brisa com chuva | 🟡 | gotas no cockpit ✅; condensação/gelo 🔴 |
-| **Cockpit 3D** | 🔴 | **não existe** — grande lacuna (também para instrumentos) |
+| **Cockpit 3D** | 🟡 | cabine do A320 convertida do FlightGear (E1 fase 1); telas: [E3](14-specs/E3-displays.md); cliques: P1.3; 60 fps sobre a cidade: [FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 5.1 |
 
 ## 6. Água
 | Recurso | Estado | Observação |
@@ -112,17 +114,21 @@ variantes só para caber). Ver a proposta de estudo do backend no fim.
 |---|---|---|
 | LOD agressivo, culling por frustum e distância | ✅ | |
 | Streaming de assets | ✅ | disco local (`data/world`); sem nuvem |
-| GPU-driven, draw indirect, culling na GPU, Hi-Z | 🔴 | **impossível no backend atual** (sem compute) |
+| GPU-driven, draw indirect, culling na GPU, Hi-Z | 🔴 | possível desde a R2.0 (compute e `DispatchIndirect` no fork); V1 |
 | Texturas virtuais / streaming fino | 🔴 | |
 | Renderização multithread | 🔴 | proposta E4 do review de arquitetura (simulação em thread própria) |
 
 ## 12. Avançado
-Ray tracing, ML, CFD: 🔴 fora do backend atual. Câmera fotométrica ✅. Clima real (METAR/TAF) ✅.
+Ray tracing: [R2](14-specs/R2-ray-tracing.md) (base no fork feita na R2.0; efeitos nas R2.1–R2.5). ML e CFD: 🔴. Câmera
+fotométrica ✅. Clima real (METAR/TAF e campo 4D) ✅.
 
 ## Prioridades propostas
-1. **Nuvens com aparência real** (▶ em andamento).
+Revisão de 2026-10-16: a lista abaixo é de 2026-10-13. As nuvens passaram pela reescrita do Vulkan e pela R-FIX; a
+cabine 3D é a do A320 (E1); a vegetação é da W5; o resto entra na V1.
+
+1. **Nuvens com aparência real** (reescrita do Vulkan e R-FIX item 4; o que falta na FECHA 4.2 e 4.7).
 2. **Vegetação 3D:** florestas e árvores por classe WorldCover, com instâncias e impostores, LOD e vento.
-3. **Cockpit 3D do 737 com instrumentos** (PFD, ND, EICAS, MCP) — necessário também para o piloto automático.
+3. **Cockpit 3D com instrumentos**: a cabine do A320 existe (E1); as telas são a E3 e o FCU/piloto automático a A5.
 4. **Estradas de dia** (geometria/textura a partir do OSM) e tráfego simples.
 5. **Reflexo nítido em água e pista molhada** (SSR ou plano de reflexo) e motion blur.
 6. **GI aproximada** (probes de luz por região) e detalhe procedural perto do solo.

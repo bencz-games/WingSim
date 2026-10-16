@@ -30,7 +30,10 @@ de condição (P-3C, E-2D; pacotes arquivados na *tag* `aircraft-archive-2026-10
   ingestão; panes no motor a pistão; congelamentos do instrutor (`sim.freeze.*`), "salvar como cenário" e o menu
   Cenários; ações de clima (rajada, METAR) nos cenários; o conversor de roteiros do JSBSim; a calibração de detentes
   só aparece com um pacote que tenha detentes (o A320); `OnReset` implementado só no `EngineFire.cs` (os atuadores
-  dos scripts e os estados de atraso dos componentes ainda não voltam ao avião novo: pesquisa 08 §10).
+  dos scripts e os estados de atraso dos componentes ainda não voltam ao avião novo: pesquisa 08 §10). Revisão de
+  2026-10-16: as pendências do escopo desta frente estão na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) §3 e
+  item 1.6; *surge* e ingestão ficam com a [M1](M1-turbofan-completo.md); panes no motor a pistão esperam um pacote a
+  pistão (os de pistão foram arquivados em 2026-10-15).
 
 ## 0. Decisões
 

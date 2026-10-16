@@ -155,6 +155,18 @@ Configuração (Settings → Graphics → "Ray tracing"): **Off / Auto / Softwar
 | R2.4 | *back-end* de hardware (`RayQuery`, BLAS/TLAS), validado no lavapipe | as mesmas imagens do software (diferença dentro do ruído) com o mesmo código de efeito; camadas de validação do Vulkan sem erro |
 | R2.5 | efeitos do nível Hardware (reflexos, GI, vidro, todas as luzes, nuvens) e o modo de referência | medidos em uma placa RTX real quando houver; até lá, corretos no lavapipe contra a referência |
 
+Extensões do fork que a R2.0 deixou de fora porque nenhum efeito as usa ainda (revisão de 2026-10-16). Cada uma entra
+na fase cujo efeito precisar dela, com *issue* em `monogame/issues` e teste:
+- escrita RW em *pixel* e *vertex shader* (`fragmentStoresAndAtomics`/`vertexPipelineStoresAndAtomics`; OIT, *splatting*);
+- a mesma textura amostrada e escrita no mesmo *dispatch* (hoje a imagem fica em `GENERAL` e o descritor amostrado espera
+  `SHADER_READ_ONLY`, então são dois passes alternados);
+- `RWTexture3D`, *arrays*, `RWBuffer` tipado e contadores de UAV (volumes de nuvem em compute);
+- macOS por MoltenVK: o job do CI está desligado desde 2026-10-14 por decisão do dono; o compute em MoltenVK não foi
+  testado.
+
+Os defeitos que a R2.0 deixou abertos (fila de transferência, tempo de GPU das cenas de *dump*, gramática TPG, CI do
+Windows) estão na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) §6.
+
 ## 6. Validação
 
 - **Referência:** o modo *path traced* acumula até a variância cair abaixo de 0,5 % por pixel, no hardware ou no

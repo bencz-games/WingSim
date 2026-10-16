@@ -8,7 +8,10 @@ Substitui a antiga A2 ("sistemas do 737"), depois da decisão do dono de 2026-10
 Esta frente define como a lógica de sistemas escrita em XML do JSBSim e do FlightGear entra no WingSim sem rodar
 JSBSim nem Nasal, e como provar que o resultado é o mesmo.
 
-**Situação (2026-10-14): implementada, com as pendências abaixo.** Resultados medidos:
+**Situação (2026-10-14): implementada, com as pendências abaixo.** Revisão de 2026-10-16: a colisão de nomes com
+variáveis dos componentes (`engines.N.state`), as propriedades *string* e `int`, as divisões por zero e o custo de
+4,8 ms por segundo simulado estão na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) §2; as 729 entradas pendentes
+do texto abaixo são 710 hoje (`systems/IMPORT.md`), produzidas pela A3, P1.1–P1.2, A5 e A6. Resultados medidos:
 - **Runtime** (`src/WingSim.Systems`, `Runtime/SystemGraph`): todo componente do `FGFCS` (switch, fcs_function, as
   três formas de ganho, summer, deadband, os quatro filtros, pid/integrator, actuator, sensor, accelerometer, gyro,
   magnetometer, kinematic, angle, distributor, waypoint_heading/distance, linear_actuator) e toda regra do FlightGear

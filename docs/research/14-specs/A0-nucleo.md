@@ -21,7 +21,7 @@ simulador; acrescenta testes e três pontos de observação pequenos no núcleo.
 - **Repetição** (`DeterminismTests`): voo de 3 min (turbulência moderada → severa, nuvens, transição de clima, corte e
   reacendimento de motor, asa flexível) bit a bit em duas execuções; dois aviões intercalados = um sozinho; chão
   determinístico (`GlobalWorld.DeterministicPhysics`). O reset ainda não é um avião novo bit a bit (0,003 m em 60 s;
-  pesquisa 08 §10).
+  pesquisa 08 §10): defeito aberto do escopo desta frente, na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) item 1.6.
 - **Correções do §2.3 e da pesquisa 08 §10:** `Wgs84.J2` do TR8350.2; altitude MSL pelo geoide na física.
 - **Desvios:** o teste de repetição usa 3 min (não 5) e hash FNV-1a + splitmix64 (o XxHash64 exigiria um pacote);
   o caso 1 parte da taxa inercial exatamente nula com o ω_E do WingSim (a planilha usa 7,2921130e-5 rad/s).
