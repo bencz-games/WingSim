@@ -41,6 +41,13 @@ public sealed class AudioEngine : IDisposable
     /// <summary>The scene.</summary>
     public SoundScene Scene { get; }
 
+    /// <summary>
+    /// The playback gain at the default listening level, dB: it puts the A320's flight deck in cruise (≈ 76 dB(A) in
+    /// the simulation, −45 dBFS against the 110 dB SPL of full scale) at −20 LUFS (EBU R 128's −23 LUFS programme loudness plus 3 LU, as games play louder than broadcast),
+    /// measured through the playback chain by <c>PlaybackLoudnessTests</c>. Presentation only (<see cref="SoundScene.PlaybackGainDb"/>).
+    /// </summary>
+    public const float CalibrationGainDb = 9.3f;
+
     /// <summary>The device output, if one is open.</summary>
     public AudioOutput? Output => _output;
 
@@ -113,6 +120,7 @@ public sealed class AudioEngine : IDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
         Scene.MasterVolume = settings.Enabled ? settings.Master : 0;
+        Scene.PlaybackGainDb = CalibrationGainDb + settings.ListeningLevelDb;
         Scene.CategoryVolume[(int)SoundCategory.Engines] = settings.Engines;
         Scene.CategoryVolume[(int)SoundCategory.Environment] = settings.Environment;
         Scene.CategoryVolume[(int)SoundCategory.Cockpit] = settings.Cockpit;

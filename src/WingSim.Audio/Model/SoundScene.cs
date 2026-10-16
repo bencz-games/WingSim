@@ -62,6 +62,14 @@ public sealed class SoundScene
     /// <summary>How the mixer limits the master output (playback or measurement).</summary>
     public MasterDynamics Dynamics { get; set; } = MasterDynamics.Playback;
 
+    /// <summary>
+    /// The presentation gain of playback, dB: it maps the simulated sound pressure to a comfortable output level (a
+    /// cockpit is ≈ 76 dB(A) against the 110 dB SPL of digital full scale, −45 dBFS unscaled). Applied only with
+    /// <see cref="MasterDynamics.Playback"/>, before the compressor and the limiter; a measurement renders the levels
+    /// as computed.
+    /// </summary>
+    public float PlaybackGainDb { get; set; }
+
     /// <summary>Voices in use after the last update.</summary>
     public int VoicesInUse => Mixer.MaxVoices - _freeCount;
 
@@ -534,7 +542,7 @@ public sealed class SoundScene
     {
         var p = _mixer.BeginWrite();
         p.Time = time;
-        p.MasterGain = Muted ? 0 : MasterVolume;
+        p.MasterGain = Muted ? 0 : MasterVolume * (Dynamics == MasterDynamics.Playback ? MathF.Pow(10, PlaybackGainDb / 20) : 1);
         p.Dynamics = Dynamics;
         p.SpeedOfSound = Math.Max(1, air.SpeedOfSound);
         p.Air = new AtmosphericAbsorption.Air(air.Temperature, air.Pressure,

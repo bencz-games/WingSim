@@ -998,6 +998,48 @@
         ]
       ]
     },
+    "avionics_fans": {
+      "kind": "noise",
+      "seed": 33,
+      "spectrum": [
+        [
+          63,
+          -20
+        ],
+        [
+          125,
+          -12
+        ],
+        [
+          250,
+          -6
+        ],
+        [
+          500,
+          -2
+        ],
+        [
+          1000,
+          0
+        ],
+        [
+          2000,
+          -2
+        ],
+        [
+          4000,
+          -7
+        ],
+        [
+          8000,
+          -14
+        ],
+        [
+          16000,
+          -24
+        ]
+      ]
+    },
     "ecs": {
       "kind": "noise",
       "seed": 30,
@@ -3988,6 +4030,26 @@
         }
       ],
       "note": "Conditioned air from the flight-deck outlets: broadband, ∝ the packs' flow (flow noise ∝ v⁶ at the outlets, flow ∝ v: 20·log10 of the flow is a lower bound) [est]"
+    },
+    {
+      "name": "avionics_ventilation",
+      "generator": "avionics_fans",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "cockpit",
+      "levelDb": 57,
+      "priority": 4,
+      "when": {
+        "ge": [
+          [
+            "max",
+            "systems.electrical.bus.ac_1",
+            "systems.electrical.bus.ac_2"
+          ],
+          100
+        ]
+      },
+      "note": "Avionics ventilation (FCOM DSC-21-40: the blower fan draws air through the panels and the extract fan out of the avionics bay under the flight deck; both run with AC power, the bus of each [verificar]): the steady fan floor of a powered flight deck. No published level of the fans alone; 57 dB(A) on the flight deck [est], inside the measured floor of a powered aircraft before take-off with its packs running, 60-65 dB(A) (Ozcan & Nemlioglu, Canadian Acoustics 34(4), 2006), which the packs complete (ATA 21)"
     },
     {
       "name": "cockpit_buffet",
