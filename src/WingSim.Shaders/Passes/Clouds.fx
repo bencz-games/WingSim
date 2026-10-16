@@ -846,11 +846,7 @@ void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, flo
             if (base > 0.0)
             {
                 stepScale = 1.0;
-                // Deep in the cloud (a quarter of the light left to reach the camera) the samples weigh little: no detail
-                // erosion, and the sun's optical depth from the transmittance cascades instead of the cone (the cascades
-                // hold the layer above the point at their own resolution).
-                bool deep = s.T * segmentT < 0.25 && CloudShadowParams.z > 0.5;
-                if (detailFade > 0.0 && !deep)
+                if (detailFade > 0.0)
                     base = Erode(base, q, hn, l, detailFade);
                 // Pre-filtered contrast: an edge sharper than about two texels aliases into stair steps at the march
                 // grid, so the contrast fades towards 1 where a texel covers more than ~75 m of cloud.
@@ -864,8 +860,7 @@ void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, flo
                     // No sun on any cloud (night: SunLutParams.y = 0): no light march.
                     [branch] if (SunLutParams.y > 0.0)
                     {
-                        float tauL = deep ? CloudShadowOpticalDepth(lightP)
-                                          : LightOpticalDepth(lightP, lightH, tiling, lightDelta, threshold, l, t, frac(jitter + n * 0.618034));
+                        float tauL = LightOpticalDepth(lightP, lightH, tiling, lightDelta, threshold, l, t, frac(jitter + n * 0.618034));
                         // Powder (Beer-Powder, HZD 2015) only away from the sun, as in Nubis 2017.
                         float mu = dot(rd, SunDirection);
                         float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), LightParams.x * saturate(0.5 - 0.5 * mu));

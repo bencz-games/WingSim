@@ -8,16 +8,20 @@ e o meio participante do Hillaire e do Unreal. A auditoria confirmou a suspeita 
 defeito é de estrutura, não de parâmetro. Esta especificação decide **reescrever** o render das nuvens e do meio,
 mantendo o campo que a física lê e os blocos já validados.
 
-**Estado (2026-10-16): N1.1 implementada (peças 1–3), com defeitos medidos em aberto; N1.2 a seguir.** Peça 1: o
-transporte em colunas (CPU e GPU), o ambiente de uma fonte e a névoa reacesa pela luz debaixo das nuvens (decisão 10,
-§3.2). Peça 2: as cascatas de transmitância do sol (§3.1) e a transmitância exata dos discos (decisão 11). Peça 3: a
-marcha, o histórico e a composição (§3.3–§3.5, decisões 5–7). Medido: a pista na chuva ao nascer do sol de 2 059 K, b/r
-0,00 a 5 792 K, b/r 0,84; o disco do sol atrás do Cb de 1,10× a 0,997× a nuvem em volta; piscar no céu da prévia parada
-790 → 176 ppm; deck de Sc pela visão de medição: topo 0,63–0,76, base 0,25–0,29 (dois fluxos: 0,68–0,70 e 0,25–0,30).
-Em aberto (FECHA 4.12, 4.13, 4.15): o piscar ainda acima de 46 ppm, os traços escuros horizontais perto do horizonte, a
-pista molhada sob a tempestade 1,75× a base (fotos 0,45–0,53), e o custo: as nuvens custam 1,2–1,9 ms a mais que o
-*pipeline* antigo na GTX 1050 Ti (`core-f-rain-sbrj` 1,39 → 2,53 ms, `core-f-scattered-motion` ≈ 2,1 → 4,0 ms
-normalizado pelo TAA), a marcha agendada ≈ 2× o custo por *texel* da antiga.
+**Estado (2026-10-16): N1.1 implementada (peças 1–3) e fechada com medidas; dois critérios em aberto (custo e
+encoberto ao sol baixo); N1.2 a seguir.** Peça 1: o transporte em colunas, o ambiente de uma fonte e a névoa reacesa
+(decisão 10, §3.2). Peça 2: as cascatas de transmitância do sol (§3.1) e a transmitância exata dos discos (decisão 11).
+Peça 3: a marcha, o histórico e a composição (§3.3–§3.5). Fecho: o céu claro espectral (15 comprimentos de onda,
+`SpectralSampling`, §3.7); a névoa, a chuva e o nevoeiro iluminados pela média do céu e do chão (o meio somava 1,2); o
+terreno com a perspectiva aérea reacesa e Rayleigh; o meio até a profundidade opaca visto pela função de transmitância
+das nuvens, a profundidade TAA delas depois (`MergeDepth`); o ambiente do IBL através do meio (`WeatherField.hlsli`) e
+com a névoa da frente da primeira camada acesa pela sombra na câmera; a fase de cada camada pelo raio efetivo do gênero.
+Medido contra o `main` (FECHA 4.12–4.15): piscar no céu da prévia 775 → 17 ppm; pista molhada/deck na tempestade 4,3 →
+0,54 e na chuva 1,43 → 0,48 (fotos 0,45–0,53); o véu lilás da chuva ao nascer do sol saiu; morro/horizonte 0,90–0,95.
+Em aberto: o custo (nuvens 1,37 → 1,94 ms em `core-f-rain-sbrj`, 1,57 → 2,14 na subida, 2,23 → 3,35 nos Cu em
+movimento, 1,63 → 2,69 na tempestade; GTX 1050 Ti, TAA 0,88 ms) e o encoberto ao sol baixo a 5 990 K (fotos
+6 400–7 300 K); a cabine de dia com Cu pela janela pisca mais que no `main` (1 498 → 2 178 ppm, ambos acima de 200).
+Seguimentos no §7.
 Fecha a FECHA 4.2, 4.3, 4.7, 4.12, 4.13, 4.14 (parte das nuvens e do meio) e a
 parte das nuvens da 4.15; as fotos de referência de cada condição estão em `data/cache/reference-photos` (pesquisa
 16 §10).
@@ -276,6 +280,24 @@ na ordem que tira primeiro os defeitos visíveis** (decisão do líder, 2026-10-
 2. cascatas de transmitância (§3.1) e a transmitância exata do disco do sol (decisão 11): o disco pelo Cb, a luz longe;
 3. marcha nova, uma reconstrução, composição por pixel (§3.3–§3.5): piscar, blocos e degraus da 4.13; apaga as
    passadas ¼/½/perto/borda de hoje.
+
+**Seguimentos registrados no fim da N1.1 (2026-10-16), para a N1.2:**
+- **Gotas por meio** (Jendersie & d'Eon 2023, https://research.nvidia.com/labs/rtr/approximate-mie/): feito na N1.1 o
+  diâmetro por camada, 2 rₑ do gênero (`CloudTypeProfile.EffectiveRadius`, o mesmo da extinção: St 12 µm, Cu 16 µm,
+  Cb 20 µm), parâmetros por camada na CPU, sem custo na marcha. Falta: (1) rever os raios efetivos contra medidas
+  publicadas (Miles et al. 2000 para estratiformes; espectros de gota de cumulus, 20–30 µm de diâmetro) e citar cada
+  valor; (2) o nevoeiro, a névoa úmida e a névoa seca com gotas abaixo de 5 µm usam hoje uma fase de Schlick com g fixo
+  (`WeatherField.hlsli` `FogPhase`); o artigo publica ajustes para diâmetros menores (faixas a confirmar no PDF e no
+  suplemento, não verificadas aqui: a página não traz as fórmulas), a usar no meio perto do chão, com testes contra os
+  valores do artigo.
+- **Custo** (critério 10): a marcha de ½ resolução com ¼ dos *texels* por quadro faz 4× os raios da marcha antiga de ¼
+  (90 k contra 22,5 k por quadro), e os passes fixos (reconstrução, composição, `MarchNeed`, fusão de profundidade) somam
+  ≈ 1,3 ms. Candidatos medidos depois: a grade de luz em voxels do Nubis³ (Schneider 2023; `references/Frostnova`, sem
+  licença, só a técnica: o autor relata 30–40 % do tempo) no lugar das amostras do cone, e a marcha em duas resoluções
+  (perto em ½, longe em ¼).
+- **Encoberto ao sol baixo:** debaixo do St OVC do *preset* (τ ≈ 20) o transporte em colunas deixa passar 50 % da luz
+  global limpa a 10° de sol (fotos de encoberto espesso: ~10 %), e o feixe quente pesa na cor (deck 5 990 K contra
+  6 400–7 300 K das fotos). A medir: o δ-Eddington da coluna em μ₀ = 0,17 contra a referência de Bohren/adding.
 
 Primeira frente da entrega de render (pedido do dono: 4.12 e 4.13 primeiro).
 - **N1.1** (incremento 1): §3.1, §3.2, §3.3, §3.4, §3.5, §3.7 (ambiente e SH na GPU) e o disco do sol: 4.12, 4.13,

@@ -338,12 +338,26 @@ sombra de 384² em 50 km que começava dentro do deck abaixo de 5,7° de sol); d
 pela transmitância exata (`BodySlices`); uma marcha por *texel* de ½ através de todas as camadas até a superfície mais
 distante do bloco, um histórico, a composição na profundidade de cada pixel pela função de transmitância de 4 nós
 (`CloudNodes.hlsli`); a marcha, a reconstrução, o segmento próximo, a marcha de borda e o passe de sombra na cena antigos
-apagados. Medidas na FECHA 4.12, 4.13 e 4.15. Em aberto:
-- 🟡 pista molhada sob a tempestade 1,75× a base (fotos 0,45–0,53).
-- 🔴 piscar no céu da prévia parada 176 ppm (critério 46); traços escuros horizontais perto do horizonte.
-- 🔴 custo: nuvens 1,2–1,9 ms acima do *pipeline* antigo na GTX 1050 Ti; a marcha agendada ≈ 2× o custo por *texel* da
-  antiga (não é o passo perto da câmera, nem a luz da coluna, nem a névoa por trecho, nem o nível de detalhe: medidos um
-  a um); candidato: registradores do *shader* único com todas as camadas (ocupação). A medir com contadores no fork.
+apagados. Fecho (2026-10-16): céu claro espectral (`SpectralSampling`), névoa e meio pela média do céu e do chão,
+terreno com a perspectiva aérea reacesa e Rayleigh, meio até a profundidade opaca pela transmitância das nuvens
+(`MergeDepth` depois), ambiente do IBL pelo meio (`WeatherField.hlsli`), fase por camada; histórico em fp16, névoa por
+raio, marcha até 400 km, caixa de recorte 3×3 na grade dos blocos. Medidas na FECHA 4.12–4.15. Situação:
+- ✅ pista molhada/deck 0,54 na tempestade e 0,48 na chuva (fotos 0,45–0,53); o ambiente 3° à frente 228 → 57 cd/m².
+- ✅ piscar no céu da prévia parada 775 (`main`) → 17 ppm (critério 46); sem traços no horizonte; bordas iguais às da
+  referência *supersampled* (degraus −0,036 contra −0,028, largura 5,99 px).
+- ✅ o véu lilás da chuva ao nascer do sol (o céu RGB de três comprimentos de onda; global no lugar certo do locus da
+  luz do dia a ±0,004 de 60° a 0,5°, teste).
+- 🔴 custo: nuvens 1,37 → 1,94 ms (`core-f-rain-sbrj`), 1,57 → 2,14 (subida), 2,23 → 3,35 (Cu em movimento), 1,63 → 2,69
+  (tempestade) na GTX 1050 Ti; registradores da marcha 124 → 96 (`--pipeline-statistics`, fork 012). Causa: 4× os raios
+  da marcha antiga de ¼ (90 k contra 22,5 k por quadro) e ≈ 1,3 ms de passes fixos (reconstrução, composição,
+  `MarchNeed`, fusão). Candidatos na N1 §7: grade de luz em voxels (Nubis³), marcha em duas resoluções.
+- 🟡 encoberto de SBGR ao sol baixo a 5 990 K (fotos 6 400–7 300 K): a coluna deixa passar 50 % da luz global limpa sob o
+  St do *preset* a 10° de sol (N1 §7).
+- 🟡 a cabine de dia com Cu pela janela pisca mais que no `main` (1 498 → 2 178 ppm; o critério da cena, 200, nenhum dos
+  dois atinge: as nuvens em movimento a 130 m/s).
+- 🟡 o nevoeiro mais escuro em relação à luz incidente (o meio somava 1,2 do campo, agora a média do céu e do chão):
+  `m-p-fog-day` céu de nevoeiro 0,83 → 0,49 na imagem; a medir contra as fotos de `fog-airport` (sem regiões medidas
+  ainda).
 - 🟡 cirros acima do deck mais apagados que antes no `core-x-rain-climb-sbrj` (o céu acima do deck deixou de ser
   misturado com o céu CIE encoberto; o céu ficou mais azul, céu perto do horizonte/céu acima 2,06, fotos 1,2–5,0): a
   luz dos cirros é da marcha de hoje, revista na peça 3.
