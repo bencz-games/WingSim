@@ -71,6 +71,8 @@ Incertezas:
 | F. Bauer, "Creating the Atmospheric World of Red Dead Redemption 2", SIGGRAPH 2019 Advances | reconstrução temporal, sombras de nuvem, raios de luz |
 | M. Wrenninge et al., "Oz: The Great and Volumetric", SIGGRAPH 2013 Talks | oitavas de espalhamento múltiplo |
 | J. Jendersie, E. d'Eon, "An Approximate Mie Scattering Function for Fog and Cloud Rendering", SIGGRAPH 2023 Talks | fase (mantida) |
+| Y. Zhang et al., *Frostnova* (UPenn CIS 5650, 2023), Nubis³ em Vulkan, sem licença declarada (`references/Frostnova`, só leitura) | implementação de estudo do Nubis³: grade de luz em voxel (−30 a −40 % do tempo, segundo o autor), marcha perto/longe em duas resoluções; lida para o custo das nuvens, não como modelo |
+| D. Sakmary, "Real-time Rendering of Atmosphere and Clouds in Vulkan", CESCG 2023 | contraexemplo medido: Hillaire 2020 + Schneider 2015 marchando cada pixel sem reconstrução temporal custa 11,6 ms de nuvem na GTX 1080 a 1080p e 43,7 ms na GTX 1050 *mobile*; confirma a reconstrução de 1/16 da §0 item 5 |
 | E. Heitz, F. Neyret, "High-Performance By-Example Noise using a Histogram-Preserving Blending Operator", HPG 2018 | ladrilhamento (mantido) |
 | C. Bohren, "Multiple scattering of light and some of its observable consequences", Am. J. Phys. 55 (1987) | dois fluxos: T = 1/(1 + ¾(1 − g)τ) |
 | T. Lokovic, E. Veach, "Deep Shadow Maps", SIGGRAPH 2000; C. Münstermann et al., "Moment-Based Order-Independent Transparency", I3D 2018 | função de transmitância por raio |

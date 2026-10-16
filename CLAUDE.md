@@ -214,6 +214,13 @@ cite file and function; write WingSim's own code. What is worth reading:
     code;
   - `Aircraft/*/Sounds`: which samples follow which engine and airframe variables (E2).
 
+Rendering references (git-ignored, read-only; algorithms, never code to copy):
+- `references/Vulkan-Path-Tracer` (Zydak, MIT): an offline Vulkan RT path tracer. It is the algorithm reference for
+  R2's path-traced reference mode: energy-conserving BSDF, NEE+MIS, volumes with the approximate Mie phase, Hillaire
+  atmosphere. It needs RT hardware and does not run on the GTX 1050 Ti.
+- `references/Frostnova` (UPenn CIS 5650 student project, no licence stated): a Nubis³ cloud renderer in Vulkan,
+  with a light voxel grid and a near/far march. Read it for N1's cloud cost.
+
 ## Assets and licences
 
 WingSim is a **private project** of its owner (private GitHub repository, `LICENSE`: all rights reserved). It is not
