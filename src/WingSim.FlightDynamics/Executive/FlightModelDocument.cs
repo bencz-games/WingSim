@@ -39,6 +39,14 @@ public sealed class MassDefinition
     public string CrossfeedVar { get; set; } = "";
 
     /// <summary>
+    /// The boost pumps of the feed lines can fail: the mass model registers <c>failures.fuel.pump.&lt;name&gt;</c> for each
+    /// pump variable (name = its last segment, <c>controls.fuel.pump.l_fwd</c> → <c>l_fwd</c>) and a failed pump no longer
+    /// pressurises its line. For packages whose pump variables are the cockpit switches (737); a package with a fuel
+    /// system script that publishes the pumps' running state already includes their failures (A320) and leaves it off.
+    /// </summary>
+    public bool PumpFailures { get; set; }
+
+    /// <summary>
     /// The mean aerodynamic chord the load sheet refers the CG to. Null: the CG is published in metres only; set: also
     /// as <c>mass.cg_pct_mac</c> = 100·(LEMAC − x_cg)/MAC (aft stations have negative x).
     /// </summary>

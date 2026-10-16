@@ -24,8 +24,8 @@ public sealed class B737PackageTests : IDisposable
     /// of <c>cockpit.engineControls</c> resolve for every engine.
     /// </summary>
     [Theory]
-    [InlineData("b737-max8", 2, 4)]
-    [InlineData("a320-214", 2, 4)]
+    [InlineData("b737-max8", 2, 6)]
+    [InlineData("a320-214", 2, 6)]
     public void FailureCatalogMatchesTheBus(string id, int engines, int failuresPerEngine)
     {
         using var aircraft = new PackageHarness(id);

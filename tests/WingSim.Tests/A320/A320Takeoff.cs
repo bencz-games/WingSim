@@ -6,7 +6,8 @@ namespace WingSim.Tests.A320;
 /// <summary>
 /// The A320-214 in the FAR/CS 25 take-off harness (<see cref="TakeoffHarness"/>): CONF 1+F, 2 or 3 as
 /// <see cref="TakeoffConditions.FlapsDeg"/> = 1, 2, 3; TOGA thrust; SRS-style rotation at 3°/s to 15° with all engines
-/// and 12.5° with one engine out (FCTM); the engine fails by its ENG MASTER; the armed ground spoilers extend by
+/// and 12.5° with one engine out (FCTM); the THS from the package's CG-only take-off setting (performance.json
+/// trimByCg, as the crew sets it from the load sheet); the engine fails by its ENG MASTER; the armed ground spoilers extend by
 /// themselves on the rejected take-off (FCOM DSC-27-40), the crew brakes fully, no reverse credit.
 /// </summary>
 public static class A320Takeoff
@@ -43,18 +44,25 @@ public static class A320Takeoff
 
     public static readonly TakeoffProfile Profile = ProfileWithV2(1.13);
 
+    /// <summary>The package's take-off performance model (its CG-only THS setting), loaded once.</summary>
+    private static readonly Lazy<WingSim.FlightDynamics.Performance.TakeoffPerformanceModel> PerformanceModel = new(A320PerformanceTests.Model);
+
     /// <summary>The profile with V2 = <paramref name="v2OverVs1g"/> · VS1g.</summary>
-    public static TakeoffProfile ProfileWithV2(double v2OverVs1g) => new()
+    public static TakeoffProfile ProfileWithV2(double v2OverVs1g) => Create(v2OverVs1g, CgPercentMac);
+
+    /// <summary>The profile at a CG (% MAC), V2 = <paramref name="v2OverVs1g"/> · VS1g.</summary>
+    public static TakeoffProfile Create(double v2OverVs1g, double cgPercentMac) => new()
     {
         PackageId = A320Harness.Id,
         MainGearCentre = new Vec3d(-17.673, 0, 4.409),
         Speeds = (m, s) => Speeds(m, s, v2OverVs1g),
         Vmcg = Vmcg,
-        Load = (sim, c) => A320Harness.Load(sim, c.MassKg, CgPercentMac),
+        Load = (sim, c) => A320Harness.Load(sim, c.MassKg, cgPercentMac),
         Configure = (sim, c) =>
         {
             sim["controls.flaps.lever"] = c.FlapsDeg;
-            sim["controls.stab_trim"] = 0.5;
+            var model = PerformanceModel.Value;
+            sim["controls.stab_trim"] = model.StabTrim(model.Definition.Flaps.Single(f => f.Name == Conf(c.FlapsDeg)), sim["mass.cg_x_m"]);
             sim["controls.speedbrake.lever"] = -1; // ground spoilers armed
         },
         FailEngine1 = sim => sim["controls.engine.1.master"] = 0,

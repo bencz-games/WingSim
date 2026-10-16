@@ -253,8 +253,49 @@ clarão.
 5. **Fila de transferência** (FECHA 6.1), **clock da GPU nas cenas de dump** (6.2), **gramática TPG** (6.3).
 6. **Render em várias *threads*:** gravação de *command buffers* secundários por passe no fork.
 7. **Upscaler temporal da classe FSR 2:** máscara reativa, fases de *jitter* pela escala, compressão pela exposição.
+8. **Orçamento por passe antes de otimizar** (acréscimo do líder, 2026-10-16, pedido do dono): uma tabela de ms de GPU por
+   passe e de ms de CPU por sistema nas cenas `@core`, no tamanho do aceite, com o *clock* da GPU registrado, e uma meta
+   por passe que some 16,6 ms com margem. Cada otimização mede antes e depois. As anomalias já vistas entram primeiro:
+   - AO de 3,0–6,5 ms (um GTAO em ½ resolução com acumulação temporal custa uma fração disso);
+   - sombras de 5,5 ms ao entardecer sobre SP;
+   - **8,0 ms de CPU nas nuvens** na cena `core-c-day-sp`;
+   - 350 *draws* de modelo na cabine.
+9. **Níveis de capacidade da GPU (dono, 2026-10-16: "não podemos ficar presos na minha GPU").** A GTX 1050 Ti é o
+   **piso** (60 fps no High em 1600×900), não o teto. O render consulta as capacidades do dispositivo na partida (o fork
+   expõe as *features* e extensões do Vulkan como API genérica, com a versão da interface do runtime) e escolhe o
+   caminho de cada técnica; os dois caminhos produzem a mesma imagem dentro da tolerância das cenas `@core`, e os testes
+   cobrem os dois (o caminho moderno forçado desligado numa GPU nova reproduz o do piso):
 
-**Aceite:** FECHA 5.1–5.4 e 6.1–6.3 como escritos, e 60 fps no High em 1600×900 nas cenas `@core`.
+   | Técnica | Caminho moderno (Turing/RDNA2/Arc e depois, Apple pelo MoltenVK onde houver) | Caminho do piso (Pascal, GP107) |
+   |---|---|---|
+   | *Culling* e geometria | *mesh/task shaders* (`VK_EXT_mesh_shader`) com *meshlets* e corte por cone de normais na GPU | compute + *multi-draw indirect* + Hi-Z de dois passes (profundidade do quadro anterior reprojetada, depois a do atual para os que reapareceram) |
+   | Taxa de sombreamento | VRS (`VK_KHR_fragment_shading_rate`) por imagem: cabine escura, névoa densa, bordas do quadro, movimento rápido | xadrez reconstruído pelo TAA onde compensar (medido) |
+   | Precisão | fp16 de verdade (`shaderFloat16`, taxa 2× em placas novas) nos *shaders* que medirem ganho | fp32 (fp16 de Pascal de consumo não acelera; `RelaxedPrecision` vira fp32) |
+   | Recursos | *descriptor indexing*/*bindless*, *buffer device address*: menos trocas de estado e *draws* agrupados por material | tabelas de *descriptors* por material, *instancing* |
+   | Compute assíncrono | fila de compute dedicada para nuvens, AO, sondas e *froxels* em sobreposição com a rasterização | serial na fila gráfica (o agendamento de Pascal sobrepõe pouco) [a medir] |
+   | Upscaling | FSR 2/3 e XeSS (abertos, integrados no fork ou como biblioteca), DLSS onde houver licença e placa; geração de quadros como opção | o upscaler temporal próprio (item 7) |
+   | Ray tracing | a [R2](R2-ray-tracing.md): sombras, reflexos e GI por *ray query* (`VK_KHR_ray_query`, perfis SM 6.5 do fork) | sondas rasterizadas, SSR e mapas de sombra (§3) |
+   | *Streaming* de texturas | *sparse residency* do Vulkan com *feedback* | páginas virtuais em atlas comum |
+
+   Presets acima do High (Ultra e um "Épico") usam o que o caminho moderno libera: mais distância de nuvens e de sombras,
+   *froxels* mais finos, RT. Cada caminho tem o seu orçamento medido em uma placa de referência daquele nível (a
+   registrar quando houver acesso a uma; até lá o caminho moderno é validado pela imagem, não pelo tempo).
+
+10. **Técnicas não óbvias a avaliar, cada uma medida, nos dois níveis:**
+   - **largura de banda primeiro:** R11G11B10F no lugar de RGBA16F onde não há alfa, passes de pós-processo fundidos num
+     *compute* (um *read*/*write* da cena em vez de vários), BC7/BC5 nas texturas, mips sempre presentes, anisotropia
+     pela distância;
+   - **amortização temporal:** cascatas de sombra longe e o mapa de sombra das nuvens refeitos em rodízio (cascatas
+     estáticas guardadas e só recompostas com o movimento), sondas e IBL a cada N quadros, terreno e cidade com sombra
+     pré-computada ao longe;
+   - **ocupação:** pressão de registradores dos *shaders* grandes (Model, Terrain, Clouds) medida no SPIR-V/*driver*,
+     *specialization constants* no lugar de ramos uniformes, *subgroup ops* nas reduções (histograma, SH, Hi-Z);
+   - **CPU:** *instancing* e lotes por material na cidade e no mobiliário, ordenação por estado, *pipeline cache* e
+     *descriptor* persistentes, gravação em várias *threads* (item 6), nenhuma alocação por quadro;
+   - **LOD:** impostores octaédricos para prédios e árvores ao longe, *cluster culling* por cone de normais na CPU para
+     a malha do avião e da cabine no caminho do piso (no moderno, os *meshlets* da tabela acima).
+
+**Aceite:** FECHA 5.1–5.4 e 6.1–6.3 como escritos, e 60 fps no High em 1600×900 nas cenas `@core` na GTX 1050 Ti (o piso); cada técnica do caminho moderno com a imagem igual à do piso dentro da tolerância das cenas `@core`, ligada só quando o dispositivo declara a capacidade.
 
 ## 10. *Motion blur* e profundidade de campo
 

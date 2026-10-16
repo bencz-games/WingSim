@@ -193,6 +193,14 @@ public sealed class FailureScheduler
     /// <summary>Drops every armed failure (triggered ones stay failed).</summary>
     public void ClearArmed() => _armed.Clear();
 
+    /// <summary>Repairs every failure (every <c>failures.*</c> variable back to 0) and drops every armed one.</summary>
+    public void RepairAll()
+    {
+        foreach (var h in _failureVariables)
+            _bus[h] = 0;
+        _armed.Clear();
+    }
+
     /// <summary>
     /// A new flight (the aircraft was placed): every failure repaired, nothing armed, the scheduler clock back to zero.
     /// </summary>

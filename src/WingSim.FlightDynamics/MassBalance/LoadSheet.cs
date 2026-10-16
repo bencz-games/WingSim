@@ -255,6 +255,39 @@ public sealed class LoadSheet
         return new LoadCondition(mass, cgX, my / mass, PercentMac(cgX));
     }
 
+    /// <summary>
+    /// Splits <paramref name="payloadKg"/> between the foremost and the aftmost payload station so the airframe with
+    /// <paramref name="fuel"/> has its CG at <paramref name="targetPercentMac"/> (clamped to what the two can reach), the
+    /// other stations empty: the load of a scenario that gives only a mass and a CG. Writes <paramref name="payload"/>
+    /// (per station) and returns the CG reached, % MAC.
+    /// </summary>
+    public double DistributePayload(double payloadKg, double targetPercentMac, ReadOnlySpan<double> fuel, Span<double> payload)
+    {
+        var stations = Definition.Payload;
+        payload.Clear();
+        if (stations.Count == 0)
+            return Condition(payload, fuel).CgPercentMac;
+        int fwd = 0, aft = 0;
+        for (int i = 1; i < stations.Count; i++)
+        {
+            if (stations[i].Position[0] > stations[fwd].Position[0])
+                fwd = i;
+            if (stations[i].Position[0] < stations[aft].Position[0])
+                aft = i;
+        }
+        double kg = Math.Max(0, payloadKg);
+        payload[aft] = kg;
+        double cgAft = Condition(payload, fuel).CgPercentMac;
+        payload[aft] = 0;
+        payload[fwd] = kg;
+        double cgFwd = Condition(payload, fuel).CgPercentMac;
+        // The CG is linear in the share carried forward (the total mass does not change).
+        double share = Math.Abs(cgFwd - cgAft) > 1e-9 ? Math.Clamp((targetPercentMac - cgAft) / (cgFwd - cgAft), 0, 1) : 1;
+        payload[fwd] = kg * share;
+        payload[aft] += kg * (1 - share);
+        return Condition(payload, fuel).CgPercentMac;
+    }
+
     /// <summary>CG in % of the reference MAC for a body x (NaN without <c>mass.mac</c>).</summary>
     public double PercentMac(double cgX) =>
         Definition.Mac is { Length: > 0 } mac ? 100 * (mac.Lemac - cgX) / mac.Length : double.NaN;

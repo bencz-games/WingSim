@@ -104,6 +104,24 @@ public interface ISimulatorShell
     /// <summary>Applies the setup and flies (loading screen first).</summary>
     void Fly();
 
+    /// <summary>The scenario files: installed (<c>data/scenarios</c>), then the user's saved ones.</summary>
+    IReadOnlyList<ScenarioFile> Scenarios { get; }
+
+    /// <summary>The file of the scenario running on the scene aircraft, or null.</summary>
+    string? RunningScenarioPath { get; }
+
+    /// <summary>
+    /// Makes <paramref name="file"/>'s start, time, weather and load the flight setup and flies it with the scenario
+    /// running; returns why it cannot (an unknown airport, an aircraft not installed), or null.
+    /// </summary>
+    string? FlyScenario(ScenarioFile file);
+
+    /// <summary>
+    /// Saves the flight (its setup and the instructor's actions since the placement) as a scenario in the user's folder;
+    /// returns the file, or null with <paramref name="failure"/>.
+    /// </summary>
+    string? SaveScenario(out string? failure);
+
     void ResumeFlight();
 
     /// <summary>From the pause menu back to the flight-setup screen.</summary>

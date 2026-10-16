@@ -6,6 +6,8 @@
 // scripts/FuelSystem.cs; the electrical and hydraulic items by scripts/ata24-electrical/ElectricalPower.cs and
 // scripts/ata29-hydraulic/HydraulicPower.cs (they feed the failure inputs of the imported FlightGear networks). Sensor
 // modes are the SensorFailure numbers (1 frozen, 2 bias, 3 drift, 4 noise, 5 railed, 6 erratic, 7 no data).
+// FECHA 3.1: the gear uplocks by scripts/LandingGear.cs, the tyres and brakes by the gear.strut components, the tank leaks by
+// the mass model, failures.engine.N.eec_hang and .reverser_unlock by the turbofans.
 {
   "schema": "wingsim.failures/1",
   "groups": [
@@ -23,7 +25,13 @@
         { "var": "failures.engine.{n}.thrust_loss", "perEngine": true, "label": "Engine {n} partial power loss", "kind": "ratio",
           "values": [ { "value": 0.25, "label": "25 % lost" }, { "value": 0.5, "label": "50 % lost" },
                       { "value": 0.75, "label": "75 % lost" }, { "value": 1.0, "label": "Idle only" } ],
-          "cockpit": "N1 stops short of the FADEC's target, thrust asymmetry.", "repairable": false }
+          "cockpit": "N1 stops short of the FADEC's target, thrust asymmetry.", "repairable": false },
+        { "var": "failures.engine.{n}.eec_hang", "perEngine": true, "label": "Engine {n} FADEC hung", "kind": "bool",
+          "cockpit": "N1 of engine {n} stays where it was and no longer follows its thrust lever: thrust asymmetry at the next lever change.",
+          "repairable": false },
+        { "var": "failures.engine.{n}.reverser_unlock", "perEngine": true, "label": "Engine {n} reverser unlocked", "kind": "bool",
+          "cockpit": "The reverser sleeves of engine {n} open whatever the lever: reverse thrust at the N1 the lever holds, strong yaw and roll towards engine {n} in flight; thrust lever to idle.",
+          "repairable": false }
       ]
     },
     {
@@ -56,7 +64,22 @@
         { "var": "failures.fuel.ctr1_pump.fail", "label": "Centre tank pump 1", "kind": "bool", "cockpit": "The pump stops: centre fuel reaches engine 1 only through the other centre pump and the crossfeed.", "repairable": false },
         { "var": "failures.fuel.ctr2_pump.fail", "label": "Centre tank pump 2", "kind": "bool", "cockpit": "The pump stops.", "repairable": false },
         { "var": "failures.fuel.r1_pump.fail", "label": "Right wing pump 1", "kind": "bool", "cockpit": "The pump stops: the other pump of the tank feeds engine 2.", "repairable": false },
-        { "var": "failures.fuel.r2_pump.fail", "label": "Right wing pump 2", "kind": "bool", "cockpit": "The pump stops: the other pump of the tank feeds engine 2.", "repairable": false }
+        { "var": "failures.fuel.r2_pump.fail", "label": "Right wing pump 2", "kind": "bool", "cockpit": "The pump stops: the other pump of the tank feeds engine 2.", "repairable": false },
+        { "var": "failures.fuel.left_outer.leak_kgps", "label": "Left outer cell leak", "kind": "enum",
+          "values": [ { "value": 0.05, "label": "Seep (0.05 kg/s)" }, { "value": 0.5, "label": "Leak (0.5 kg/s)" }, { "value": 3, "label": "Heavy (3 kg/s)" } ],
+          "cockpit": "The tank's quantity falls faster than the engines burn; fuel imbalance; the fuel used no longer matches the quantity.", "repairable": false },
+        { "var": "failures.fuel.left_inner.leak_kgps", "label": "Left inner tank leak", "kind": "enum",
+          "values": [ { "value": 0.05, "label": "Seep (0.05 kg/s)" }, { "value": 0.5, "label": "Leak (0.5 kg/s)" }, { "value": 3, "label": "Heavy (3 kg/s)" } ],
+          "cockpit": "The tank's quantity falls faster than the engines burn; fuel imbalance; the fuel used no longer matches the quantity.", "repairable": false },
+        { "var": "failures.fuel.center.leak_kgps", "label": "Centre tank leak", "kind": "enum",
+          "values": [ { "value": 0.05, "label": "Seep (0.05 kg/s)" }, { "value": 0.5, "label": "Leak (0.5 kg/s)" }, { "value": 3, "label": "Heavy (3 kg/s)" } ],
+          "cockpit": "The tank's quantity falls faster than the engines burn; fuel imbalance; the fuel used no longer matches the quantity.", "repairable": false },
+        { "var": "failures.fuel.right_inner.leak_kgps", "label": "Right inner tank leak", "kind": "enum",
+          "values": [ { "value": 0.05, "label": "Seep (0.05 kg/s)" }, { "value": 0.5, "label": "Leak (0.5 kg/s)" }, { "value": 3, "label": "Heavy (3 kg/s)" } ],
+          "cockpit": "The tank's quantity falls faster than the engines burn; fuel imbalance; the fuel used no longer matches the quantity.", "repairable": false },
+        { "var": "failures.fuel.right_outer.leak_kgps", "label": "Right outer cell leak", "kind": "enum",
+          "values": [ { "value": 0.05, "label": "Seep (0.05 kg/s)" }, { "value": 0.5, "label": "Leak (0.5 kg/s)" }, { "value": 3, "label": "Heavy (3 kg/s)" } ],
+          "cockpit": "The tank's quantity falls faster than the engines burn; fuel imbalance; the fuel used no longer matches the quantity.", "repairable": false }
       ]
     },
     {
@@ -152,6 +175,32 @@
         { "var": "failures.nav.1", "label": "VOR/ILS receiver 1", "kind": "bool", "cockpit": "NAV 1 flags: VOR, LOC, G/S and DME 1.", "repairable": true },
         { "var": "failures.nav.2", "label": "VOR/ILS receiver 2", "kind": "bool", "cockpit": "NAV 2 flags.", "repairable": true },
         { "var": "failures.adf.1", "label": "ADF receiver", "kind": "bool", "cockpit": "ADF needle parks, flag.", "repairable": true }
+      ]
+    },
+    {
+      // FECHA 3.1 (research 14 A1 §3.3): the uplocks by scripts/LandingGear.cs (the gear sequencing), the tyres and brakes by
+      // the gear.strut components of flight_model.json.
+      "ata": "32", "label": "Landing gear, wheels and brakes",
+      "failures": [
+        { "var": "failures.gear.nose.jam_up", "label": "Nose gear uplock jammed", "kind": "bool",
+          "cockpit": "The nose gear does not come down (stays up and locked; a leg already down stays down until retracted). Gear not down indications.", "repairable": false },
+        { "var": "failures.gear.main.L.jam_up", "label": "Left main gear uplock jammed", "kind": "bool",
+          "cockpit": "The left main gear does not come down.", "repairable": false },
+        { "var": "failures.gear.main.R.jam_up", "label": "Right main gear uplock jammed", "kind": "bool",
+          "cockpit": "The right main gear does not come down.", "repairable": false },
+        { "var": "failures.gear.nose.tyre_burst", "label": "Nose tyre burst", "kind": "enum",
+          "values": [ { "value": 1, "label": "One tyre" }, { "value": 2, "label": "Both tyres" } ],
+          "cockpit": "The tyre runs deflated on its rim: the nose sits lower, rolling drag up, vibration.", "repairable": false },
+        { "var": "failures.gear.main.L.tyre_burst", "label": "Left main tyre burst", "kind": "enum",
+          "values": [ { "value": 1, "label": "One tyre" }, { "value": 2, "label": "Both tyres" } ],
+          "cockpit": "The left main leg sits lower and drags: the aircraft pulls left on the ground.", "repairable": false },
+        { "var": "failures.gear.main.R.tyre_burst", "label": "Right main tyre burst", "kind": "enum",
+          "values": [ { "value": 1, "label": "One tyre" }, { "value": 2, "label": "Both tyres" } ],
+          "cockpit": "The right main leg sits lower and drags: the aircraft pulls right on the ground.", "repairable": false },
+        { "var": "failures.gear.main.L.brake_loss", "label": "Left main brakes lost", "kind": "bool",
+          "cockpit": "No braking on the left main gear (pedals, autobrake, parking brake): braking pulls right, longer stop.", "repairable": false },
+        { "var": "failures.gear.main.R.brake_loss", "label": "Right main brakes lost", "kind": "bool",
+          "cockpit": "No braking on the right main gear: braking pulls left, longer stop.", "repairable": false }
       ]
     }
   ]

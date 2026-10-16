@@ -212,6 +212,8 @@ public sealed class MenuSystem
             case "pause-failures": _pause.Select(5); _pause.Failures.Select(search ?? "failures.engine.2.fire"); break;
             case "pause-fuel": _pause.Select(6); break;
             case "pause-loadsheet": _pause.Select(6); _pause.Fuel.ScrollToLoadSheet(); break;
+            case "pause-scenarios": _pause.Select(7); if (search is not null) _pause.Scenarios.Select(search); break;
+            case "pause-scenarios-saved": _pause.Select(7); _pause.Scenarios.SaveFlight(); break;
             case "settings-graphics": OpenSettings(0); break;
             case "settings-controls": OpenSettings(1); _settings.ControlsTab = 0; break;
             case "settings-axes": OpenSettings(1); _settings.ControlsTab = 1; break;

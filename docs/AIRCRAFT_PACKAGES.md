@@ -143,6 +143,18 @@ turboélice) registra as suas panes no barramento, com os mesmos nomes para qual
 | `failures.engine.N.seize` | bool | rotores travados (estado 8): N1 e N2 a zero em ≈ 2 s (`seizeTau` 0,4 s [est]), fan travado com `seizedDragFactor` × o arrasto de moinho (2 [est]); o momento angular do rotor passa à célula (torque de reação −dh/dt) |
 | `failures.engine.N.fire` | bool | fogo na nacele: EGT + `fireEgtRise` (80 °C [est]); o motor continua até o corte de combustível. Detecção, aviso e extintores são do pacote (737: `scripts/EngineFire.cs`), que zera a variável quando o agente apaga o fogo |
 | `failures.engine.N.thrust_loss` | razão 0..1 | perda parcial: a fração da faixa acima da marcha lenta que o EEC não alcança, com EGT + `degradedEgtRise` × perda (150 °C [est]) |
+| `failures.engine.N.eec_hang` | bool | só turbofan: o EEC/FADEC fica na demanda de N1 que tinha e não segue mais a manete (nem os *ratings*); reparada, volta a seguir |
+| `failures.engine.N.reverser_unlock` | bool | só turbofan com reverso: as luvas abrem no tempo de trânsito, seja qual for a manete, e o fluxo do fan sai pelas cascatas no N1 que a manete pede (Lauda Air 004, 1991: aberto em empuxo de subida) |
+
+Panes de trem e de combustível (FECHA 3.1), com o mesmo contrato:
+
+| variável | quem registra | efeito |
+|---|---|---|
+| `failures.gear.<perna>.jam_up` (bool) | script de sequência do trem do pacote (737 e A320 `scripts/LandingGear.cs`) | a trava de cima não solta: a perna fica recolhida e travada (a que já está embaixo fica até ser recolhida); a posição da perna (`gear.<perna>.position`, o `positionVar` do `gear.strut`) fica em 0 |
+| `failures.<variables do gear.strut>.tyre_burst` (contagem) | `gear.strut` | os N primeiros pneus da perna estouram: perdem a pressão em 0,3 s [est] e rodam vazios (≈ 15 % da rigidez, o aro apoia a ≈ 85 % da deflexão do aro inflado, 3 × a resistência ao rolamento) |
+| `failures.<variables do gear.strut>.brake_loss` (bool) | `gear.strut` com freio | nenhuma pressão chega aos freios da perna (pedais, *autobrake*, freio de estacionamento) |
+| `failures.fuel.<tanque>.leak_kgps` (kg/s) | modelo de massa | o tanque perde a taxa até esvaziar, combustível inutilizável incluído |
+| `failures.fuel.pump.<nome>` (bool) | modelo de massa, com `mass.pumpFailures: true` | a bomba (variável de interruptor da linha de alimentação, `<nome>` o último segmento) para: a linha só tem pressão se outra bomba nela funciona. Para pacotes cujas bombas são os interruptores da cabine (737); o A320 publica o estado das bombas pelo seu script, com as panes dentro dele |
 
 Turboélices (`propulsion.turboshaft`): o travamento solta o acoplamento de segurança da caixa de redução (a hélice
 fica livre e embandeira pelo NTS), a perda parcial reduz a potência no eixo, o fogo soma `fireTitRise` (50 °C [est])
@@ -166,7 +178,11 @@ Todos opcionais; sem eles o comportamento é o anterior (737 inalterado).
 `performance.json` (seção 11) ganhou, para pacotes com THS em graus: `lemac`/`mac` (a página mostra o CG em % MAC),
 `trimRange` (limites do compensador de decolagem nas unidades do pacote; A320 [−4, 13,5]: 4° DN a 13,5° UP) e, por
 flap, `trim` + `trimPerMetre` em graus de THS no CG `trimReferenceCg`; `trimUnit: "deg"` faz a página mostrar o THS em
-graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidades do compensador da Boeing).
+graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidades do compensador da Boeing). `trimByCg`
+(`[[CG % MAC, trim], …]`) é o ajuste só pelo CG, o mesmo em toda configuração, como a Airbus faz (FCOM PER-TOF): um
+ajuste de rotação, não o compensador da subida inicial; quando existe, substitui o `trim` dos flaps (A320: 0,5° UP a
+28 % MAC, −0,277° por % MAC; `A320TakeoffRotationTests` voa a rotação de 3°/s com ele em CONF 1+F/2/3, 20/28/35 %
+MAC, 55 e 77 t).
 
 ### 2.3 Sensores (pesquisa 14 A4)
 
@@ -719,20 +735,28 @@ apresentá-las:
 ## 13. Cenários (`data/scenarios/*.scenario.json`)
 
 Roteiros no estilo do `FGScript` do JSBSim, com os nomes do WingSim (pesquisa 14 A1 §4.2), executados no passo fixo
-por `Simulation/Scenarios/ScenarioRunner` (antes do agendador de panes e dos scripts): o mesmo arquivo roda num teste
-e, quando houver o menu Cenários, no jogo. Exemplo: `data/scenarios/b737-max8-v1-cut.scenario.json`.
+por `Simulation/Scenarios/ScenarioRunner` (antes do agendador de panes e dos scripts): o mesmo arquivo roda num teste,
+no jogo pelo menu de pausa → Cenários (instalados em `data/scenarios`, os do usuário em `<config>/WingSim/scenarios`) e
+pela linha de comando (`--scenario ARQUIVO`). Exemplo: `data/scenarios/b737-max8-v1-cut.scenario.json`. Um roteiro do
+JSBSim vira cenário com `fgimport script` (`tools/fgimport/README.md`).
 
 ```jsonc
 {
   "schema": "wingsim.scenario/1", "name": "V1 cut", "aircraft": "b737-max8",
-  "start": { "state": "runway" },           // startStates do pacote (ScenarioRunner.ApplyStartState); airport/runway/utc pelo host
-  "seed": 42,                               // toda escolha aleatória do cenário
+  "start": { "airport": "KSEA", "runway": "16L", "position": "lineup", "utc": "2026-10-16T22:09:14Z",
+             "state": "runway" },      // startStates do pacote; sem airport/runway/utc ficam os do setup
+  "weather": { "metar": "KSEA 162153Z 18012KT 10SM BKN030 12/08 A2992" },   // ou { "preset": "rain" } ou { "custom": "<WeatherScenario>" }
+  "loadsheet": { "grossMassKg": 70000, "cgPctMac": 28, "fuelKg": 9000 },     // ou "payload"/"fuelTanks" por estação/tanque, kg
+  "seed": 42,                               // toda escolha aleatória do cenário (e a semente do agendador de panes)
   "events": [
     { "id": "release", "do": [ { "set": "controls.throttle.*", "value": 0.95 } ] },              // sem when/after: no início
     { "id": "cut", "when": { "all": [ { "var": "airdata.ias_kt", "ge": 120 }, { "var": "gear.main.L.wow", "eq": 1 } ] },
       "do": [ { "set": "failures.engine.1.flameout", "value": 1 } ] },                           // borda de subida
     { "id": "pf", "after": { "event": "cut", "seconds": 2 }, "do": [ { "ramp": "controls.yaw", "to": 0.6, "seconds": 1.5 } ] },
-    { "id": "gusts", "when": { "time": 30 }, "repeat": { "every": 20, "times": 3 }, "do": [ ... ] },
+    { "id": "gusts", "when": { "time": 30 }, "repeat": { "every": 20, "times": 3 },
+      "do": [ { "weather": "gust", "speedKt": 15, "fromDeg": 250, "durationS": 3 } ] },          // rajada (1 − cos)
+    { "id": "arm", "do": [ { "arm": "failures.engine.2.seize", "trigger": { "when": { "var": "airdata.ias_kt", "lt": 200 } },
+                             "duration": 30 } ] },                                            // armada no agendador
     { "id": "random", "do": [ { "randomFailure": { "pool": ["failures.engine.*"], "within": [60, 600] } } ] }
   ],
   "record": { "rateHz": 20, "vars": ["airdata.ias_kt", "engines.*.n1_pct"] },   // traço (CSV: ScenarioRunner.WriteCsv)
@@ -744,11 +768,23 @@ e, quando houver o menu Cenários, no jogo. Exemplo: `data/scenarios/b737-max8-v
 - Condições: exatamente um de `all`, `any`, `var` (com um de `eq ne lt le gt ge`) ou `time` (tempo do cenário ≥, s).
 - `when` dispara na borda de subida; `repeat.every` repete a cada N s, `repeat` sem `every` rearma na borda de
   descida; `repeat.times` limita os disparos (o primeiro incluído). `after` dispara N s depois de cada disparo do
-  evento citado.
+  evento citado. Um evento sem ações só é aceito quando outro o segue com `after` (o `delay` de um evento do JSBSim).
 - Ações: `set` (padrões `*` permitidos), `ramp` (linear no passo fixo a partir do valor no disparo, primeiro
   incremento no próprio passo), `randomFailure` (sorteia uma variável do `pool` e um instante na janela, com a
-  semente, e arma no agendador de panes), `repair` (escreve 0). Uma ação desconhecida (p. ex. `weather`) é erro de
-  carga: rajadas e METAR por cenário ainda não existem.
+  semente, e arma no agendador de panes), `repair` (escreve 0 e desarma o que estava armado para ela), `arm` (com
+  `trigger`: exatamente um de `now`, `at` (s do agendador), `within` [de, até], `mtbfHours` ou `when` (condição);
+  `value` 1 por padrão, `duration` opcional), `disarm` (id do agendador: ordem de armação no voo), `clearArmed`,
+  `repairAll`, `weather: "gust"` (`speedKt`, `durationS`, `fromDeg` opcional, padrão de frente: um terço subindo, um
+  mantido, um caindo; sobrevive às trocas de clima do diretor e sai quando acaba) e `weather: "metar"` (`metar`: o clima
+  do relatório no jogo, pelo diretor; sem jogo, a camada de superfície do sistema de clima do avião). Uma ação
+  desconhecida é erro de carga.
+- Congelamentos do instrutor: `sim.freeze.position|altitude|fuel` (bool, do host), escritos com `set`: o avião voa,
+  mas a latitude/longitude, a altura ou o combustível (consumo e vazamentos) ficam onde estavam.
+- "Salvar como cenário" (menu Cenários, `Simulation/Failures/InstructorStation.SaveAsScenario`): o cabeçalho é o setup
+  do voo (`Simulation/Setup/ScenarioSetup.Header`: aeroporto, pista, hora, clima congelado como METAR/preset/custom,
+  carga por estação e tanque, semente) e cada ação do instrutor desde o posicionamento vira um evento `when: {time: k·dt}`
+  no passo em que foi tomada; voado de novo da mesma partida, o cenário reproduz o voo bit a bit
+  (`InstructorScenarioTests`).
 - `*` casa qualquer sequência (pontos incluídos); os padrões viram listas de handles na carga.
 
 ## 14. Sistemas em dados (`systems/*.json`, pesquisa 14 A2)

@@ -92,6 +92,7 @@ public sealed class TakeoffPerformanceModel
     private const double G = 9.80665;
     private readonly TurbofanComponent[] _engines;
     private readonly LookupTable1D? _spread;
+    private readonly LookupTable1D? _trimByCg;
     private readonly double _maxSpread = DefaultRotationSpread;
 
     /// <summary>V2 − VR without a package table, kt.</summary>
@@ -114,6 +115,8 @@ public sealed class TakeoffPerformanceModel
             _spread = new LookupTable1D(s.Select(p => p[0]).ToArray(), s.Select(p => p[1]).ToArray(), extrapolateLinearly: true);
             _maxSpread = s.Max(p => p[1]);
         }
+        if (definition.TrimByCg is { Count: >= 2 } t)
+            _trimByCg = new LookupTable1D(t.Select(p => p[0]).ToArray(), t.Select(p => p[1]).ToArray());
         ReferenceThrust = StaticThrust(0, StandardAtmosphere.SeaLevelTemperature);
     }
 
@@ -244,17 +247,21 @@ public sealed class TakeoffPerformanceModel
     }
 
     /// <summary>
-    /// Take-off stabilizer trim (cockpit units, clamped to the package's trim range) of a flap setting for a CG (body x, m; NaN = the
-    /// reference CG): the trim that holds the initial climb at V2 + 15 kt with take-off thrust. NaN without data.
+    /// Take-off stabilizer trim (cockpit units, clamped to the package's trim range) for a flap setting and a CG (body x,
+    /// m; NaN = the reference CG): the package's CG-only table (<see cref="TakeoffPerformanceDefinition.TrimByCg"/>,
+    /// a rotation setting) when it has one, otherwise the flap's trim that holds the initial climb at V2 + 15 kt with
+    /// take-off thrust. NaN without data.
     /// </summary>
     public double StabTrim(TakeoffFlapDefinition flap, double cgX)
     {
         ArgumentNullException.ThrowIfNull(flap);
+        var (lo, hi) = Definition.TrimRange is [var a, var b] ? (a, b) : (0.0, 17.0);
+        double x = double.IsNaN(cgX) ? Definition.TrimReferenceCg : cgX;
+        if (_trimByCg is not null)
+            return Math.Clamp(_trimByCg.Evaluate((Definition.Lemac - x) / Definition.Mac * 100), lo, hi);
         if (flap.Trim is not { } trim)
             return double.NaN;
-        double dx = double.IsNaN(cgX) ? 0 : cgX - Definition.TrimReferenceCg;
-        var (lo, hi) = Definition.TrimRange is [var a, var b] ? (a, b) : (0.0, 17.0);
-        return Math.Clamp(trim + flap.TrimPerMetre * dx, lo, hi);
+        return Math.Clamp(trim + flap.TrimPerMetre * (x - Definition.TrimReferenceCg), lo, hi);
     }
 
     private TakeoffFlapResult Evaluate(TakeoffFlapDefinition flap, TakeoffInput input, double thrust, double sigma)
