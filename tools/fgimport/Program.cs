@@ -1,18 +1,25 @@
 using System.Globalization;
+using WingSim.Audio.Document;
 using WingSim.FgImport;
 
 // fgimport systems <aircraft dir> --fdm <FDE file> --set <-set.xml> [--map <map.json>] --out <dir> [--validation <dir>]
 //                  [--name <source name>] [--revision <rev>] [--licence <spdx>] [--rules-hz <hz>]
-// Research 14 A2 §3.5. Exit code 0 on success, 1 when the import has errors, 2 on bad arguments.
-if (args.Length < 2 || args[0] != "systems")
+// fgimport sounds  <aircraft dir> --fdm … --set … [--map …] --package <package dir> [--out sounds/fg] [--sound-map <map.json>]
+//                  [--datum-x <m>] [--datum-z <m>] [--spaces exterior,cockpit,cabin] [--overlay <package sound file>]…
+// Research 14 A2 §3.5 and E2 §4.2. Exit code 0 on success, 1 when the import has errors, 2 on bad arguments.
+if (args.Length < 2 || args[0] is not ("systems" or "sounds"))
 {
     Console.Error.WriteLine("usage: fgimport systems <aircraft dir> --fdm FDE/x.xml --set x-set.xml [--map map.json] --out <dir> [--validation <dir>] [--name N] [--revision R] [--licence L] [--rules-hz 60]");
+    Console.Error.WriteLine("       fgimport sounds <aircraft dir> --fdm FDE/x.xml --set x-set.xml [--map map.json] --package <dir> [--out sounds/fg] [--sound-map map.json] [--datum-x M] [--datum-z M] [--spaces exterior,cockpit] [--overlay sounds/x.json]");
     return 2;
 }
+bool sounds = args[0] == "sounds";
 var options = new ImportOptions { AircraftDirectory = args[1] };
+var soundOptions = new SoundImportOptions { Systems = options };
 for (int i = 2; i < args.Length; i++)
 {
     string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value");
+    double Number() => double.Parse(Next(), CultureInfo.InvariantCulture);
     switch (args[i])
     {
         case "--fdm":
@@ -23,6 +30,9 @@ for (int i = 2; i < args.Length; i++)
             break;
         case "--map":
             options.MapFile = Next();
+            break;
+        case "--out" when sounds:
+            soundOptions.OutputFolder = Next();
             break;
         case "--out":
             options.OutputDirectory = Next();
@@ -40,22 +50,55 @@ for (int i = 2; i < args.Length; i++)
             options.Licence = Next();
             break;
         case "--rules-hz":
-            options.RulesRateHz = double.Parse(Next(), CultureInfo.InvariantCulture);
+            options.RulesRateHz = Number();
+            break;
+        case "--package" when sounds:
+            soundOptions.PackageDirectory = Next();
+            break;
+        case "--sound-map" when sounds:
+            soundOptions.SoundMapFile = Next();
+            break;
+        case "--datum-x" when sounds:
+            soundOptions.DatumX = Number();
+            break;
+        case "--datum-z" when sounds:
+            soundOptions.DatumZ = Number();
+            break;
+        case "--overlay" when sounds:
+            soundOptions.Overlays.Add(Next());
+            break;
+        case "--spaces" when sounds:
+            soundOptions.Spaces.Clear();
+            foreach (string s in Next().Split(','))
+                soundOptions.Spaces.Add(Enum.Parse<SoundSpace>(s, ignoreCase: true));
             break;
         default:
             Console.Error.WriteLine($"unknown option {args[i]}");
             return 2;
     }
 }
-if (options.FdmFile.Length == 0 || options.SetFile.Length == 0 || options.OutputDirectory.Length == 0)
+if (options.FdmFile.Length == 0 || options.SetFile.Length == 0 || (!sounds && options.OutputDirectory.Length == 0) || (sounds && soundOptions.PackageDirectory.Length == 0))
 {
-    Console.Error.WriteLine("--fdm, --set and --out are required");
+    Console.Error.WriteLine(sounds ? "--fdm, --set and --package are required" : "--fdm, --set and --out are required");
     return 2;
 }
 if (options.SourceName.Length == 0)
     options.SourceName = Path.GetFileName(Path.GetFullPath(options.AircraftDirectory).TrimEnd('/'));
 if (options.Revision.Length == 0 && File.Exists(Path.Combine(options.AircraftDirectory, "revision.txt")))
     options.Revision = File.ReadAllText(Path.Combine(options.AircraftDirectory, "revision.txt")).Trim();
+
+if (sounds)
+{
+    var soundResult = SoundImporter.Run(soundOptions);
+    int total = soundResult.Documents.Values.Sum(d => d.Sounds.Count);
+    int enabled = soundResult.Documents.Values.Sum(d => d.Sounds.Count(s => s.Enabled));
+    foreach (string file in soundResult.Documents.Keys)
+        Console.WriteLine($"wrote {Path.Combine(soundOptions.OutputFolder, file)}");
+    Console.WriteLine($"{total} sounds ({enabled} enabled), {soundResult.Files.Count} sound files");
+    foreach (string e in soundResult.Errors)
+        Console.Error.WriteLine("error: " + e);
+    return soundResult.Errors.Count > 0 ? 1 : 0;
+}
 
 var result = AircraftImporter.Import(options);
 foreach (string file in AircraftImporter.Write(result, options))

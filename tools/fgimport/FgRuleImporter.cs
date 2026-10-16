@@ -378,6 +378,16 @@ public sealed class FgRuleImporter(ImportContext ctx, PropertyListReader? initia
         return v;
     }
 
+    /// <summary>A FlightGear <c>&lt;condition&gt;</c> element (the sound importer reads sound files with the same grammar).</summary>
+    /// <param name="node">The condition element.</param>
+    /// <returns>The condition.</returns>
+    internal FgCondition ReadCondition(XElement node) => ConditionOf(node);
+
+    /// <summary>A FlightGear expression (the first child of an <c>&lt;expression&gt;</c> element).</summary>
+    /// <param name="e">The expression's root element.</param>
+    /// <returns>The expression.</returns>
+    internal Expr ReadExpression(XElement e) => Expression(e);
+
     /// <summary>sgReadCondition: the element's children joined by AND.</summary>
     private FgCondition ConditionOf(XElement node)
     {

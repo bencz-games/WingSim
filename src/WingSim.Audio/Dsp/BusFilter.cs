@@ -1,0 +1,199 @@
+using WingSim.Core.Mathematics;
+
+namespace WingSim.Audio.Dsp;
+
+/// <summary>
+/// The path filter of one emitter's stereo bus: air absorption over the emitter–listener distance (ISO 9613-1) and,
+/// with the listener inside the emitter, the airframe's transmission loss. The absorption grows roughly with f² and
+/// reaches 50–80 dB per octave at kilometres, far beyond what low-order IIR sections can follow, so it is a linear-phase
+/// FIR of <see cref="Taps"/> taps designed by frequency sampling (Blackman–Harris window) and applied by overlap-save
+/// FFT convolution, both channels in one complex transform. The transmission loss is a first-order shelf (its 6 dB per
+/// octave from a 19 Hz corner needs a resolution no FIR of this length has at low frequency), and the FIR also corrects
+/// the shelf's bilinear warping near Nyquist. The FIR delays the bus by <see cref="Latency"/> frames, which the sound
+/// model subtracts from the propagation delay. Allocation-free after construction; the design runs on the audio thread.
+/// </summary>
+internal sealed class BusFilter
+{
+    /// <summary>FFT length.</summary>
+    public const int FftSize = 2048;
+
+    /// <summary>FIR length (odd: integer group delay).</summary>
+    public const int Taps = 1535;
+
+    /// <summary>Group delay of the FIR, frames.</summary>
+    public const int Latency = (Taps - 1) / 2;
+
+    /// <summary>Attenuation floor, dB (below the 16-bit noise floor and the window's sidelobes).</summary>
+    public const double FloorDb = 110;
+
+    private const int Bins = FftSize / 2 + 1;
+
+    private readonly Fft _fft = new(FftSize);
+    private readonly double[] _hRe = new double[FftSize], _hIm = new double[FftSize];
+    private readonly double[] _wRe = new double[FftSize], _wIm = new double[FftSize];
+    private readonly double[] _histL = new double[FftSize], _histR = new double[FftSize];
+    private readonly double[] _window = new double[Taps];
+    private readonly double[] _targetDb = new double[Bins];
+    private readonly double[] _alpha;
+    private double _shelfB0 = 1, _shelfB1, _shelfA1;
+    private double _x1L, _y1L, _x1R, _y1R;
+    private bool _shelf;
+
+    /// <summary>Creates a flat (pass-through, delayed) filter.</summary>
+    /// <param name="alphaPerBin">α (dB/m) at each FFT bin frequency k·fs/N, shared with the mixer's other buses.</param>
+    public BusFilter(double[] alphaPerBin)
+    {
+        _alpha = alphaPerBin;
+        for (int n = 0; n < Taps; n++)
+        {
+            double x = 2 * Math.PI * n / (Taps - 1);
+            _window[n] = 0.35875 - 0.48829 * Math.Cos(x) + 0.14128 * Math.Cos(2 * x) - 0.01168 * Math.Cos(3 * x);
+        }
+        Design(0, null);
+    }
+
+    /// <summary>Distance of the last design, m.</summary>
+    public double Distance { get; private set; } = -1;
+
+    /// <summary>Transmission loss of the last design (null = listener outside).</summary>
+    public FuselageTransmission? Transmission { get; private set; }
+
+    /// <summary>
+    /// Designs the response for a path of <paramref name="distance"/> metres, through the airframe wall when
+    /// <paramref name="wall"/> is given. Two FFTs and ~1000 powers: called at most every few blocks.
+    /// </summary>
+    /// <param name="distance">Emitter–listener distance, m.</param>
+    /// <param name="wall">The wall between them, or null.</param>
+    public void Design(double distance, FuselageTransmission? wall)
+    {
+        Distance = distance;
+        Transmission = wall;
+        // The shelf: H(s) = (g·s/ω₀ + 1)/(s/ω₀ + 1), bilinear with pre-warping at the corner.
+        _shelf = wall is not null;
+        double g = 1;
+        if (wall is { } w)
+        {
+            g = Math.Sqrt(Math.Clamp(w.ApertureFraction, 1e-12, 1));
+            double k = Math.Tan(Math.PI * Math.Min(w.CornerHz, 0.45 * AudioFormat.SampleRate) / AudioFormat.SampleRate);
+            double a0 = 1 + 1 / k;
+            _shelfB0 = (1 + g / k) / a0;
+            _shelfB1 = (1 - g / k) / a0;
+            _shelfA1 = (1 - 1 / k) / a0;
+        }
+        for (int b = 0; b < Bins; b++)
+        {
+            double f = (double)b * AudioFormat.SampleRate / FftSize;
+            double db = _alpha[b] * distance;
+            if (wall is { } wl)
+                db += wl.LossDb(f) - ShelfLossDb(f); // the FIR adds what the shelf misses (warping, the energy sum)
+            _targetDb[b] = Math.Clamp(db, -20, FloorDb);
+        }
+        // Zero-phase spectrum → impulse response (real, even), windowed, delayed by Latency.
+        for (int b = 0; b < FftSize; b++)
+        {
+            int m = b <= FftSize / 2 ? b : FftSize - b;
+            _wRe[b] = Math.Pow(10, -_targetDb[m] / 20);
+            _wIm[b] = 0;
+        }
+        _fft.Inverse(_wRe, _wIm);
+        Array.Clear(_hRe);
+        Array.Clear(_hIm);
+        for (int n = -Latency; n <= Latency; n++)
+        {
+            int src = (n + FftSize) % FftSize;
+            _hRe[n + Latency] = _wRe[src] / FftSize * _window[n + Latency];
+        }
+        _fft.Forward(_hRe, _hIm);
+    }
+
+    /// <summary>The digital shelf's loss at <paramref name="frequency"/>, dB (0 without a wall).</summary>
+    /// <param name="frequency">Hz.</param>
+    /// <returns>dB.</returns>
+    public double ShelfLossDb(double frequency)
+    {
+        if (!_shelf)
+            return 0;
+        double w = 2 * Math.PI * frequency / AudioFormat.SampleRate;
+        double cr = Math.Cos(w), ci = -Math.Sin(w);
+        double nr = _shelfB0 + _shelfB1 * cr, ni = _shelfB1 * ci;
+        double dr = 1 + _shelfA1 * cr, di = _shelfA1 * ci;
+        return -10 * Math.Log10((nr * nr + ni * ni) / (dr * dr + di * di));
+    }
+
+    /// <summary>Filters one block of interleaved stereo in place.</summary>
+    /// <param name="block">Interleaved samples, <see cref="AudioFormat.BlockFrames"/> frames.</param>
+    public void Process(Span<float> block)
+    {
+        int frames = block.Length / 2;
+        if (_shelf)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                double xl = block[2 * i], xr = block[2 * i + 1];
+                double yl = _shelfB0 * xl + _shelfB1 * _x1L - _shelfA1 * _y1L;
+                double yr = _shelfB0 * xr + _shelfB1 * _x1R - _shelfA1 * _y1R;
+                _x1L = xl;
+                _y1L = yl;
+                _x1R = xr;
+                _y1R = yr;
+                block[2 * i] = (float)yl;
+                block[2 * i + 1] = (float)yr;
+            }
+            // Denormals: a silent bus decays the shelf's state towards zero forever.
+            if (Math.Abs(_y1L) < 1e-25) _y1L = 0;
+            if (Math.Abs(_y1R) < 1e-25) _y1R = 0;
+        }
+        // Overlap-save: slide the history, append the block, convolve, keep the last `frames` outputs.
+        Array.Copy(_histL, frames, _histL, 0, FftSize - frames);
+        Array.Copy(_histR, frames, _histR, 0, FftSize - frames);
+        for (int i = 0; i < frames; i++)
+        {
+            _histL[FftSize - frames + i] = block[2 * i];
+            _histR[FftSize - frames + i] = block[2 * i + 1];
+        }
+        Array.Copy(_histL, _wRe, FftSize);
+        Array.Copy(_histR, _wIm, FftSize);
+        _fft.Forward(_wRe, _wIm);
+        for (int k = 0; k < FftSize; k++)
+        {
+            double xr = _wRe[k], xi = _wIm[k], hr = _hRe[k], hi = _hIm[k];
+            _wRe[k] = xr * hr - xi * hi;
+            _wIm[k] = xr * hi + xi * hr;
+        }
+        _fft.Inverse(_wRe, _wIm);
+        const double scale = 1.0 / FftSize;
+        for (int i = 0; i < frames; i++)
+        {
+            block[2 * i] = (float)(_wRe[FftSize - frames + i] * scale);
+            block[2 * i + 1] = (float)(_wIm[FftSize - frames + i] * scale);
+        }
+    }
+
+    /// <summary>The realised magnitude response at <paramref name="frequency"/>, dB loss (tests): shelf × FIR.</summary>
+    /// <param name="frequency">Hz.</param>
+    /// <returns>dB.</returns>
+    public double ResponseLossDb(double frequency)
+    {
+        double w = 2 * Math.PI * frequency / AudioFormat.SampleRate;
+        double re = 0, im = 0;
+        // The FIR's taps are the inverse FFT of the stored spectrum; evaluate the DTFT directly.
+        Array.Copy(_hRe, _wRe, FftSize);
+        Array.Copy(_hIm, _wIm, FftSize);
+        _fft.Inverse(_wRe, _wIm);
+        for (int n = 0; n < Taps; n++)
+        {
+            double h = _wRe[n] / FftSize;
+            re += h * Math.Cos(w * n);
+            im -= h * Math.Sin(w * n);
+        }
+        return -10 * Math.Log10(re * re + im * im) + ShelfLossDb(frequency);
+    }
+
+    /// <summary>Clears the history (a new session).</summary>
+    public void Reset()
+    {
+        Array.Clear(_histL);
+        Array.Clear(_histR);
+        _x1L = _y1L = _x1R = _y1R = 0;
+    }
+}
