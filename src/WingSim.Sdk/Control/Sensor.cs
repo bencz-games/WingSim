@@ -61,6 +61,7 @@ public enum SensorValidity
 public sealed class Sensor
 {
     private readonly double[] _delayLine;
+    private readonly ulong _seed;
     private int _delayIndex;
     private ulong _rng;
     private double _drift, _lagged, _failureTime, _erraticOffset, _frozen;
@@ -75,7 +76,8 @@ public sealed class Sensor
     {
         ArgumentOutOfRangeException.ThrowIfNegative(delaySteps);
         _delayLine = new double[delaySteps];
-        _rng = seed == 0 ? 1 : seed;
+        _seed = seed == 0 ? 1 : seed;
+        _rng = _seed;
     }
 
     /// <summary>Lag time constant, s (0 = none).</summary>
@@ -140,9 +142,13 @@ public sealed class Sensor
         _failureBound = true;
     }
 
-    /// <summary>Clears drift and fills the lag and delay line with <paramref name="value"/>.</summary>
+    /// <summary>
+    /// Clears drift and fills the lag and delay line with <paramref name="value"/>; the noise sequence restarts from the
+    /// seed, so a reset flight repeats the same readings bit for bit (research 14 A0 §5: reset = a new aircraft).
+    /// </summary>
     public void Reset(double value)
     {
+        _rng = _seed;
         _drift = 0;
         _lagged = value;
         Array.Fill(_delayLine, value);

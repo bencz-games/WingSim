@@ -81,6 +81,7 @@
   },
   // Executed in this order every simulation step.
   "scripts": [
+    "scripts/Adiru.cs",
     "scripts/FlightControls.cs",
     "scripts/LandingGear.cs",
     "scripts/AutoBrake.cs",

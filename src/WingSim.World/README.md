@@ -54,6 +54,13 @@ No MonoGame here: GPU upload of these data is in `WingSim.Engine/Graphics/{Terra
 | `Osm/OsmPbfReader`, `Osm/CityExtractor` | OSM PBF reading and feature extraction. |
 | `CityObstacles`, `CityAirportExclusion`, `CityAirportCheck`, `LandmarkModels` | Obstacles for physics, airport keep-out, landmark replacements. |
 
+**Radio navigation** (`Navigation/`, research 14 A4 §6.1)
+
+| Type | Role |
+|---|---|
+| `NavaidDatabase` | The stations: VOR, DME (VOR-DME, VORTAC, TACAN, stand-alone), NDB from OurAirports' `navaids.csv` (public domain; service ranges by class, FAA AIM 1-1-8 / 1-1-2), and ILS localizer and glide slope synthesized from a runway end (no free ILS database outside the FAA CIFP: frequency marked unpublished). Indexed by band and frequency, allocation-free reads. |
+| `RadioEnvironment` | `Core/Navigation/IRadioEnvironment` over a `NavaidDatabase` and an `IGroundProvider`: tuning, and the path from a station to a receiver: line of sight sampled every ≈ 1 km over the DSM with the 4/3 Earth radius, knife-edge diffraction loss (ITU-R P.526, Deygout, up to three edges), cached per receiver until it moves 500 m. |
+
 ## Dependencies
 
 `WingSim.Core`, `WingSim.Physics` (for `IGroundProvider`, `GroundSample`, `SurfaceType`), StbImageSharp. Network
@@ -64,4 +71,4 @@ access (Overpass, HTTP range reads, Sentinel-2 catalogue, OurAirports) lives her
 `GlobalWorld.cs` (the ground query), then `Terrain/TerrainTileCache.cs` and `Airports/AirportStreamer.cs`. Data
 strategy: `docs/WORLD_DATA.md`. Tests: `TerrainTests`, `WorldLayerTests`, `AirportDataTests`, `AirportLayoutTests`,
 `AirportFurnitureTests`, `AirportPackageTests`, `AirportCatalogTests`, `AirportScaleTests`, `CityTests`,
-`CityAirportTests`, `RunwayLineUpTests`.
+`CityAirportTests`, `RunwayLineUpTests`, `Sensors/NavRadioTests` (navaids and the radio environment).

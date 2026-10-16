@@ -364,7 +364,7 @@
     },
     {
       "var": "systems.pitot.1.measured_total_pressure_inhg",
-      "wingSim": "airdata.total_pressure_pa",
+      "wingSim": "pitot.capt.pressure_pa",
       "scale": 0.00029529983071445,
       "offset": 0,
       "unit": "inHg",
@@ -372,7 +372,7 @@
     },
     {
       "var": "systems.pitot.2.measured_total_pressure_inhg",
-      "wingSim": "airdata.total_pressure_pa",
+      "wingSim": "pitot.fo.pressure_pa",
       "scale": 0.00029529983071445,
       "offset": 0,
       "unit": "inHg",
@@ -380,7 +380,7 @@
     },
     {
       "var": "systems.pitot.3.measured_total_pressure_inhg",
-      "wingSim": "airdata.total_pressure_pa",
+      "wingSim": "pitot.stby.pressure_pa",
       "scale": 0.00029529983071445,
       "offset": 0,
       "unit": "inHg",
@@ -388,7 +388,7 @@
     },
     {
       "var": "systems.static.1.pressure_inhg",
-      "wingSim": "airdata.static_pressure_pa",
+      "wingSim": "static.capt.pressure_pa",
       "scale": 0.00029529983071445,
       "offset": 0,
       "unit": "inHg",
@@ -396,7 +396,7 @@
     },
     {
       "var": "systems.static.2.pressure_inhg",
-      "wingSim": "airdata.static_pressure_pa",
+      "wingSim": "static.fo.pressure_pa",
       "scale": 0.00029529983071445,
       "offset": 0,
       "unit": "inHg",
@@ -404,7 +404,7 @@
     },
     {
       "var": "systems.static.3.pressure_inhg",
-      "wingSim": "airdata.static_pressure_pa",
+      "wingSim": "static.stby.pressure_pa",
       "scale": 0.00029529983071445,
       "offset": 0,
       "unit": "inHg",

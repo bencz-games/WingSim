@@ -64,8 +64,16 @@ data/aircraft/b737-max8/
 | `gear.strut`          | trem de pouso: amortecedor, pneus, freios, direção, retração |
 | `contact.points`      | pontos de colisão da célula (cauda, naceles, pontas de asa) e o relatório de toque |
 | `structure.beam`      | asa flexível (modos de flexão e torção → bones)            |
+| `sensor.pitot_static` | sondas de pitot (recuperação angular, dreno, linha) e fontes estáticas (erro de posição, linha); entupimentos (seção 2.3) |
+| `sensor.aoa_vane`     | palheta de α no escoamento local (upwash, derrapagem por lado), dinâmica de 2ª ordem ∝ √q̄ |
+| `sensor.tat_probe`    | sonda de TAT (fator de recuperação, constante de tempo) |
+| `sensor.inertial_unit` | unidade inercial *strapdown* (erros de nível de navegação, alinhamento, NAV/ATT) |
+| `sensor.radio_altimeter` | radioaltímetro FMCW: o retorno mais próximo dentro do feixe sobre o chão do `IGroundProvider` |
+| `sensor.standby_compass` | bússola de reserva de carta pendular (erros de curva e de aceleração emergem) |
+| `sensor.magnetometer` | magnetômetro de três eixos (ferro duro e mole) |
+| `sensor.nav_receiver` | receptor VOR/ILS/DME ou ADF sobre o ambiente de rádio do mundo |
 
-Esses nove tipos são os registrados hoje (`ComponentRegistry` do FDM). Massa, CG e tanques não são componentes: ficam
+Esses dezessete tipos são os registrados hoje (`ComponentRegistry` do FDM). Massa, CG e tanques não são componentes: ficam
 no bloco `mass` do `flight_model.json` (`MassModel`). Tipos planejados, ainda **não implementados**:
 `propulsion.turbojet` (pós-combustor), `rotor` (helicóptero), `buoyancy.envelope` (balões e dirigíveis), `float`
 (flutuadores) e `aero.coefficients` (incrementos por tabela); ver `docs/research/10-jsbsim-parity.md`. O formato dos
@@ -151,6 +159,47 @@ Todos opcionais; sem eles o comportamento é o anterior (737 inalterado).
 flap, `trim` + `trimPerMetre` em graus de THS no CG `trimReferenceCg`; `trimUnit: "deg"` faz a página mostrar o THS em
 graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidades do compensador da Boeing).
 
+### 2.3 Sensores (pesquisa 14 A4)
+
+A **física da medição** é do FDM; a **aviônica** é script do pacote. Os componentes `sensor.*` medem a verdade do fim
+de cada passo (`FlightDynamics/Sensors/SensorFrame`) e publicam o que o sensor real entrega, com as suas panes; o
+script do pacote (ADR, IR, votação, SSM do ARINC 429) faz o resto com os blocos do SDK (`Sdk/Avionics/AirDataComputer`,
+`Sdk/Control/ArincLink`, `Sdk/Control/TriplexMonitor`). Posições em coordenadas do *datum* do pacote (m, eixos do corpo).
+Um sensor não muda o voo. Exemplo (A320, resumido):
+
+```jsonc
+{ "type": "sensor.pitot_static", "name": "pitot_static",   // depois da asa: o erro de posição lê aero.wing.cl do passo
+  "probes": [ { "id": "capt", "position": [-3.5, -1.55, 0.35], "line": { "lengthM": 0.8, "diameterMm": 4, "volumeCm3": 15 } } ],
+  "staticSources": [ { "id": "capt", "ports": [ { "position": [-6.2, -1.98, 0.6] }, { "position": [-6.2, 1.98, 0.6] } ],
+      "line": { "lengthM": 0.8, "diameterMm": 4, "volumeCm3": 15 },
+      // Δp/q_c = a0 + cl·C_L + alpha·α + mach2·M² + beta2·β² ± beta·β + Σ perUnit·var (o par cruzado cancela o termo em β)
+      "positionError": { "a0": -0.010, "alpha": -0.080, "cl": -0.003, "mach2": 0.006, "beta2": 0.4, "beta": 0.25,
+                         "terms": [ { "var": "surfaces.flap.L.deg", "perUnit": -0.00020 } ] } } ] },
+{ "type": "sensor.aoa_vane", "name": "aoa1", "index": 1, "position": [-3.2, -1.50, 0.75], "side": -1, "upwash": 1.3 },
+{ "type": "sensor.tat_probe", "name": "tat1", "index": 1 },
+{ "type": "sensor.inertial_unit", "name": "ir1", "index": 1, "position": [-5.5, -0.3, 1.4],
+  "modeVar": "adirs.1.ir_mode_cmd",                // 0 OFF, 1 ALIGN, 2 NAV, 3 ATT (o script do painel escreve)
+  "staticPressureVar": "static.capt.pressure_pa",  // amortece o canal vertical
+  "seed": 3201, "alignTime": [[0, 300], [45, 543], [78.25, 1035]] },
+{ "type": "sensor.radio_altimeter", "name": "ra1", "index": 1, "position": [-9.0, -0.4, 1.95], "zeroOffsetM": 2.30 },
+{ "type": "sensor.nav_receiver", "name": "nav1", "index": 1, "kind": "vhf", "antenna": [-1.0, 0, 0.6],
+  "frequencyVar": "controls.nav.1.freq_mhz", "courseVar": "controls.nav.1.course_deg" }
+```
+
+| Componente | Saídas | Panes (`failures.*`, contrato da A1) |
+|---|---|---|
+| `sensor.pitot_static` | `pitot.<id>.pressure_pa`, `static.<id>.pressure_pa` (no transdutor) | `pitot.<id>.inlet_blocked`, `.drain_blocked`, `static.<id>.port_blocked` (bool): com a entrada bloqueada e o dreno aberto o pitot cai para a estática; com os dois bloqueados a pressão fica presa |
+| `sensor.aoa_vane` | `aoa.N.angle_deg` (ângulo da palheta, antes da correção do ADR) | `aoa.N`: modos do `SensorFailure` (1 congelada, 2 *bias* de `failureBiasDeg`, 5 no batente) |
+| `sensor.tat_probe` | `tat.N.temperature_k` | `tat.N` (`SensorFailure`) |
+| `sensor.inertial_unit` | `iru.N.mode` (0 OFF, 1 ALIGN, 2 NAV, 3 ATT, 4 FAULT), `.align_remaining_s`, `.align_fault`, `.valid` (atitude, taxas, acelerações), `.hdg_valid`, `.nav_valid` (0 normal, 1 NCD, 2 falha), `.roll_deg`, `.pitch_deg`, `.heading_true_deg`, `.p_dps`/`.q_dps`/`.r_dps`, `.nx`/`.ny`/`.nz`, `.lat_deg`, `.lon_deg`, `.alt_m`, `.vn_mps`/`.ve_mps`/`.vd_mps`; entrada `iru.N.att_heading_entry_deg` (rumo verdadeiro digitado em ATT, −1 = nenhum) | `ir.N` (1 pane da unidade, 2 deriva de giro de 1°/h) |
+| `sensor.radio_altimeter` | `ra.N.height_ft`, `ra.N.valid` | `ra.N` (`SensorFailure`) |
+| `sensor.standby_compass`, `sensor.magnetometer` | `compass.standby_deg`; `magnetometer.N.bx_nt`/`by_nt`/`bz_nt` | — |
+| `sensor.nav_receiver` | `nav.N.*` (VOR: `radial_deg`, `cdi_dots`, `to_from`; ILS: `loc_ddm`, `gs_ddm`, `loc_valid`, `gs_valid`; DME: `dme_nm`, `dme_valid`) ou `adf.N.bearing_deg` | `nav.N`, `adf.N` (bool) |
+
+Campos e padrões (`[est]` quando não há dado público) estão nos comentários XML de `FlightDynamics/Sensors/SensorDefinitions.cs`.
+O IR alinhado numa colocação (partida no solo ou no ar: avião já em funcionamento) sai com os erros residuais de um
+alinhamento real naquela atitude. A latência das palavras (taxa do rótulo ARINC 429 e atraso de transporte) é do script.
+
 ## 3. Scripts (C# por pacote)
 
 - Os arquivos listados em `package.json` `scripts` são compilados **na carga** com Roslyn. Um avião de estudo os organiza
@@ -180,9 +229,11 @@ graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidade
   }
   ```
 - Ciclo de vida (`WingSim.Sdk/Scripting/AircraftScript.cs`): `OnLoad` (registrar e resolver variáveis),
-  `OnStart` (barramento congelado), `OnReset` (o avião foi recolocado para um novo voo: estados internos de volta aos
-  de um avião recém-carregado, para que um reset repita um voo novo bit a bit), `OnSimulate(dt)` (passo fixo, antes da
-  física) e `OnFrame(dt)` (taxa de render: só efeitos visuais). Não há `OnEvent`: botões e comandos chegam como
+  `OnStart` (barramento congelado), `OnReset` (o avião vai ser recolocado para um novo voo: estados internos de volta aos
+  de um avião recém-carregado, para que um reset repita um voo novo bit a bit), `OnPlaced` (a colocação terminou e o FDM
+  publicou o estado de partida: o que segue uma medição — filtro, enlace de aviônica, integrador de uma lei, ajuste
+  escolhido pela condição de voo — parte dele, e não do que a acomodação dos sistemas na colocação deixou, quando o FDM
+  não avançava), `OnSimulate(dt)` (passo fixo, antes da física) e `OnFrame(dt)` (taxa de render: só efeitos visuais). Não há `OnEvent`: botões e comandos chegam como
   variáveis.
 - **Panes nos scripts:** um sistema registra as suas panes com `Context.DefineVar("failures.<sistema>.<item>.<modo>",
   …)` e as lista no `failures.json`. Os blocos de `WingSim.Sdk.Control` leem a pane direto do barramento:

@@ -521,7 +521,7 @@ Defeito aberto: [FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 5.1 (
 | RAT estendido em voo normal (relato do dono) | ✅ | as barras AC 1/2 estavam mortas (o relógio do FlightGear, as baterias e o AC ESS FEED não tinham produtor); os scripts por capítulo ATA do A320 os produzem; o RAT visto era a pose de repouso do modelo (estendido), agora ligada à exportação `hydraulic.rat.*` (`A320ElectricalTests`) |
 | Estados anormais do grafo importado com outras causas em voo normal: FAC 1+2 FAULT e L+R ELEV FAULT (entradas do `fbw.nas`), BLEED 2 FAULT e PACK 1+2 FAULT (`pneumatics.nas`), o *latch* "out of trim" do PID de arfagem do FBW | 🔴 | A3 (capítulos 27 e 36). A3: produzir as entradas dos capítulos 27 e 36 (ou substituí-los em C#); `NoAbnormalLatchInNormalFlight` lista os *latches* normais com o motivo |
 | Grafo importado parte da condição inicial do JSBSim a cada colocação: circuitos hidráulicos despressurizados (500 psi/s: BLUE LO PR por 3,5 s numa partida no ar) | 🟡 | P1.2 (condição inicial dos capítulos C#). A3: condição inicial de avião em funcionamento para os capítulos C# (ou um assentamento dos sistemas na colocação); o teste tolera 5 s |
-| ADR por sondas perfeitas (`airdata.static_pressure_pa`, `total_pressure_pa` pelo mapa de propriedades) | 🟡 | Em andamento na etapa 1 da A3 (2026-10-16). A4: sensores com erro de posição, entupimento e aquecimento |
+| ADR por sondas perfeitas (`airdata.static_pressure_pa`, `total_pressure_pa` pelo mapa de propriedades) | ✅ | 2026-10-16 (A4): o grafo importado lê as pressões dos sensores (`pitot.capt|fo|stby.pressure_pa`, `static.*`); o aquecimento das sondas espera a frente C (§18) |
 | Painéis do A320 sem clique: os botões ELEC/HYD/ADIRS existem como variáveis no estado normal | 🔴 | P1.3 (cabine interativa) |
 | Controles da cabine do A320 ao contrário (relato do dono: rolar à direita movia o *sidestick* para a esquerda) | ✅ | o conversor tomava o eixo de um objeto-linha na ordem da lista de vértices; o simgear o ordena pelo maior x (`LineCollector`, FlightGear ≤ 2020.3): 210 nós da cabine invertidos (*sidesticks* em rolagem, manetes, freio de pé esquerdo, alavanca do trem, interruptores do painel superior, botões giratórios). `CockpitControlDirectionTests` |
 | FLAPS, SPEED BRAKE e *tiller* da cabine parados | ✅ | entradas do mapa de propriedades (`/controls/flight/flaps`, `/controls/flight/speedbrake`, `/controls/gear/steering`, eixo de *tiller* separado); a posição ARMED do *speedbrake* (puxar a alavanca) ainda não aparece |
@@ -599,3 +599,25 @@ de hardware) estão na especificação.
 | Gramática TPG do MGFX regenerada pelo TinyPG | 🟡 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 6.3.** `ComputeShader` editado à mão na gramática e no código gerado, em sincronia; o TinyPG não foi rodado |
 | Tempo de GPU das cenas de *dump* de quadros (`lamps`, `cumulus-still`) estável | 🔴 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 6.2.** a leitura de cada quadro deixa a GPU ociosa e o *clock* cai (708 MHz e 30 % de uso medidos na `lamps`, contra 1746 MHz nas outras cenas): a mesma cena deu 14,3 a 49,2 ms de GPU entre execuções, com todas as seções escalando juntas. Critério: o `compare.py` só compara o tempo de GPU medido no mesmo *clock* (registrado no log da cena), ou a cena fixa o *clock* antes de medir |
 | Custo do `ComputeProbe` | — | 2,08 ms de GPU (três passes em RGBA32F na resolução cheia); só no `--check-compute`, nunca no jogo |
+
+## 18. A4 integrada na fase 1 da A3: sensores e ADIRS (2026-10-16)
+
+O trabalho da A4 pausado em 2026-10-14 entrou com a fase 1 da A3 (as leis do A320 só podem ler sensores, A3 §2.6),
+revisado e completado. Medidas na [A4](14-specs/A4-sensores-e-instrumentos.md) (seção "Situação").
+
+| Item | Estado | Critério / frente |
+|---|---|---|
+| Pitot-estático, palhetas de α, TAT, IRS *strapdown*, radioaltímetro, bússola, magnetômetro, receptores de rádio (componentes `sensor.*`) | ✅ | `tests/WingSim.Tests/Sensors/` contra a física (Poiseuille, Schuler, girocompasso), a CS 25.1323/1325, o RVSM, o PANS-OPS e o Anexo 10 |
+| ADIRS do A320 (3 ADR, 3 IR, ISIS, consolidação, painel e alimentação) e do 737 (2 ADIRU, comparadores, ISFD) | ✅ | `A320AdirsTests`, `AirDataCalibrationTests`; limiares da votação e taxas ARINC [est] |
+| Palavras do ADIRS seguravam, numa partida no ar, o que os scripts calcularam enquanto a colocação acomodava os sistemas (0 kt e −7 ft por um período do rótulo; ajuste do altímetro escolhido com a pressão velha) | ✅ | novo ciclo `AircraftScript.OnPlaced`, chamado depois que a colocação publica o estado de partida; `WordsCarryTheStartStateFromTheFirstStep` |
+| IRU publicava n_z = 0 e taxas nulas no instante de uma colocação | ✅ | leitura em repouso pela verdade com os erros sistemáticos (`InertialUnitComponent.MeasureAtRest`) |
+| Radioaltímetro lia o plano sob a antena em vez do relevo que sobe para dentro do feixe (crista ao lado: 264 m contra 204 m) | ✅ | lançamento de raio sobre o campo de alturas (`RadioAltimeterComponent.CastRay`): 209 m |
+| Ruído dos sensores não se repetia depois de um reset (`Sensor.Reset` não voltava à semente) | ✅ | `SensorResetRepeatsItsNoise` |
+| Partida em cruzeiro do A320 no jogo sem *trim* ("singular Jacobian"): o palpite padrão da manete (0,6) fica acima do CL, onde a FADEC já segura o limite CLB a FL350 | ✅ | `TrimSolver` move um controle sem efeito pela faixa antes de declarar o sistema singular; o RVSM de `PositionErrorWithinCertificationLimits` usa o palpite padrão; no jogo o cruzeiro fica estável sem mão (θ 2,09–2,11° em 45 s) |
+| Radioaltímetro sobre água calma perde o retorno só além de 65–70° de inclinação (aceite da A4: 40°) | 🔴 | diagrama da antena de RA publicado (hoje gaussiano [est]) |
+| `RadioAltimeterUsesTheDeterministicGround` (`GlobalWorld` com e sem tiles finos) | 🔴 | A4 |
+| GNSS (RAIM, interferência, *spoofing*, hibridação), CIFP, emissores de cenário, erros de ADF, *bends* e lóbulos do ILS | 🔴 | A4 (linha 11 da ordem) |
+| Gelo e água nas sondas, TAT em cristais de gelo, cadeia AF447 (`IcedPitotChainRevertsTheLaw`) | 🔴 | C, A3 fase 2, A5, A6 |
+| Consumidores ainda na verdade: alerta de estol do A320 e do 737, *shaker*, HUD externo (`airdata.*`) | 🟡 | A3 fase 2 (alerta e proteções nos sensores), E4 (HUD) |
+| Botões dos ajustes do altímetro e do painel ADIRS na cabine | 🔴 | P1.3 |
+

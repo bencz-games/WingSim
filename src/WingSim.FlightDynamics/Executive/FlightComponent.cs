@@ -52,6 +52,15 @@ public sealed class StepContext
 
     /// <summary>False once every tank is empty: engines flame out.</summary>
     public bool FuelAvailable { get; internal set; } = true;
+
+    /// <summary>
+    /// The true end-of-step state the sensors measure (<see cref="Sensors.SensorFrame"/>), filled before the components'
+    /// <c>PostStep</c>; null when the aircraft has no sensor component.
+    /// </summary>
+    public Sensors.SensorFrame? Sensors { get; internal set; }
+
+    /// <summary>The radio navigation environment (navaids, line of sight), or null: the receivers then read no signal.</summary>
+    public Core.Navigation.IRadioEnvironment? Radio { get; internal set; }
 }
 
 /// <summary>Everything a component needs to compute its loads for one integrator stage.</summary>

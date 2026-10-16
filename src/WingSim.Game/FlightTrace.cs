@@ -1,5 +1,6 @@
 using System.Globalization;
 using WingSim.Core.Geodesy;
+using WingSim.Core.Units;
 using WingSim.Environment.Atmosphere;
 using WingSim.Environment.Weather;
 using WingSim.Environment.Weather.Field;
@@ -131,6 +132,25 @@ internal sealed class FlightTrace
             $"OAT {Read("airdata.oat_c"),6:0.00} °C  wind {Read("weather.wind_from_deg"),3:0}/{Read("weather.wind_speed_kt"),5:0.0} kt  " +
             $"ISA {Read("weather.isa_deviation_c"),5:+0.0;-0.0}  QNH {Read("weather.qnh_local_hpa"),6:0.0}  src {Read("weather.source"):0} stale {Read("weather.field_stale"):0}{column}");
     }
+
+    /// <summary>Whether the aircraft publishes air data and inertial reference words (research 14 A4: <c>adr.N.*</c>, <c>ir.N.*</c>).</summary>
+    public bool HasAvionics => _aircraft.Instance.Variables.TryResolve("adr.1.cas_kt", out _);
+
+    /// <summary>
+    /// The sensors against the truth for <c>--trace</c> (research 14 A4): ADR 1 CAS, altitude and AoA beside the flight
+    /// model's CAS, indicated altitude and α; IR 1 pitch, bank and load factor beside the attitude and the load factor;
+    /// radio altimeter 1 beside the CG's height above the ground; the validity words (0 normal, 1 no computed data,
+    /// 2 failure) of ADR 1, IR 1, RA 1 and of the consolidated speed and attitude.
+    /// </summary>
+    /// <param name="time">Simulated time of the line, s.</param>
+    /// <returns>The line.</returns>
+    public string Avionics(double time) => string.Create(CultureInfo.InvariantCulture,
+        $"  avionics t {time,6:0.0} ADR1 CAS {Read("adr.1.cas_kt"),6:0.0} (IAS {Read("airdata.ias_kt"),6:0.0}) alt {Read("adr.1.alt_ft"),6:0} " +
+        $"(alt {Read("airdata.altitude_ft"),6:0}) AoA {Read("adr.1.alpha_deg"),5:0.00} (α {Read("airdata.alpha_deg"),5:0.00}) " +
+        $"IR1 θ {Read("ir.1.theta_deg"),6:0.00} (θ {Read("attitude.pitch_deg"),6:0.00}) φ {Read("ir.1.phi_deg"),6:0.00} " +
+        $"(φ {Read("attitude.roll_deg"),6:0.00}) nz {Read("ir.1.n_z"),5:0.000} (nz {Read("motion.load_factor"),5:0.000}) " +
+        $"RA1 {Read("ra.1.height_ft"),7:0.0} ft (AGL {Read("airdata.height_agl_m") * Units.MetersToFeet,7:0.0}) " +
+        $"valid ADR {Read("adr.1.valid"):0} IR {Read("ir.1.valid"):0} RA {Read("ra.1.valid"):0} voted {Read("adr.voted.speed_valid"):0}/{Read("ir.voted.valid"):0}");
 
     private double Read(string name) =>
         _aircraft.Instance.Variables.TryResolve(name, out var h) ? _aircraft.Instance.Variables[h] : double.NaN;

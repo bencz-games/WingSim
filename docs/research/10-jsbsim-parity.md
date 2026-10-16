@@ -197,7 +197,7 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | TAS, Mach, q̄, α, β | ✅ | ✅ `PublishAirData` (`AircraftFlightModel.cs:272-315`) | — | — |
 | CAS | ✅ `GetVcalibratedKTS` | ✅ `airdata.ias_kt` (CAS, no instrument error) from `AirDataRelations.CalibratedAirspeed`, shared with the trim | — | `AirDataTests` |
 | EAS | `GetVequivalentKTS` (`FGAuxiliary.h:166-168`) | ✅ `airdata.eas_kt` (added 2026-10-13) | M | `AirDataTests`: EAS = TAS·√σ |
-| TAT, total pressure | `GetTAT_C`, `GetTotalPressure` | 🟡 TAT ✅ (`airdata.tat_c`); total pressure 🔴 | L | — |
+| TAT, total pressure | `GetTAT_C`, `GetTotalPressure` | ✅ TAT (`airdata.tat_c`, recovery 1; the probe with its recovery and lag: `sensor.tat_probe`), free-stream total pressure `airdata.total_pressure_pa` | L | `Sensors/AirDataCalibrationTests.TatRecoveryFactor` |
 | α̇, β̇ | `Getadot/Getbdot` (`:209-210`) | ✅ `airdata.alpha_dot_dps`, `beta_dot_dps` (backward difference over the step) | M | `AirDataTests`: α̇ > 0 in a pull |
 | Flight-path angle γ, ground track | `GetGamma`, `GetGroundTrack` | ✅ `motion.flight_path_deg`, `motion.track_deg` | M | `AirDataTests`: γ = atan(VS/GS) |
 | Load factors Nx, Ny, Nz at CG; Nlf | `GetNcg`, `GetNlf` | ✅ `motion.nx`, `motion.ny`, `motion.load_factor` | M | to add: Ny ≈ 0 in a coordinated turn; Nx = (T−D)/W in level acceleration |
@@ -206,7 +206,7 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Euler angle rates | `GetEulerRates` | 🔴 | L | — |
 | h/b (ground-effect height ratios) | `GetHOverBCG/BMAC` | ✅ internal to `AeroSurfaceComponent` (not published) | L | — |
 | Reynolds number | `GetReynoldsNumber` | 🔴 (polars are Re-independent) | L | — |
-| Pitot-static system with position error, blocked pitot | via systems | 🔴 | M | static-port position error vs α per AFM; blocked pitot behaves as an altimeter |
+| Pitot-static system with position error, blocked pitot | via systems | ✅ 2026-10-16 (research 14 A4): `sensor.pitot_static` (position error by C_L, α, M², β, configuration; drain; Poiseuille lines; blockages) and the packages' ADRs (`Sdk/Avionics/AirDataComputer`) | M | `Sensors/PitotStaticTests` (drained and sealed pitot, blocked static), `AirDataCalibrationTests` (residual error within CS 25.1323/1325, RVSM ASE) |
 
 ### 3.4 `FGAtmosphere`, `FGStandardAtmosphere`
 
@@ -325,7 +325,7 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Filters: lag, lead-lag, washout, 2nd order, integrator | `FGFilter` (`FGFilter.h:235`) | 🟡 ad hoc (`MathUtil.FirstOrderLag`, yaw-damper washout in script) | M | Bode magnitude/phase at 3 frequencies vs analytic, any dt |
 | PID with anti-windup trigger | `FGPID` (`FGPID.h:67-149`) | 🟡 the systems graph has `FGPID` (rect/trap/ab2/ab3, trigger, pvdot, standard form) and FlightGear's `pid-controller`/`pi-simple-controller` (A2); `Sdk/Control/Pid` (derivative on the measurement) for scripts; no autopilot uses them yet | H (autopilot) | step response overshoot/settling vs analytic second-order plant |
 | Switch, summer, gain, scheduled gain, aerosurface scale, deadband, distributor, angles, waypoint | `FGSwitch`, `FGSummer`, `FGGain`, `FGDeadBand`, `FGDistributor`, `FGAngles`, `FGWaypoint` | ✅ 2026-10-14 in the systems graph (A2; waypoints in Vincenty instead of GeographicLib, < 1 mm); scripts still inline C# | M | ✅ `SystemGraphTests` |
-| Sensors: lag, noise, drift, quantisation, bias, delay; accelerometer, gyro, magnetometer | `FGSensor` (`FGSensor.h:63-88`), `FGAccelerometer`, `FGGyro`, `FGMagnetometer` | 🟡 `Sdk/Control/Sensor` (lag, delay, noise, drift, quantisation, failure modes and ARINC 429 validity); no accelerometer/gyro blocks; nothing reads air data through a sensor yet (A4) | M | sensor noise statistics; accelerometer at a body position reads specific force + ω×(ω×r) + ω̇×r |
+| Sensors: lag, noise, drift, quantisation, bias, delay; accelerometer, gyro, magnetometer | `FGSensor` (`FGSensor.h:63-88`), `FGAccelerometer`, `FGGyro`, `FGMagnetometer` | ✅ `Sdk/Control/Sensor` (lag, delay, noise, drift, quantisation, failure modes and ARINC 429 validity); the FDM's sensor components (research 14 A4): the IRU's accelerometers and gyros at their position (f + ω̇×r + ω×(ω×r), `SensorFrame.SpecificForceAt`), `sensor.magnetometer` (hard and soft iron), AoA vanes, TAT, radio altimeter | M | `ControlBlockTests` (noise statistics), `Sensors/InertialTests`, `CompassTests` |
 | Yaw damper | `737.xml` "Yaw Damper" scheduled gain | ✅ script (washout, authority by flap) | — | `B737HandlingQualityTests.DutchRoll` |
 | Rudder pressure limiter | 🔴 | ✅ script (blow-down ∝ 1/q) | — | — |
 | Column feel, EFS | 🔴 | ✅ script | — | `B737ColumnFeelTests` |
@@ -343,7 +343,7 @@ component `PreStep` (propulsion, gear, surface lags) → 4 RK stages of loads + 
 | Anti-ice (engine/wing) | — | 🟡 engine anti-ice selects approach idle only | M | anti-ice bleed changes N1/EGT by published increments |
 | Gear sequencing, doors, autobrake, speedbrake auto, warnings | `gear.xml`, `speedbrakes.xml` | ✅ scripts (`LandingGear.cs`, `AutoBrake.cs`, `FlightControls.cs`, `StallWarning.cs`, `TakeoffConfigWarning.cs`) | — | `B737GearTests`, `B737SpeedbrakeTests` |
 | Nose-wheel steering system | `NWS.xml` | ✅ gear component (tiller/pedals) | — | `GroundOperationsTests` |
-| Navigation sensors (GPS, IMU, baro) | `SensorGps.xml`, `SensorImu.xml`, `SensorBaro.xml` | 🔴 | M (after cockpit) | sensor outputs within specified noise |
+| Navigation sensors (GPS, IMU, baro) | `SensorGps.xml`, `SensorImu.xml`, `SensorBaro.xml` | 🟡 IMU ✅ (strapdown IRU with navigation-grade errors and baro-inertial vertical loop), baro ✅ (static ports, ADR); GPS 🔴 (research 14 A4 §6.3) | M | `InertialTests` (Schuler, drift percentile), `AirDataCalibrationTests` |
 | Catapult, holdback, arrestor hook, tail-wheel lock | `catapult.xml`, `holdback.xml`, `hook.xml`, `tail_wheel_lock.xml` | 🔴 | L (E-2D carrier ops) | catapult end speed vs published for the E-2D |
 | Refuelling | `refuel.xml` | 🔴 (KC-135 boom is animation only) | L | — |
 
@@ -421,7 +421,7 @@ Priorities: **P0** blocks realism a pilot notices now or protects correctness; *
 14. **`aero.coefficients` component and Table2D/3D** for calibrated increments (gear, ice) (§3.6).
 15. **Buffet-onset margin** validation at altitude (§3.6).
 16. **Fuel temperature/density, transfer, refuel** (§3.7); **CG %MAC** published (§3.10).
-17. **Per-strip turbulence and spatial gusts** (§3.5); **pitot-static errors** (§3.3).
+17. **Per-strip turbulence and spatial gusts** (§3.5); **pitot-static errors** (§3.3: done 2026-10-16, research 14 A4).
 18. **Hold-down** and **CG nudge** (§3.2); rate groups (§3.1).
 19. **External forces** (pushback, tow) (§3.13).
 

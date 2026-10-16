@@ -352,6 +352,77 @@
       ]
     },
 
+    // ---- Sensors (research 14 A4) -----------------------------------------------------------------------------------
+    // The physics of measurement: what the transducers of the ADIRS, the ISIS and the radios see. The avionics that turn
+    // it into air data and attitude (3 ADR, 3 IR, the ISIS, voting) are scripts/ata34-navigation/Adiru.cs. Positions [est] on the
+    // fuselage of the converted model (nose cross-section radius ≈ 1.6 m at x = −3.5, 2.02 m from x ≈ −6); topology
+    // from FCOM DSC-34 and the FlightGear A320 Systems/pitot-static.xml (3 pitots, 3 cross-connected static pairs, 3
+    // AoA vanes, 2 TAT probes; the ADMs sit next to the probes, so the ADIRS lines are short, the ISIS lines long).
+    // Must come after "wing": the position error reads aero.wing.cl of the same step.
+    {
+      "type": "sensor.pitot_static", "name": "pitot_static",
+      "probes": [
+        { "id": "capt", "position": [-3.5, -1.55, 0.35], "line": { "lengthM": 0.8, "diameterMm": 4, "volumeCm3": 15 } },
+        { "id": "fo",   "position": [-3.5,  1.55, 0.35], "line": { "lengthM": 0.8, "diameterMm": 4, "volumeCm3": 15 } },
+        { "id": "stby", "position": [-3.9, -1.60, 0.55], "line": { "lengthM": 6.0, "diameterMm": 4, "volumeCm3": 40 } }
+      ],
+      // Position error Δp/q_c [est]: raw errors of 1–3 % of q_c (swept transports, AFFTC-TIH-81-5); the cross-connected
+      // pairs cancel the first-order sideslip term. The ADRs' SSEC (scripts/ata34-navigation/Adiru.cs) removes most of it; the ISIS's
+      // own correction is coarser.
+      "staticSources": [
+        { "id": "capt", "ports": [ { "position": [-6.2, -1.98, 0.6] }, { "position": [-6.2, 1.98, 0.6] } ],
+          "line": { "lengthM": 0.8, "diameterMm": 4, "volumeCm3": 15 },
+          "positionError": { "a0": -0.010, "alpha": -0.080, "cl": -0.003, "mach2": 0.006, "beta2": 0.4, "beta": 0.25,
+                             "terms": [ { "var": "surfaces.flap.L.deg", "perUnit": -0.00020 }, { "var": "surfaces.slat.L.deg", "perUnit": -0.00010 } ] } },
+        { "id": "fo", "ports": [ { "position": [-6.4, 1.98, 0.6] }, { "position": [-6.4, -1.98, 0.6] } ],
+          "line": { "lengthM": 0.8, "diameterMm": 4, "volumeCm3": 15 },
+          "positionError": { "a0": -0.010, "alpha": -0.080, "cl": -0.003, "mach2": 0.006, "beta2": 0.4, "beta": 0.25,
+                             "terms": [ { "var": "surfaces.flap.L.deg", "perUnit": -0.00020 }, { "var": "surfaces.slat.L.deg", "perUnit": -0.00010 } ] } },
+        { "id": "stby", "ports": [ { "position": [-6.8, -1.98, 0.7] }, { "position": [-6.8, 1.98, 0.7] } ],
+          "line": { "lengthM": 6.0, "diameterMm": 4, "volumeCm3": 40 },
+          "positionError": { "a0": -0.012, "alpha": -0.090, "cl": -0.003, "mach2": 0.007, "beta2": 0.5, "beta": 0.25,
+                             "terms": [ { "var": "surfaces.flap.L.deg", "perUnit": -0.00020 }, { "var": "surfaces.slat.L.deg", "perUnit": -0.00010 } ] } }
+      ]
+    },
+    // AoA vanes: 1 and 3 on the left, 2 on the right; upwash of the nose 1.3 [est], the ADRs divide it back out.
+    { "type": "sensor.aoa_vane", "name": "aoa1", "index": 1, "position": [-3.2, -1.50, 0.75], "side": -1, "upwash": 1.3 },
+    { "type": "sensor.aoa_vane", "name": "aoa2", "index": 2, "position": [-3.2,  1.50, 0.75], "side":  1, "upwash": 1.3 },
+    { "type": "sensor.aoa_vane", "name": "aoa3", "index": 3, "position": [-3.6, -1.55, 0.95], "side": -1, "upwash": 1.3 },
+    { "type": "sensor.tat_probe", "name": "tat1", "index": 1 },
+    { "type": "sensor.tat_probe", "name": "tat2", "index": 2 },
+    // Three ADIRUs in the avionics bay; the vertical channel of each is damped by its own ADR's static pressure. The IR
+    // mode each unit runs (0 OFF, 2 NAV, 3 ATT) is commanded by scripts/ata34-navigation/AirDataInertialReferences.cs from
+    // the ADIRS panel (OFF / NAV / ATT) and the unit's supply. Alignment time by latitude: FlightGear's A320
+    // (Nasal/Systems/ADIRS/ADR.nas calcAlignTime: (0.002*lat^2 + 5) min, about 10 min at 50 deg) [verificar against the
+    // FCOM DSC-34-NAV table]; gyrocompassing impossible beyond 78.25 deg (Earth rate x cos(lat) too small) [verificar].
+    { "type": "sensor.inertial_unit", "name": "ir1", "index": 1, "position": [-5.5, -0.3, 1.4], "modeVar": "adirs.1.ir_mode_cmd",
+      "staticPressureVar": "static.capt.pressure_pa", "seed": 3201,
+      "alignTime": [[0, 300], [20, 348], [30, 408], [40, 492], [50, 600], [60, 732], [70, 888], [75, 975], [78.25, 1035]] },
+    { "type": "sensor.inertial_unit", "name": "ir2", "index": 2, "position": [-5.5, 0.3, 1.4], "modeVar": "adirs.2.ir_mode_cmd",
+      "staticPressureVar": "static.fo.pressure_pa", "seed": 3202,
+      "alignTime": [[0, 300], [20, 348], [30, 408], [40, 492], [50, 600], [60, 732], [70, 888], [75, 975], [78.25, 1035]] },
+    { "type": "sensor.inertial_unit", "name": "ir3", "index": 3, "position": [-5.5, 0.0, 1.5], "modeVar": "adirs.3.ir_mode_cmd",
+      "staticPressureVar": "static.stby.pressure_pa", "seed": 3203,
+      "alignTime": [[0, 300], [20, 348], [30, 408], [40, 492], [50, 600], [60, 732], [70, 888], [75, 975], [78.25, 1035]] },
+    // The ISIS's own attitude sensors: a MEMS AHRS in ATT mode (levelled by its accelerometers) [est].
+    { "type": "sensor.inertial_unit", "name": "isis_ahrs", "index": 4, "position": [-2.4, 0.0, -0.6], "modeVar": "isis.ahrs_mode",
+      "modeInitial": 3, "seed": 3204,
+      "errors": { "gyroBiasDegPerHour": 10, "gyroRandomWalkDegPerRootHour": 0.2, "gyroScaleFactorPpm": 500,
+                  "accelBiasMicroG": 1000, "accelNoiseMicroGPerRootHz": 100, "accelScaleFactorPpm": 1000, "misalignmentMicroRad": 1000 } },
+    // Two radio altimeters on the belly (each the midpoint of its transmit/receive pair) [est]; the zero offset makes
+    // them read about 0 ft with the aircraft at rest on its wheels.
+    { "type": "sensor.radio_altimeter", "name": "ra1", "index": 1, "position": [-9.0, -0.4, 1.95], "zeroOffsetM": 2.30 },
+    { "type": "sensor.radio_altimeter", "name": "ra2", "index": 2, "position": [-9.5,  0.4, 1.95], "zeroOffsetM": 2.30 },
+    { "type": "sensor.standby_compass", "name": "standby_compass", "deviation": [0.5, 0.3, -0.4, 0.2, 0.1] },
+    // Radios: two VOR/ILS receivers with their DME, one ADF. One antenna position each (the glide slope antenna in
+    // the radome; the deviation is measured there) [est].
+    { "type": "sensor.nav_receiver", "name": "nav1", "index": 1, "kind": "vhf", "antenna": [-1.0, 0, 0.6],
+      "frequencyVar": "controls.nav.1.freq_mhz", "courseVar": "controls.nav.1.course_deg" },
+    { "type": "sensor.nav_receiver", "name": "nav2", "index": 2, "kind": "vhf", "antenna": [-1.0, 0, 0.6],
+      "frequencyVar": "controls.nav.2.freq_mhz", "courseVar": "controls.nav.2.course_deg" },
+    { "type": "sensor.nav_receiver", "name": "adf1", "index": 1, "kind": "adf", "antenna": [-12.0, 0, 2.0],
+      "frequencyVar": "controls.adf.1.freq_khz" },
+
     // ---- Flexible wing (research 14 S1) ---------------------------------------------------------------------------
     // Drives the converted model's wing rig (10 bones per side; the beam's nine elements end at the last bone's head;
     // the tip bone with the fence is rigid). Elastic axis = the rig's straight axis at 40 % chord [est, S1 §3]. Chords at

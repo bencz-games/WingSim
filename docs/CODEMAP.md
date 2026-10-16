@@ -22,15 +22,15 @@ library) is planned in `docs/research/12-monogame-backend.md`.
 
 | Project | Lines | Responsibility |
 |---|---|---|
-| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity (and its potential, for energy audits), local tangent frames, transverse Mercator, the world magnetic model (WMM2025), units, data paths (`IO/DataPaths`), the load profile (`Diagnostics/LoadProfile`). No dependencies. (The EGM2008 geoid is in World.) |
+| `src/WingSim.Core` | ~1.1 k | Double-precision maths (`Vec3d`, `Quatd`, `Mat3d`, `LookupTable1D`, `Fft`, `DenseLinearAlgebra`), WGS-84 with J2 gravity (and its potential, for energy audits), local tangent frames, transverse Mercator, the world magnetic model (WMM2025) and a stored variation table of an epoch (`Geodesy/MagneticVariationTable`), the air data computations of the ICAO standard atmosphere (`AirData/StandardAirData`), the radio navigation contract (`Navigation/IRadioEnvironment`), units, data paths (`IO/DataPaths`), the load profile (`Diagnostics/LoadProfile`). No dependencies. (The EGM2008 geoid is in World.) |
 | `src/WingSim.Physics` | ~0.2 k | The **equations-of-motion kernel** only: `RigidBodyState`, `MassProperties`, `Wrench`, `IForceModel`, `RigidBodyIntegrator` (RK4 in rotating ECEF: J2 gravity, Coriolis, centrifugal, gyroscopic; verified against the NASA TM-2015-218675 check cases 1–3), `IIntegrationObserver` (sees each RK stage: energy audits) and the ground-contact contract `IGroundProvider`/`GroundSample`/`SurfaceType`. It knows nothing about aircraft, air or packages. |
 | `src/WingSim.Environment` | ~12 k | The air: US-1976 atmosphere with humidity and soundings, latitude-dependent geopotential, visibility, the weather state (`WeatherScenario` → `WeatherScenarioMapper` → `WeatherSnapshot`, owned by `WeatherSystem`), the **4D weather field** (`Weather/Field`: WingSim's own GRIB2/CCSDS decoder, `WeatherField`, the per-aircraft `FieldColumnCache`), wind profile, Dryden and cloud/CAT/mechanical turbulence, discrete gusts, microbursts, METAR, TAF and the METAR/TAF surface analysis, sun/moon/stars, colour references, ocean waves, and **`AircraftWindCoupling`** (wind + turbulence at an aircraft's CG). |
-| `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
-| `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`), `AircraftScript`/`IAircraftContext`/`VarRef` and the control blocks (`Control/`: actuators, sensors and switchable sources with their failure modes, filters, PID, kinematics). |
+| `src/WingSim.World` | ~18 k | The ground: global terrain tiles and streaming, EGM2008 geoid, imagery and land-cover layers, airports (OurAirports, OSM, packages, layouts, pavement geometry, lighting, furniture), city buildings, the radio navigation stations and their propagation over the terrain (`Navigation/`: `NavaidDatabase`, `RadioEnvironment`), and the `IGroundProvider`s the physics queries (`GlobalWorld`, `AirportWorld`, `FlatAirportWorld`). |
+| `src/WingSim.Sdk` | ~0.3 k | Public API for aircraft packages: the variable bus (`VariableBus`, `VarHandle`), the standard exterior-light switch names (`ExteriorLightSwitches`), `AircraftScript`/`IAircraftContext`/`VarRef`, the control blocks (`Control/`: actuators, sensors and switchable sources with their failure modes, filters, PID, kinematics, the triplex monitor, the ARINC 429 link) and the avionics blocks (`Avionics/AirDataComputer`). |
 | `src/WingSim.Scripting` | ~0.2 k | Roslyn compilation and hosting of package scripts (`ScriptCompiler`, `ScriptHost`). |
 | `src/WingSim.Systems` | ~3 k | **Data-defined systems** (research 14 A2): the `wingsim.systems/1` graph format of a package's `systems/*.json` (`Document/`), imported from JSBSim system files and FlightGear property rules, and `Runtime/SystemGraph`, which runs it on the bus at the fixed step with JSBSim's and FlightGear's discrete laws (bit-identical to JSBSim on the A320), rate groups per channel, zero allocation; `Naming/FgPropertyPath` (FlightGear path → bus name, shared by every FlightGear converter). |
 | `src/WingSim.Packages` | ~2.2 k | The aircraft package format (data only): `AircraftPackage` (manifest, variables, animations, cameras, cockpit with thrust lever detents and engine start controls, HUD, start conditions, dimensions), the model manifest of a parted model (`Model/ModelManifest`: glTF parts, variants, attachments, camera-distance visibility), the flight deck (`Cockpit/CockpitDocument`: controls with pick volumes, annunciators by light ID, displays, eye points), exterior-light definitions and photometry (`Lighting/`), `performance.json` (`Performance/PerformanceDocument`), `failures.json` (`Failures/FailureCatalog`). Read by the FDM, the simulation and the renderer. |
-| `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
+| `src/WingSim.FlightDynamics` | ~11 k | **The flight dynamics model (FDM)**, split like JSBSim: `Executive/` (`FlightDynamicsModel` = FGFDMExec, `FlightComponent`, `StepContext`, `ComponentRegistry`, `flight_model.json` schema), `Atmosphere/` (`AtmosphereCoupling`), `Auxiliary/` (`AirData`, `AirDataPublisher`), `Aerodynamics/`, `Propulsion/` (engines, propellers), `GroundReactions/` (gear, tyres, brakes, contact points, touchdown report), `MassBalance/` (`MassModel`, fuel system), `Structures/` (flexible wing), `Sensors/` (the physics of measurement: pitot-static, AoA vanes, TAT, strapdown inertial units, radio altimeter, compass, magnetometer, radio receivers), `Initialization/` (`TrimSolver`), `Analysis/` (`AeroProbe`), `Performance/` (take-off calculator). |
 | `src/WingSim.Simulation` | ~3.2 k | `SimulationSession` (the loop), `FixedStepClock`, `AircraftEntity` (one aircraft: step order, placement on ground/in air, trimmed starts), `AircraftInstance` (bus + systems graph + scripts), the failure scheduler (`Failures/`), JSON scenarios (`Scenarios/`), the take-off plan's inputs (`Performance/`: `TakeoffPlanning`, `TakeoffWeather` from the weather in force: manual, METAR or the 4D field), weather director, real-weather source, weather-field sources (GFS from NOMADS/AWS, ECMWF Open Data) and their cache. |
 | `src/WingSim.Engine` | ~25.6 k | MonoGame (Native platform, Vulkan): the frame renderer and every render pass, glTF models and skinning, package animation, cameras, input and bindings, settings and presets, the UI toolkit, the flight setup's globe airport selector (`Globe/`). |
 | `src/WingSim.Game` | ~9 k | The executable: `WingSimGame` (lifecycle, session state machine, driving `SimulationSession`), its render scene (`FlightScene`), menus, capture/automation options, MGCB content (DesktopVK: the shaders of `src/WingSim.Shaders`, fonts, textures); WingSim's MonoGame fork: the framework project of `monogame/framework`, and the build copies the runtime library (`monogame/runtime/bin/<rid>`, built from source, never committed; the build fails without it) next to the executable. |
@@ -111,10 +111,13 @@ The step order is `Simulation/AircraftEntity.Step`:
    - structure: `FlightDynamics/Structures/StructureBeamComponent` (flexible wing driven by the strip loads).
    The EOM (`RigidBodyIntegrator.Evaluate`): J2 gravity, Coriolis, centrifugal, `I ω̇ = M − ω × (Iω + h)` with
    `h` = spinning fans/propellers (`IForceModel.InternalAngularMomentumBody`).
-4. `FlightDynamicsModel.EndStep`: fuel burn through `MassModel` feeds, component `PostStep` (bus outputs),
-   `Mass.Publish`, **air data** (`AirDataPublisher.Publish`), weather variables (`AtmosphereCoupling.Publish`).
+4. `FlightDynamicsModel.EndStep`: fuel burn through `MassModel` feeds, the **sensors' truth** of the step
+   (`FlightDynamics/Sensors/SensorFrame.Update`, only with sensor components), component `PostStep` (bus outputs; the
+   sensor components measure here), `Mass.Publish`, **air data** (`AirDataPublisher.Publish`), weather variables
+   (`AtmosphereCoupling.Publish`). The package's avionics scripts read the sensors at the next step's systems pass.
 
-Related: `FlightDynamics/Initialization/TrimSolver` (longitudinal trim on the full model), `Simulation/AircraftPlacement` behind
+Related: `FlightDynamics/Initialization/TrimSolver` (longitudinal trim on the full model; a control without grip at its start, e.g. thrust held
+at a rating limit above an Airbus lever detent, is moved across its range before the system is declared singular), `Simulation/AircraftPlacement` behind
 `AircraftEntity.PlaceInAir` (trim + inversion of the package control law so the cockpit controls hold it) and
 `AircraftEntity.PlaceOnGround` (slope-aware placement, quasi-static settle), `FlightDynamics/Performance/` (take-off calculator, `performance.json`; its input for a runway start and the weather in force at the threshold: `Simulation/Performance/TakeoffPlanning`, `TakeoffWeather`, `TakeoffWeatherTracker`; the menu's plan is re-applied to the aircraft until the take-off roll, `Game/WingSimGame.Session.KeepTakeoffPlanCurrent`),
 `FlightDynamics/Analysis/AeroProbe` (numerical wind tunnel: frozen condition, aerodynamic coefficients and stability/control derivatives; `SimHarness.Probe()` in tests).
@@ -125,13 +128,32 @@ Related: `FlightDynamics/Initialization/TrimSolver` (longitudinal trim on the fu
 velocity, with the formulas in `Environment/Atmosphere/AirDataRelations` (impact pressure, CAS ↔ Mach, EAS, TAT).
 Computed at the start of each step into `StepContext.AirData` (engines read Mach and q̄ from it) and after the step by
 `AirDataPublisher.Publish` (called by `FlightDynamicsModel.EndStep`): `airdata.*` (TAS, CAS as `ias_kt`, EAS, Mach, α, β, α̇, β̇, indicated and true
-altitude, AGL, VS, OAT, TAT, q̄, density altitude, the static and pitot total pressures `static_pressure_pa`/`total_pressure_pa` (perfect
-probes: the A320's imported ADRs read them through its property map until the A4 sensors); `airdata.alpha_valid`: the measured AoA is valid only above 60 kt CAS, which
+altitude, AGL, VS, OAT, TAT, q̄, density altitude, the free-stream static and total pressures `static_pressure_pa`/`total_pressure_pa`:
+the **truth**, what perfect probes would read; aircraft systems read the sensors instead, below); `airdata.alpha_valid`: the measured AoA is valid only above 60 kt CAS, which
 stall warnings and the HUD honour, while `alpha_deg` stays the true α), `attitude.*`, `motion.*` (track, ground speed, flight-path angle,
 nx/ny/load factor at the CG, `motion.pilot.*` at the package's `cameras.cockpitEye`, p/q/r), `position.*`,
 `weather.*` (wind at the aircraft, F-factor, runway condition; the weather field's `source`, `field_age_h`, `field_stale`,
 ISA deviation and the local QNH). The lifting surfaces compute their local flow per strip
 and per RK stage from `LoadContext.AirVelocityBody` and `AngularRateBody`.
+
+### Sensors and avionics (research 14 A4)
+
+The flight model measures; the package computes. `FlightDynamics/Sensors/` components (`sensor.*` in
+`flight_model.json`) turn the end-of-step truth (`SensorFrame`) into raw signals with their physics and failures:
+`PitotStaticComponent` (probe recovery, drain, position error, Poiseuille lines, blockages → `pitot.<id>.pressure_pa`,
+`static.<id>.pressure_pa`), `AoaVaneComponent` (`aoa.N.angle_deg`), `TatProbeComponent` (`tat.N.temperature_k`),
+`InertialUnitComponent` (strapdown navigation with navigation-grade errors in `Inertial/`, alignment, ATT → `iru.N.*`
+with attitude/heading/navigation validities), `RadioAltimeterComponent` (heightfield ray cast of the beam over
+`IGroundProvider` → `ra.N.height_ft`, `.valid`), `StandbyCompassComponent`, `MagnetometerComponent`,
+`NavReceiverComponent` (VOR/ILS/DME/ADF over `Core/Navigation/IRadioEnvironment`, implemented by
+`World/Navigation/RadioEnvironment` over `NavaidDatabase`; the game builds one per world in `Game/WingSimGame.Radio`).
+The avionics are package scripts over `Sdk/Avionics/AirDataComputer` (ADR computation on `Core/AirData/StandardAirData`),
+`Sdk/Control/ArincLink` (label rate and transport delay) and `Sdk/Control/TriplexMonitor` (consolidation of three
+sources): the A320's `scripts/ata34-navigation/Adiru.cs` (`adr.N.*`, `ir.N.*`, `adr.voted.*`, `ir.voted.*`, ADR/IR
+DISAGREE, the ISIS) with its panel and supply in `AirDataInertialReferences.cs` (IR mode commanded to each unit, ADIRS
+lights, battery backup); the 737's `scripts/Adiru.cs` (two ADIRUs, the disagree comparators, the ISFD). The A320's
+imported FlightGear ADR graph reads the same sensor pressures (`import/fg-property-map.json`). Flight control laws read
+only `adr.*`/`ir.*`/`ra.*`, never `airdata.*`/`motion.*` (research 14 A3 §2.6).
 
 ### Wind, weather and turbulence
 
@@ -205,7 +227,8 @@ The A320's electrical, hydraulic and air data networks are still its imported gr
 Nasal and core fed them: `scripts/import/FlightGearCore.cs` (FlightGear's simulator clock, past its power-up inhibits for a
 running start), `scripts/ata24-electrical/ElectricalPower.cs` (ELEC and EMER ELEC PWR panels, IDG disconnect latch,
 `failures.electrical.*`), `scripts/ata29-hydraulic/HydraulicPower.cs` (HYD panel, reservoir fill, `failures.hydraulic.*`),
-`scripts/ata34-navigation/AirDataInertialReferences.cs` (ADR 1-3 operating from mode, pushbutton and supply). The RAT
+`scripts/ata34-navigation/AirDataInertialReferences.cs` (the ADIRS panel and supply: ADR operating flags, the IR mode
+commanded to the inertial units, the ADIRS CP lights) and `Adiru.cs` (the ADR/IR avionics over the sensors, above). The RAT
 (extended by the imported rule on a dual AC loss above 100 kt) reaches the exterior model as the graph exports
 `hydraulic.rat.*` (`import/fg-property-map.json` "outputs"). No bleed or autopilot system yet (doc 10 §3.11-3.12). The building blocks for them (actuators, kinematics,
 filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them yet (doc 09 step F2).
@@ -216,7 +239,9 @@ filters, PID, sensors) are in `Sdk/Control`; the package scripts do not use them
 `Engine/Input/FlightInput` and menus), `surfaces.*`, `warnings.*`, `gear.position` (package scripts), `airdata.*`,
 `attitude.*`, `motion.*`, `position.*`, `weather.*` (`FlightDynamicsModel`), `engines.N.*` (engine components; feed
 and fuel flow also `MassModel`), `mass.*` (incl. `mass.cg_pct_mac` with a `mass.mac`, `mass.zero_fuel_kg`), `fuel.*` (tanks, their capacity, `fuel.imbalance.<pair>.*`; the A320's pumps, valves and fuel used from its `FuelSystem.cs`), `payload.*` (`MassModel`), `fctl.*` (the A320's flight control law and actuators), `aero.<surface>.*`
-(`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`),
+(`AeroSurfaceComponent`), `gear.<strut>.*` (`LandingGearComponent`), `structure.*` (`StructureBeamComponent`), the sensors' raw signals `pitot.*`,
+`static.*`, `aoa.*`, `tat.*`, `iru.*`, `ra.*`, `nav.*`, `adf.*`, `compass.*`, `magnetometer.*` (`FlightDynamics/Sensors`),
+the avionics words `adr.*`, `ir.*`, `isis.*`/`isfd.*`, `instruments.<side>.baro_*`, `adirs.*` (package ATA 34 scripts),
 `damage.*` (gear, contact points, beam), `hydraulic.rat.*` (the A320 graph's RAT export), `systems.*`, `ecam.*`, `fmgc.*`, `fdm.*` (a package's systems graph:
 FlightGear names by `Systems/Naming/FgPropertyPath`, units in the names; `fdm.*` = JSBSim's own properties, fed from
 WingSim's by the interface), `failures.*` (registered by components and scripts; written by the
@@ -232,7 +257,9 @@ the menus: the flight setup's load (`Game/WingSimGame.Session.ApplyLoad`: payloa
 variables → bus, components `Bind`, systems graph `Register` (its outputs), scripts compiled and `OnLoad`, systems graph
 `Bind` (its inputs: WingSim, scripts or declared pending values; anything else is an error), animation/light variables
 validated — exterior model animations must read WingSim-produced variables, never an imported graph's own state
-(`AircraftPackage.ExteriorAnimationVariables`) —, bus `Freeze`, systems `Initialize` (JSBSim's IC passes), `OnStart`). Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
+(`AircraftPackage.ExteriorAnimationVariables`) —, bus `Freeze`, systems `Initialize` (JSBSim's IC passes), `OnStart`). A placement (`AircraftEntity.PlaceOnGround`/`PlaceInAir`)
+calls `OnReset` first and `OnPlaced` once its start state is published (`AircraftInstance.Placed`), so avionics links and
+law integrators start from the placed state and not from what the placement's system settling left. Render side: `Engine/Graphics/Models/GltfModelLoader` (model), `Engine/Animation/PackageAnimator`
 (`animations.json`), `Engine/Graphics/Lights/ExteriorLights` (`lights.json`), `Engine/Cameras` (package cameras and
 dimensions). A parted model (`model/model.json`, research 14 E1) loads through `Engine/Graphics/Models/ModelComposer`
 (parts marked `interior`, the flight deck, get a cabin map once loaded: `Engine/Graphics/Models/CabinVisibility`, six views
@@ -281,7 +308,7 @@ Latched flags on the bus: `damage.<point>` / `damage.crashed` / `damage.hard_lan
 `Game/WingSimGame` (partials): `Update` (input, menus, background loads, simulation stepping through `Simulation/SimulationSession`, pose, cameras),
 `Draw` (`FrameRenderer.Render` with `.FlightScene`, the `IFrameScene`: pass draws, lighting focus, pavement wetness), `.Session` (setup preview, world build with
 `GameWorld`, aircraft load/placement, take-off plan, weather/time transitions), `.Shell` (`ISimulatorShell` for
-`Game/Menus`), `.Globe` (the setup's globe rendered instead of the preview), `.Weather`, `.Companions`, `.Skyglow`, `.Capture` (`CaptureController`: capture runs, read-back, acceptance
+`Game/Menus`), `.Globe` (the setup's globe rendered instead of the preview), `.Weather`, `.Companions`, `.Radio` (the world's radio navigation environment, the avionics' date), `.Skyglow`, `.Capture` (`CaptureController`: capture runs, read-back, acceptance
 checks); thumbnails: `Game/ThumbnailService`. Background GPU uploads: `Game/MainThreadWork`.
 
 ### Flight setup: choosing the airport (the globe)
@@ -422,7 +449,11 @@ TM-2015-218675), `EnergyAuditTests` (work of the loads through `IIntegrationObse
 aircraft, reset, deterministic ground). Fuel and load: `FuelSystemTests`, `FuelImbalanceTests` (heavy wing → wheel vs an analytic
 moment balance), `LoadSheetTests`, `A320/A320FuelSystemTests`; the A320's electrical power: `A320/A320ElectricalTests`
 (10 minutes of normal flight with the RAT stowed and AC 1/2 at 115 V, no imported latch or fault light set; the RAT and
-the emergency generator on a dual AC loss against FCOM DSC-24-20); air-start robustness: `PlacementRobustnessTests`. The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
+the emergency generator on a dual AC loss against FCOM DSC-24-20); air-start robustness: `PlacementRobustnessTests`. Sensors and avionics (research 14 A4): `Sensors/` (`SensorRig`, a
+sensor-only model on a prescribed trajectory; pitot-static, air data calibration against CS 25.1323/1325, RVSM and ICAO
+cold-temperature, AoA vanes, strapdown navigation and the IRU modes, radio altimeter, compass, radio receivers) and
+`A320/A320AdirsTests` (the A320's ADIRS in flight, consolidation and rejection, XL888T, the ADIRS panel and supply, the
+radio altimeters, no allocation). The A320 flight model (research 14 FDM-A320, S1): `A320/` (`A320Harness`,
 `A320Takeoff` = the A320's `TakeoffProfile` for `TakeoffHarness`; flight, engine, ground, take-off, engine-out, landing,
 climb/cruise/descent, handling-quality, wing-flex and performance tests against the Airbus AC, TCDS and ICAO EEDB; matrix
 in backlog 08 §12; `tools/validation/jsbsim/a320_sanity.py` is the FlightGear JSBSim sanity check). The converted A320

@@ -147,6 +147,12 @@ public sealed class AircraftInstance : IDisposable
         _scripts.Reset();
     }
 
+    /// <summary>
+    /// The placement is complete and the flight model published its start state: the scripts may initialise what
+    /// follows the measurements (<see cref="Sdk.Scripting.AircraftScript.OnPlaced"/>).
+    /// </summary>
+    public void Placed() => _scripts.Placed();
+
     /// <summary>Once per rendered frame (visual-only logic).</summary>
     public void Frame(double dt) => _scripts.Frame(dt);
 

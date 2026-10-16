@@ -29,6 +29,58 @@
           "cockpit": "N1 stops short of the commanded value, EGT higher for the same N1, thrust asymmetry.",
           "repairable": false }
       ]
+    },
+    {
+      // Research 14 A4: probes, vanes, ADIRUs, ISFD, radio altimeters, receivers (sensor components of flight_model.json
+      // and scripts/Adiru.cs). Sensor modes are the SensorFailure numbers (1 frozen, 2 bias, 5 railed, 7 no data).
+      "ata": "34", "label": "Air data probes",
+      "failures": [
+        { "var": "failures.pitot.capt.inlet_blocked", "label": "Captain's pitot inlet blocked", "kind": "bool",
+          "cockpit": "With the drain open the pitot bleeds to static: the captain's IAS falls toward 0; IAS DISAGREE after 5 s.", "repairable": true },
+        { "var": "failures.pitot.capt.drain_blocked", "label": "Captain's pitot drain blocked", "kind": "bool",
+          "cockpit": "No effect alone. With the inlet blocked too, the pressure is trapped: the captain's IAS rises in a climb (the airspeed indicator becomes an altimeter).", "repairable": true },
+        { "var": "failures.pitot.fo.inlet_blocked", "label": "F/O pitot inlet blocked", "kind": "bool", "cockpit": "The F/O IAS falls toward 0.", "repairable": true },
+        { "var": "failures.pitot.fo.drain_blocked", "label": "F/O pitot drain blocked", "kind": "bool", "cockpit": "With the inlet blocked: the F/O IAS follows the altitude.", "repairable": true },
+        { "var": "failures.pitot.aux.inlet_blocked", "label": "Auxiliary pitot inlet blocked", "kind": "bool", "cockpit": "The ISFD airspeed falls toward 0.", "repairable": true },
+        { "var": "failures.pitot.aux.drain_blocked", "label": "Auxiliary pitot drain blocked", "kind": "bool", "cockpit": "With the inlet blocked: the ISFD airspeed follows the altitude.", "repairable": true },
+        { "var": "failures.static.capt.port_blocked", "label": "Captain's static ports blocked", "kind": "bool",
+          "cockpit": "The captain's altitude freezes, VSI zero, IAS low in a climb and high in a descent; ALT DISAGREE once 200 ft apart.", "repairable": true },
+        { "var": "failures.static.fo.port_blocked", "label": "F/O static ports blocked", "kind": "bool", "cockpit": "The F/O altitude freezes.", "repairable": true },
+        { "var": "failures.static.alt.port_blocked", "label": "Alternate static ports blocked", "kind": "bool", "cockpit": "The ISFD altitude freezes.", "repairable": true },
+        { "var": "failures.aoa.1", "label": "Left AoA vane", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +20°" }, { "value": 5, "label": "Railed" } ],
+          "cockpit": "Left ADIRU angle of attack wrong; AOA DISAGREE after 10 s (Lion Air 610 / ET302: a vane reading ≈ 20° high).", "repairable": false },
+        { "var": "failures.aoa.2", "label": "Right AoA vane", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +20°" }, { "value": 5, "label": "Railed" } ],
+          "cockpit": "Right ADIRU angle of attack wrong.", "repairable": false },
+        { "var": "failures.tat.1", "label": "TAT probe", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +20 K" } ], "cockpit": "SAT, TAT and TAS wrong on both ADIRUs.", "repairable": false }
+      ]
+    },
+    {
+      "ata": "34", "label": "ADIRUs, standby, radio altimeters, receivers",
+      "failures": [
+        { "var": "failures.adr.1", "label": "Left ADIRU air data fault", "kind": "bool", "cockpit": "Captain's air data flagged.", "repairable": false },
+        { "var": "failures.adr.2", "label": "Right ADIRU air data fault", "kind": "bool", "cockpit": "F/O air data flagged.", "repairable": false },
+        { "var": "failures.ir.1", "label": "Left IRS", "kind": "enum",
+          "values": [ { "value": 1, "label": "Fault" }, { "value": 2, "label": "Gyro drift 1°/h" } ],
+          "cockpit": "Fault: left attitude and navigation flagged. Drift: heading and position wander from the right IRS.", "repairable": false },
+        { "var": "failures.ir.2", "label": "Right IRS", "kind": "enum",
+          "values": [ { "value": 1, "label": "Fault" }, { "value": 2, "label": "Gyro drift 1°/h" } ], "cockpit": "Right IRS flagged or drifting.", "repairable": false },
+        { "var": "failures.ir.3", "label": "ISFD attitude sensors", "kind": "enum",
+          "values": [ { "value": 1, "label": "Fault" }, { "value": 2, "label": "Gyro drift 1°/h" } ],
+          "cockpit": "Fault: the ISFD attitude flagged. Drift: the ISFD attitude slowly departs from the PFDs'.", "repairable": false },
+        { "var": "failures.isfd", "label": "ISFD fault", "kind": "bool", "cockpit": "Standby display flagged.", "repairable": false },
+        { "var": "failures.ra.1", "label": "Radio altimeter 1", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +500 ft" }, { "value": 7, "label": "No data" } ],
+          "cockpit": "RA 1 height frozen, offset or flagged.", "repairable": false },
+        { "var": "failures.ra.2", "label": "Radio altimeter 2", "kind": "enum",
+          "values": [ { "value": 1, "label": "Frozen" }, { "value": 2, "label": "Bias +500 ft" }, { "value": 7, "label": "No data" } ],
+          "cockpit": "RA 2 height frozen, offset or flagged.", "repairable": false },
+        { "var": "failures.nav.1", "label": "VHF NAV 1", "kind": "bool", "cockpit": "NAV 1 flags: VOR, LOC, G/S and DME.", "repairable": true },
+        { "var": "failures.nav.2", "label": "VHF NAV 2", "kind": "bool", "cockpit": "NAV 2 flags.", "repairable": true },
+        { "var": "failures.adf.1", "label": "ADF", "kind": "bool", "cockpit": "ADF pointer parks.", "repairable": true }
+      ]
     }
   ]
 }

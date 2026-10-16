@@ -32,6 +32,8 @@ public sealed class FlightDynamicsModel : IForceModel
     private readonly AtmosphereCoupling _atmosphere;
     private readonly AirDataPublisher _airData = new();
     private Vec3d _lastSpecificForceBody;
+    private readonly Sensors.SensorFrame? _sensorFrame;
+    private RigidBodyState _stepStartState;
 
     /// <summary>Builds the components from a parsed document and links the ones that read each other.</summary>
     public FlightDynamicsModel(FlightModelDocument document, ComponentRegistry registry)
@@ -44,6 +46,8 @@ public sealed class FlightDynamicsModel : IForceModel
         foreach (var beam in _components.OfType<Structures.StructureBeamComponent>())
             beam.ResolveLoadSource(_components);
         _atmosphere = new AtmosphereCoupling(document.Reference.Span);
+        if (_components.Exists(c => c is Sensors.SensorComponent))
+            _step.Sensors = _sensorFrame = new Sensors.SensorFrame();
     }
 
     /// <summary>Loads <c>flight_model.json</c> (JSON with comments) with the default or a given component registry.</summary>
@@ -93,6 +97,30 @@ public sealed class FlightDynamicsModel : IForceModel
 
     /// <summary>What is below the aircraft (terrain, airports, water).</summary>
     public IGroundProvider Ground { get; set; } = null!;
+
+    /// <summary>
+    /// Date of the flight as a decimal year, for the sensors that measure the Earth's magnetic field (WMM2025 secular
+    /// variation). No effect on an aircraft without sensors.
+    /// </summary>
+    public double DecimalYear
+    {
+        get => _sensorFrame?.DecimalYear ?? 2026.5;
+        set
+        {
+            if (_sensorFrame is not null)
+                _sensorFrame.DecimalYear = value;
+        }
+    }
+
+    /// <summary>
+    /// The radio navigation environment the receivers (<c>sensor.nav_receiver</c>) tune into: navaids and the line of
+    /// sight over the terrain (implemented by the world). Null: no station is ever received.
+    /// </summary>
+    public Core.Navigation.IRadioEnvironment? RadioEnvironment
+    {
+        get => _step.Radio;
+        set => _step.Radio = value;
+    }
 
     /// <summary>
     /// Pilot's eye point in datum coordinates (the package's <c>cameras.cockpitEye</c>), or null: where
@@ -150,6 +178,7 @@ public sealed class FlightDynamicsModel : IForceModel
         _step.AirData = AirData.Compute(_step.Air, state.BodyToEcef.InverseRotate(airVelocityEcef), _step.TrueAirspeed);
         _step.Ground = Ground;
         _airData.BeginStep(state);
+        _stepStartState = state;
         foreach (var c in _components)
             c.PreStep(_step, state);
     }
@@ -193,6 +222,7 @@ public sealed class FlightDynamicsModel : IForceModel
         Mass.Burn(fuelFlow * dt);
         _step.FuelAvailable = Mass.TotalFuel > 0.01;
 
+        _sensorFrame?.Update(_stepStartState, state, _step, _lastSpecificForceBody, _step.Time + dt, dt);
         foreach (var c in _components)
             c.PostStep(_step, state);
         Mass.Publish();
