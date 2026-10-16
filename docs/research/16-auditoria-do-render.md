@@ -246,8 +246,25 @@ O fork é nosso (runtime, *framework*, processador): nada se desenha em volta de
 encoberto com sol baixo, tempestade com sol baixo, Cu sob encoberto, voo sob Ns com chuva, SBRJ/Rio, sobre o deck no
 horizonte, cabine do A320 de dia, ao entardecer e à noite, chuva no para-brisa, encoberto ao meio-dia, Cu do chão e do
 ar, céu limpo do ar, sol baixo, entardecer e cidade à noite do ar, nevoeiro, pista molhada, rastros, glória e
-arco-íris, aurora, céu em altitude, raios, esteira e *spray*, sujeira de avião. Contagem e medidas no relatório da
-fase 0.
+arco-íris, aurora, céu em altitude, raios, esteira e *spray*, sujeira de avião. **222 fotos em 26 condições, 183 com
+EXIF de exposição** (Wikimedia Commons, NOAA, Flickr CC; elevação do sol calculada para 84; arquivos editados
+marcados), 130 delas medidas com 2–5 regiões cada nas 10 condições prioritárias. O que elas dizem e a captura de hoje:
+
+| Condição (fotos) | Nas fotos | Na captura de hoje (`@core`) |
+|---|---|---|
+| encoberto com sol baixo (15) | o deck fica cinza neutro, xy ≈ (0,30–0,32; 0,32–0,33); só uma faixa fina no horizonte esquenta (b/r 0,68 contra 1,03 do deck); horizonte/deck 0,82–1,17; chão sob o deck escuro (vegetação/deck 0,04, prédios 0,06, mar 0,22–0,39) | pista xy (0,524; 0,422), 2 059 K, b/r 0,00; pista/céu 1,43 |
+| Cu sob encoberto (14) | as nuvens de baixo têm a cromaticidade do deck (±0,01) e 0,36–1,0 da luminância dele (luz difusa) | Cu claros como ao sol (4.13 d, inspeção) |
+| tempestade com sol baixo (22) | base fria, luz quente só nas aberturas; pista molhada/deck 0,45–0,53 | pista creme brilhante |
+| voo sob Ns com chuva (9) | chão/deck 0,16–0,32, faixa clara sob o deck/deck 1,55, horizonte/deck ≈ 1,0 | cinza uniforme (a medir por região no incremento) |
+| sobre o deck no horizonte (13) | céu junto ao horizonte mais pálido (xy 0,26–0,30) que o de cima; topo do deck ao longe 1,7–1,9 × o céu do horizonte ao meio-dia; nenhuma faixa branca | traços escuros no horizonte, topo liso |
+| cabine do A320 de dia (15) | painel/janela 0,07–0,21; glareshield/janela 0,08–0,18 | painel/janela **0,0057**, glareshield/janela 0,0049 (12–37× escuro demais) |
+| cabine do A320 ao entardecer (6) | painel/céu 0,29, telas/céu 0,44 | painel/céu **0,006** (≈ 50× escuro), telas apagadas |
+| cabine do A320 à noite (5) | painel/fora ≈ 30 (limite inferior); superfícies do *flood* quentes, xy (0,45; 0,44) | cabine preta |
+
+Lacunas do conjunto: nenhuma foto licenciada de chuva no para-brisa de um avião de linha (há para-brisas de carro, de
+um Cessna, janelas de cabine, gelo); poucas de cabine do A320 ao entardecer e à noite (6 e 5); nenhuma aérea de Rio sob
+chuva nem noturna de SP/Rio. As razões acima de ~10× são limites inferiores (a curva de tom do JPEG comprime) e as
+cromaticidades valem como diferença dentro de uma foto.
 
 **Matriz de cenas** (`tools/parity/capture.sh`, `@matrix`, 112 cenas): vistas {prévia do menu em órbita em SBRJ 20L,
 cabine na final de SBRJ, avião em voo passando o Pão de Açúcar, perseguição a 13 700 ft} × condições {limpo, esparso,
