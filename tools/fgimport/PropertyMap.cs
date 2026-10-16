@@ -12,7 +12,9 @@ namespace WingSim.FgImport;
 /// <item><see cref="Inputs"/>: the FlightGear property is computed from a WingSim variable: <c>fg = wingsim · scale + offset</c>;</item>
 /// <item><see cref="Outputs"/>: a WingSim variable is computed from the FlightGear property: <c>wingsim = fg · scale + offset</c>;</item>
 /// <item><see cref="Constants"/>: a property nothing produces in WingSim, held at a declared value (with the reason);</item>
-/// <item><see cref="PhysicsPrefixes"/>: JSBSim subtrees that belong to the physics; a graph that writes them is reported.</item>
+/// <item><see cref="PhysicsPrefixes"/>: JSBSim subtrees that belong to the physics; a graph that writes them is reported;</item>
+/// <item><see cref="Renames"/>: properties whose mechanical bus name is a WingSim variable of another producer (the
+/// A320's <c>/engines/engine[n]/state</c> would be <c>engines.N.state</c>, the turbofan's state), named apart.</item>
 /// </list>
 /// Paths are absolute FlightGear paths; JSBSim's relative ones are written under <c>/fdm/jsbsim/</c>.
 /// </summary>
@@ -38,6 +40,16 @@ public sealed class PropertyMapDocument
 
     /// <summary>JSBSim subtrees owned by the physics.</summary>
     public List<string> PhysicsPrefixes { get; set; } = [];
+
+    /// <summary>
+    /// Properties named apart from the mechanical rule (<see cref="FgPropertyPath"/>): their rule name is a variable another
+    /// WingSim producer registers, and a graph output there would overwrite it every step (the runtime refuses such a
+    /// graph, <c>SystemGraph.Register</c>).
+    /// </summary>
+    public List<PropertyRename> Renames { get; set; } = [];
+
+    /// <summary>String properties carried as numbers: each string's code (the graph compares codes where FlightGear compared strings).</summary>
+    public List<PropertyEnumeration> Enumerations { get; set; } = [];
 
     /// <summary>
     /// The 3D model's properties read from WingSim variables (<c>fg = wingsim · scale + offset</c>; <c>{side}</c> in the
@@ -81,6 +93,35 @@ public sealed class PropertyMapEntry
     public double Offset { get; set; }
 
     /// <summary>Why, and the conversion in words.</summary>
+    public string? Note { get; set; }
+}
+
+/// <summary>A string property carried on the bus as a number.</summary>
+public sealed class PropertyEnumeration
+{
+    /// <summary>The FlightGear property.</summary>
+    public string Fg { get; set; } = "";
+
+    /// <summary>The strings and their codes (0 for the empty string).</summary>
+    public Dictionary<string, double> Values { get; set; } = [];
+
+    /// <summary>The string FlightGear initialises the node with (its code is the pending input's initial value).</summary>
+    public string? Initial { get; set; }
+
+    /// <summary>Where the list of strings comes from.</summary>
+    public string? Note { get; set; }
+}
+
+/// <summary>A property named apart from the mechanical rule.</summary>
+public sealed class PropertyRename
+{
+    /// <summary>The FlightGear property.</summary>
+    public string Fg { get; set; } = "";
+
+    /// <summary>Its bus name.</summary>
+    public string Var { get; set; } = "";
+
+    /// <summary>The WingSim variable its rule name collides with, and why it is a different signal.</summary>
     public string? Note { get; set; }
 }
 

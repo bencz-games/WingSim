@@ -296,6 +296,32 @@ public sealed class BeamSide
         Rebuilds++;
     }
 
+    /// <summary>
+    /// A new flight: the beam as its component's <c>Bind</c> left it, modes built for <paramref name="bayFuel"/> (the fuel
+    /// the beam was bound with), the ground reference captured, no modal state, the oscillators unconfigured and the
+    /// divergence guard cleared (the component recomputes it).
+    /// </summary>
+    internal void Reset(ReadOnlySpan<double> bayFuel, double totalFuel)
+    {
+        _initialised = false;
+        Array.Clear(_oscillators);
+        Array.Clear(_generalisedForce);
+        Array.Clear(_force);
+        Array.Clear(_field);
+        Array.Clear(_scratch);
+        Array.Clear(_u);
+        Array.Clear(_uDot);
+        Array.Clear(_bend);
+        Array.Clear(_twist);
+        _configuredDt = 0;
+        _limitModalNorm = 0;
+        RootMoment = 0;
+        Fault = false;
+        Rebuilds = 0;
+        SetFuel(bayFuel, totalFuel);
+        CaptureGroundReference();
+    }
+
     /// <summary>True when the fuel moved by more than the rebuild threshold since the last rebuild.</summary>
     internal bool NeedsRebuild(double totalFuel) =>
         Math.Abs(totalFuel - _builtFuel) > _def.RebuildMassFraction * _builtMass;

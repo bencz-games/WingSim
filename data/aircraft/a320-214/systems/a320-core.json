@@ -87,7 +87,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["engines.1.state ne 3","engines.2.state ne 3"]}
+              "condition": {"and":["fg.engines.1.state ne 3","fg.engines.2.state ne 3"]}
             }
           ]
         },

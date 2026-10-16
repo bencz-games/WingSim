@@ -368,7 +368,7 @@ public sealed partial class SystemGraph
     {
         value = ClampOutput(bus, d, value);
         foreach (int o in d.Outputs)
-            _v[o] = value;
+            Store(o, value);
     }
 
     private double GetAnalogOutput(VariableBus bus, FgRuleData d) =>
@@ -387,44 +387,61 @@ public sealed partial class SystemGraph
                 continue;
             double ruleDt = _state[s + RElapsed];
             _state[s + RElapsed] = 0;
-            // Component::update.
-            bool enabled = IsEnabled(bus, d);
-            bool firstTime = false;
-            if (enabled)
+            // A pure rule whose inputs and outputs are as it left them would write the same again (its enabled state,
+            // REnabled, is the one it last computed from the same inputs).
+            int m = b.Memo;
+            if (m >= 0)
             {
-                firstTime = _state[s + REnabled] == 0;
-                _state[s + REnabled] = 1;
+                if (!_dirty[m] && _memoFixed[m])
+                    continue;
+                _dirty[m] = false;
             }
-            else
-            {
-                _state[s + REnabled] = 0;
-            }
-            if (!enabled)
-            {
-                Disabled(bus, in b, d);
-                continue;
-            }
-            switch (b.Kind)
-            {
-                case BlockKind.FgFilter:
-                    RunFgFilter(bus, in b, d, firstTime, ruleDt);
-                    break;
-                case BlockKind.FgFlipFlop:
-                    RunFlipFlop(bus, in b, d, ruleDt);
-                    break;
-                case BlockKind.FgLogic:
-                    SetDigital(bus, d, d.LogicInput >= 0 && _program.Evaluate(d.LogicInput, _v) != 0.0);
-                    break;
-                case BlockKind.FgPid:
-                    RunFgPid(bus, in b, d, firstTime, ruleDt);
-                    break;
-                case BlockKind.FgPiSimple:
-                    RunPiSimple(bus, in b, d, firstTime, ruleDt);
-                    break;
-                case BlockKind.FgPredict:
-                    RunPredict(bus, in b, d, firstTime, ruleDt);
-                    break;
-            }
+            RunRule(bus, ref b, d, s, ruleDt);
+            if (m >= 0)
+                Remember(m);
+        }
+    }
+
+    /// <summary>One FlightGear component's update once its interval has elapsed (Component::update).</summary>
+    private void RunRule(VariableBus bus, ref Block b, FgRuleData d, int s, double ruleDt)
+    {
+        // Component::update.
+        bool enabled = IsEnabled(bus, d);
+        bool firstTime = false;
+        if (enabled)
+        {
+            firstTime = _state[s + REnabled] == 0;
+            _state[s + REnabled] = 1;
+        }
+        else
+        {
+            _state[s + REnabled] = 0;
+        }
+        if (!enabled)
+        {
+            Disabled(bus, in b, d);
+            return;
+        }
+        switch (b.Kind)
+        {
+            case BlockKind.FgFilter:
+                RunFgFilter(bus, in b, d, firstTime, ruleDt);
+                break;
+            case BlockKind.FgFlipFlop:
+                RunFlipFlop(bus, in b, d, ruleDt);
+                break;
+            case BlockKind.FgLogic:
+                SetDigital(bus, d, d.LogicInput >= 0 && _program.Evaluate(d.LogicInput, _v) != 0.0);
+                break;
+            case BlockKind.FgPid:
+                RunFgPid(bus, in b, d, firstTime, ruleDt);
+                break;
+            case BlockKind.FgPiSimple:
+                RunPiSimple(bus, in b, d, firstTime, ruleDt);
+                break;
+            case BlockKind.FgPredict:
+                RunPredict(bus, in b, d, firstTime, ruleDt);
+                break;
         }
     }
 
@@ -455,7 +472,7 @@ public sealed partial class SystemGraph
         double scale = v.Scale >= 0 ? GetValue(bus, v.Scale) : 1.0;
         double offset = v.Offset >= 0 ? GetValue(bus, v.Offset) : 0.0;
         double output = _v[d.Outputs[0]];
-        _v[v.Var] = scale != 0 ? (output - offset) / scale : 0;
+        Store(v.Var, scale != 0 ? (output - offset) / scale : 0);
     }
 
     /// <summary>DigitalFilter::update with the implementations of digitalfilter.cxx.</summary>
@@ -679,7 +696,7 @@ public sealed partial class SystemGraph
         if (d.Inverted)
             value = !value;
         for (int i = 0; i < d.DigitalVars.Length; i++)
-            _v[d.DigitalVars[i]] = value != d.DigitalInverted[i] ? 1.0 : 0.0;
+            Store(d.DigitalVars[i], value != d.DigitalInverted[i] ? 1.0 : 0.0);
     }
 
     private bool Test(VariableBus bus, int condition) => condition >= 0 && _program.Evaluate(condition, _v) != 0.0;

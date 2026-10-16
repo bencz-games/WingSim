@@ -323,6 +323,29 @@ public sealed class TurbofanComponent : FlightComponent, ITrimmablePropulsion, I
         if (_throttle.IsValid) _bus[_throttle] = 0;
     }
 
+    /// <inheritdoc/>
+    public override void Reset()
+    {
+        _state = TurbofanState.Running;
+        _n1 = _def.IdleN1;
+        _n2 = _groundIdleN2;
+        _egt = double.NaN;
+        _reverser = _thrust = _fuelFlow = 0;
+        _lightOffTimer = _timeSinceLightOff = _lightOffN2 = 0;
+        _groundTimer = _def.GroundIdleDelay;
+        _starter = _ignition = _starved = false;
+        _igniters = 0;
+        _timeAboveContinuousEgt = 0;
+        _idleMode = IdleMode.Ground;
+        _idleTarget = _def.IdleN1;
+        _n1Max = _n1Limit = _n1Climb = _n1FlexContinuous = _def.MaxN1;
+        _n1Corrected = 0;
+        _flexLatched = false;
+        _ratingModeNow = default;
+        _previousMomentum = _spoolReaction = Vec3d.Zero;
+        _momentumValid = false;
+    }
+
     /// <summary>Clears the engine's failures (a serviceable engine for a new flight).</summary>
     public override void Repair()
     {

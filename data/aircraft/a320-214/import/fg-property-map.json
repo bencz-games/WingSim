@@ -66,7 +66,26 @@
     { "fg": "/gear/gear[0]/wow", "wingSim": "gear.nose.wow", "note": "FlightGear gear[0] = nose" },
     { "fg": "/gear/gear[1]/wow", "wingSim": "gear.main.L.wow", "note": "FlightGear gear[1] = left main" },
     { "fg": "/gear/gear[2]/wow", "wingSim": "gear.main.R.wow", "note": "FlightGear gear[2] = right main" },
-    { "fg": "/position/altitude-ft", "wingSim": "airdata.altitude_msl_m", "scale": 3.280839895013123, "note": "m → ft, height above mean sea level" }
+    { "fg": "/position/altitude-ft", "wingSim": "airdata.altitude_msl_m", "scale": 3.280839895013123, "note": "m → ft, height above mean sea level" },
+    // Weight and balance from WingSim's mass model (FECHA 2.3: FlightGear's core and payload Nasal wrote these; unfed, the
+    // graph's zero-fuel CG divided by a zero mass). Frames: FlightGear's JSBSim x is aft-positive with the LEMAC at
+    // −3.62865 m (a320-core.xml cg-percent-mac), WingSim's body x forward-positive with the LEMAC at −15.224 m
+    // (flight_model.json mass.mac), so x_fg [in] = (−18.85265 − x_wingsim) / 0.0254.
+    { "fg": "/fdm/jsbsim/inertia/cg-x-in", "wingSim": "mass.cg_x_m", "scale": -39.37007874015748, "offset": -742.2303149606299, "note": "CG; m → in, FlightGear's frame" },
+    { "fg": "/fdm/jsbsim/inertia/empty-weight-lbs", "wingSim": "mass.empty_kg", "scale": 2.2046226218487757, "note": "operating empty mass; kg → lb" },
+    { "fg": "/fdm/jsbsim/inertia/empty-weight-x-in", "wingSim": "mass.empty_cg_x_m", "scale": -39.37007874015748, "offset": -742.2303149606299, "note": "empty CG; m → in, FlightGear's frame" },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-weight-lbs[0]", "wingSim": "payload.cabin_fwd.kg", "scale": 2.2046226218487757, "note": "FlightGear point mass 0 = Forward Cabin; kg → lb" },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-weight-lbs[1]", "wingSim": "payload.cabin_mid.kg", "scale": 2.2046226218487757, "note": "1 = Center Cabin" },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-weight-lbs[2]", "wingSim": "payload.cabin_aft.kg", "scale": 2.2046226218487757, "note": "2 = Aft Cabin" },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-weight-lbs[3]", "wingSim": "payload.cargo_fwd.kg", "scale": 2.2046226218487757, "note": "3 = Fwd Cargo" },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-weight-lbs[4]", "wingSim": "payload.cargo_aft.kg", "scale": 2.2046226218487757, "note": "4 = Aft Cargo" },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-weight-lbs[5]", "wingSim": "payload.cargo_bulk.kg", "scale": 2.2046226218487757, "note": "5 = Aft Bulk Cargo" },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-location-X-inches[0]", "wingSim": "payload.cabin_fwd.x_m", "scale": -39.37007874015748, "offset": -742.2303149606299, "note": "station x; m → in, FlightGear's frame" },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-location-X-inches[1]", "wingSim": "payload.cabin_mid.x_m", "scale": -39.37007874015748, "offset": -742.2303149606299 },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-location-X-inches[2]", "wingSim": "payload.cabin_aft.x_m", "scale": -39.37007874015748, "offset": -742.2303149606299 },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-location-X-inches[3]", "wingSim": "payload.cargo_fwd.x_m", "scale": -39.37007874015748, "offset": -742.2303149606299 },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-location-X-inches[4]", "wingSim": "payload.cargo_aft.x_m", "scale": -39.37007874015748, "offset": -742.2303149606299 },
+    { "fg": "/fdm/jsbsim/inertia/pointmass-location-X-inches[5]", "wingSim": "payload.cargo_bulk.x_m", "scale": -39.37007874015748, "offset": -742.2303149606299 }
   ],
   // Nothing is exported to the physics yet (the RAT below drives only the model). The FlightGear FCS surface positions
   // (ailerons, elevators, rudder, THS, spoilers, flaps, slats) and gear positions stay inside the graph (for its ECAM and
@@ -91,6 +110,23 @@
     "/fdm/jsbsim/aero", "/fdm/jsbsim/propulsion", "/fdm/jsbsim/inertia", "/fdm/jsbsim/velocities", "/fdm/jsbsim/attitude",
     "/fdm/jsbsim/position", "/fdm/jsbsim/accelerations", "/fdm/jsbsim/atmosphere", "/fdm/jsbsim/gear", "/fdm/jsbsim/forces",
     "/fdm/jsbsim/moments", "/fdm/jsbsim/metrics", "/fdm/jsbsim/ground_reactions"
+  ],
+  // String properties carried as codes (FECHA 2.2): the graph compares codes where FlightGear compared strings; the C#
+  // rewrite of the Nasal that writes the string writes the code. 0 is the empty string (an unset node). The vertical mode
+  // text of the autoflight (Nasal/FMGC/FMGC-b.nas: initNode "T/O CLB", updateVertText(...) for every mode), read by the
+  // FD pitch rules of fmgc-drivers.xml and fmgc-pitch.xml.
+  "enumerations": [
+    { "fg": "/it-autoflight/text/vert", "initial": "T/O CLB",
+      "values": { "": 0, "T/O CLB": 1, "G/A CLB": 2, "SPD CLB": 3, "SPD DES": 4, "CLB": 5, "DES": 6, "ALT CAP": 7, "ALT HLD": 8,
+                  "V/S": 9, "FPA": 10, "G/S": 11, "LAND": 12, "FLARE": 13, "ROLLOUT": 14 },
+      "note": "the strings Nasal/FMGC/FMGC-b.nas writes (initNode and every updateVertText call)" }
+  ],
+  // Properties whose mechanical bus name is a variable of another WingSim producer: the graph would overwrite it every
+  // step (SystemGraph.Register refuses that). They keep FlightGear's meaning under an fg. name.
+  "renames": [
+    { "fg": "/engines/engine[0]/state", "var": "fg.engines.1.state", "note": "FlightGear A320 ignition state (0 off, 1 crank, 2 start, 3 run, Systems/a320-ignition.xml); engines.1.state is the turbofan's TurbofanState" },
+    { "fg": "/engines/engine[1]/state", "var": "fg.engines.2.state", "note": "as engine 1; engines.2.state is the turbofan's TurbofanState" },
+    { "fg": "/controls/gear/lever", "var": "fg.controls.gear.lever", "note": "the gear logic's lever (0 up, 1 down) computed from /controls/gear/lever-cockpit; controls.gear.lever is WingSim's cockpit lever, the map's input of lever-cockpit" }
   ],
   // The 3D model's properties, from the WingSim variables that drive the surfaces and the gear (fg = wingSim · scale +
   // offset; {side} = the animated node's side). Read by tools/blender/fgconvert/assemble.py only: the exterior model

@@ -72,6 +72,20 @@ public sealed class AutoBrake : AircraftScript
         _targetOut = Context.DefineVar("brakes.autobrake.target_mps2", "m/s²");
     }
 
+    /// <summary>A new flight: nothing armed, no deceleration history, outputs at rest.</summary>
+    public override void OnReset()
+    {
+        _previousSelector = 0;
+        _armed = _active = _disarmed = _speedbrakeDeployed = _hasSpeed = false;
+        _previousSpeed = _decel = _integral = _onset = _airTime = 0;
+        _command.Reset();
+        _armedOut.Reset();
+        _activeOut.Reset();
+        _disarmOut.Reset();
+        _decelOut.Reset();
+        _targetOut.Reset();
+    }
+
     public override void OnSimulate(double dt)
     {
         int selector = (int)Math.Clamp(Math.Round(_selector.Value), Rto, MaxLevel);

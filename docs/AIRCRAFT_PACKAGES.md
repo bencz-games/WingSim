@@ -230,7 +230,9 @@ alinhamento real naquela atitude. A latência das palavras (taxa do rótulo ARIN
   ```
 - Ciclo de vida (`WingSim.Sdk/Scripting/AircraftScript.cs`): `OnLoad` (registrar e resolver variáveis),
   `OnStart` (barramento congelado), `OnReset` (o avião vai ser recolocado para um novo voo: estados internos de volta aos
-  de um avião recém-carregado, para que um reset repita um voo novo bit a bit), `OnPlaced` (a colocação terminou e o FDM
+  de um avião recém-carregado, para que um reset repita um voo novo bit a bit; `VarRef.Reset()` volta uma variável ao
+  valor inicial declarado; o que o hospedeiro põe como estado de partida — flapes, slats, comandos — não se reinicia; o
+  FDM já foi reiniciado antes, `FlightDynamicsModel.Reset`, e `DeterminismTests.ReplacingThe*` confere), `OnPlaced` (a colocação terminou e o FDM
   publicou o estado de partida: o que segue uma medição — filtro, enlace de aviônica, integrador de uma lei, ajuste
   escolhido pela condição de voo — parte dele, e não do que a acomodação dos sistemas na colocação deixou, quando o FDM
   não avançava), `OnSimulate(dt)` (passo fixo, antes da física) e `OnFrame(dt)` (taxa de render: só efeitos visuais). Não há `OnEvent`: botões e comandos chegam como
@@ -864,8 +866,15 @@ dotnet run --project tools/fgimport -- systems assets/aircraft/FlightGear/A320-f
 ```
 
 - `import/fg-property-map.json` (`wingsim.fg-property-map/1`): `inputs` (`fg = wingSim · scale + offset`), `outputs`
-  (`wingSim = fg · scale + offset`), `constants`, `physicsPrefixes`. Um bloco que escreve uma propriedade que o mapa
-  calcula a partir do WingSim é erro de importação.
+  (`wingSim = fg · scale + offset`), `constants`, `physicsPrefixes`, `renames` e `enumerations`. Um bloco que escreve uma
+  propriedade que o mapa calcula a partir do WingSim é erro de importação, e também um bloco cujo nome no barramento é
+  uma variável que o mapa dá como do WingSim (o FlightGear usa `/engines/engine[0]/state` para o seu motor e o WingSim
+  `engines.1.state` para o turbofan): `renames` dá à propriedade do FlightGear um nome próprio (`fg.engines.1.state`).
+  Cada variável do barramento tem um só produtor: `SystemGraph.Register` recusa no carregamento uma saída do grafo sobre
+  a variável de um componente ou script. `enumerations` leva uma propriedade *string* do FlightGear (o modo vertical do
+  FMGC) como códigos declarados: comparações de igualdade com o texto viram comparações com o código. Os tipos dos nós
+  (`type="int"|"long"|"bool"` no `-set.xml`) vão para `interface.json` `types`, e uma escrita converte como o SimGear
+  (`int(x)` em direção a zero).
 - `systems/IMPORT.md`: componentes e construções importados, o que não foi traduzido, a interface e a lista do que o
   Nasal produzia, por arquivo e frente (A3, A5, A6, E3…).
 - Validação: `tools/validation/jsbsim/systems/run_jsbsim.py` roda os mesmos XML no JSBSim (PyPI) e grava traços;

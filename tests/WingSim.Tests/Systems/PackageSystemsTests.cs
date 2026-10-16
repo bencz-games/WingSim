@@ -90,6 +90,29 @@ public sealed class PackageSystemsTests : IDisposable
         Assert.Equal(0, bus["systems.pump.scaled"]);
     }
 
+    /// <summary>
+    /// One producer per variable (FECHA 2.1): a graph output on a variable the package (or the flight model, the cockpit)
+    /// registered first would overwrite it every step, so the load fails and names it.
+    /// </summary>
+    [Fact]
+    public void AGraphOutputOnAnotherProducersVariableFailsTheLoad()
+    {
+        File.WriteAllText(Path.Combine(_dir, "systems", "sys.json"), """
+            { "schema": "wingsim.systems/1", "name": "sys", "kind": "jsbsim", "baseRateHz": 120,
+              "channels": [ { "name": "pump", "blocks": [
+                { "op": "switch", "name": "run", "out": ["systems.pump.run", "controls.lever"], "default": 0,
+                  "tests": [ { "value": 1, "condition": "systems.pump.switch eq 1" } ] }
+              ] } ] }
+            """);
+        File.WriteAllText(Path.Combine(_dir, "scripts", "Pump.cs"), """
+            using WingSim.Sdk.Scripting;
+            public sealed class Pump : AircraftScript { public override void OnLoad() => Context.DefineVar("systems.pump.switch"); }
+            """);
+        var package = AircraftPackage.Load(_dir);
+        var ex = Assert.Throws<PackageException>(() => AircraftInstance.Create(package));
+        Assert.Contains("controls.lever (written by systems:sys, produced by package)", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnUnproducedGraphInputFailsTheLoadNamingIt()
     {

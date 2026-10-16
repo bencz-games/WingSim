@@ -1427,7 +1427,7 @@
             },
             {
               "value": 1,
-              "condition": {"and":["controls.ice_protection.windowprobeheat eq 0","gear.gear.2.wow eq 1",{"or":["engines.1.state eq 3","engines.2.state eq 3"]},{"or":["systems.electrical.bus.ac_ess ge 110","systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
+              "condition": {"and":["controls.ice_protection.windowprobeheat eq 0","gear.gear.2.wow eq 1",{"or":["fg.engines.1.state eq 3","fg.engines.2.state eq 3"]},{"or":["systems.electrical.bus.ac_ess ge 110","systems.electrical.bus.ac_1 ge 110","systems.electrical.bus.ac_2 ge 110"]}]}
             }
           ]
         }

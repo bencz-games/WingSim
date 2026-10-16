@@ -117,6 +117,17 @@ public sealed class PropellerComponent : FlightComponent, ISlipstreamSource, ISt
             Publish();
     }
 
+    /// <inheritdoc/>
+    public override void Reset()
+    {
+        _omega = _ratedOmega;
+        _beta = _fixedPitch ? _def.Pitch.Fixed : _def.Pitch.LowPitchStop;
+        _integral = _lastErrorPct = 0;
+        _haveLastError = false;
+        _qDrive = _qAero = _thrust = _tipMach = _efficiency = 0;
+        _wake = default;
+    }
+
     /// <summary>Engines running: rated speed, blades on the low-pitch stop (or the fixed angle).</summary>
     public void StartRunning() => SetState(_def.RatedRpm, _fixedPitch ? _def.Pitch.Fixed : _def.Pitch.LowPitchStop);
 

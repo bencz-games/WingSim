@@ -33,6 +33,13 @@ public sealed class StallWarning : AircraftScript
         _margin = Context.DefineVar("warnings.stall_margin_deg", "deg", 0, "Warning onset AoA minus current AoA");
     }
 
+    /// <summary>A new flight: the warning (whose hysteresis reads its own state) off.</summary>
+    public override void OnReset()
+    {
+        _warning.Reset();
+        _margin.Reset();
+    }
+
     public override void OnSimulate(double dt)
     {
         double slats = Math.Clamp(_slat.Value / 18.0, 0, 1);

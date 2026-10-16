@@ -84,6 +84,12 @@ public sealed class ImportContext
     /// <summary>Counts of imported components by kind (JSBSim element or FlightGear rule), naming pass.</summary>
     public SortedDictionary<string, int> Components { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Bus names given by the property map's renames, by canonical path (<see cref="PropertyMapDocument.Renames"/>).</summary>
+    public Dictionary<string, string> Renames { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>String properties encoded as numbers, by canonical path (<see cref="PropertyMapDocument.Enumerations"/>).</summary>
+    public Dictionary<string, PropertyEnumeration> Enumerations { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Counts of constructs inside components (<c>&lt;test&gt;</c>, tables, function operations…).</summary>
     public SortedDictionary<string, int> Constructs { get; } = new(StringComparer.Ordinal);
 
@@ -107,7 +113,7 @@ public sealed class ImportContext
         }
         if (!Uses.TryGetValue(path.Canonical, out var use))
         {
-            use = new PropertyUse(path) { BusName = Namer.Name(path) };
+            use = new PropertyUse(path) { BusName = Renames.TryGetValue(path.Canonical, out string? renamed) ? renamed : Namer.Name(path) };
             Uses[path.Canonical] = use;
         }
         use.Spellings.Add((Jsbsim ? "j:" : "f:") + text);

@@ -210,7 +210,7 @@
             },
             {
               "value": 1,
-              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.hydraulic.switches.blue_elec_ovrd eq 1","controls.hydraulic.switches.blue_elec eq 1"]},{"or":["engines.1.state eq 3","engines.2.state eq 3"]}]}
+              "condition": {"and":["systems.electrical.bus.ac_1 ge 110",{"or":["controls.hydraulic.switches.blue_elec_ovrd eq 1","controls.hydraulic.switches.blue_elec eq 1"]},{"or":["fg.engines.1.state eq 3","fg.engines.2.state eq 3"]}]}
             },
             {
               "value": 1,
@@ -226,7 +226,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["fdm.gear.unit.1.wow eq 0","systems.electrical.bus.ac_1 ge 110","systems.electrical.relay.apu_glc.contact_pos eq 1",{"or":["engines.1.state ne 3","engines.2.state ne 3"]}]}
+              "condition": {"and":["fdm.gear.unit.1.wow eq 0","systems.electrical.bus.ac_1 ge 110","systems.electrical.relay.apu_glc.contact_pos eq 1",{"or":["fg.engines.1.state ne 3","fg.engines.2.state ne 3"]}]}
             }
           ]
         },
@@ -784,7 +784,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["systems.electrical.bus.dc_1 ge 25",{"or":["systems.hydraulic.relays.green_reservoir_overheat eq 1",{"and":["controls.hydraulic.switches.green_edp eq 1",{"or":["systems.hydraulic.relays.green_reservoir_low_qty_air_press_fault eq 1",{"and":["systems.hydraulic.sources.green_edp.output_psi le 1750","engines.1.state eq 3"]}]}]}]}]}
+              "condition": {"and":["systems.electrical.bus.dc_1 ge 25",{"or":["systems.hydraulic.relays.green_reservoir_overheat eq 1",{"and":["controls.hydraulic.switches.green_edp eq 1",{"or":["systems.hydraulic.relays.green_reservoir_low_qty_air_press_fault eq 1",{"and":["systems.hydraulic.sources.green_edp.output_psi le 1750","fg.engines.1.state eq 3"]}]}]}]}]}
             }
           ]
         },
@@ -796,7 +796,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["systems.hydraulic.relays.yellow_reservoir_overheat eq 1",{"and":["controls.hydraulic.switches.yellow_edp eq 1",{"or":["systems.hydraulic.relays.yellow_reservoir_low_qty_air_press_fault eq 1",{"and":["systems.hydraulic.sources.yellow_edp.output_psi le 1750","engines.2.state eq 3"]}]}]}]}]}
+              "condition": {"and":["systems.electrical.bus.dc_2 ge 25",{"or":["systems.hydraulic.relays.yellow_reservoir_overheat eq 1",{"and":["controls.hydraulic.switches.yellow_edp eq 1",{"or":["systems.hydraulic.relays.yellow_reservoir_low_qty_air_press_fault eq 1",{"and":["systems.hydraulic.sources.yellow_edp.output_psi le 1750","fg.engines.2.state eq 3"]}]}]}]}]}
             }
           ]
         },
@@ -808,7 +808,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["systems.hydraulic.relays.blue_reservoir_overheat eq 1","systems.failures.hydraulic.blue_elec_ovht eq 1",{"and":["controls.hydraulic.switches.blue_elec eq 1",{"or":["systems.hydraulic.relays.blue_reservoir_low_qty_switch eq 1","systems.failures.hydraulic.blue_reservoir_air_press_lo eq 1",{"and":["systems.hydraulic.sources.blue_elec.output_psi le 1450",{"or":["engines.1.state eq 3","engines.2.state eq 3","controls.hydraulic.switches.blue_elec_ovrd eq 1"]}]}]}]}]}
+              "condition": {"or":["systems.hydraulic.relays.blue_reservoir_overheat eq 1","systems.failures.hydraulic.blue_elec_ovht eq 1",{"and":["controls.hydraulic.switches.blue_elec eq 1",{"or":["systems.hydraulic.relays.blue_reservoir_low_qty_switch eq 1","systems.failures.hydraulic.blue_reservoir_air_press_lo eq 1",{"and":["systems.hydraulic.sources.blue_elec.output_psi le 1450",{"or":["fg.engines.1.state eq 3","fg.engines.2.state eq 3","controls.hydraulic.switches.blue_elec_ovrd eq 1"]}]}]}]}]}
             }
           ]
         },

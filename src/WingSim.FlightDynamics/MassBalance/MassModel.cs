@@ -130,6 +130,12 @@ public sealed class MassModel
             bus.Register($"fuel.{t.Name}.unusable_kg", "kg", Math.Max(0, t.Unusable), "mass", "Fuel below the pump inlets, never delivered");
         }
         _payloadVars = _def.Payload.Select(p => bus.Register($"payload.{p.Name}.kg", "kg", p.Mass, "mass")).ToArray();
+        // The fixed parts of the weight and balance, for package systems that compute their own CG figures (the A320's
+        // imported graph: zero-fuel CG from the empty mass and the payload stations, FlightGear's inertia/pointmass).
+        foreach (var p in _def.Payload)
+            bus.Register($"payload.{p.Name}.x_m", "m", p.Position[0], "mass", "Body x of the payload station (datum, forward positive)");
+        bus.Register("mass.empty_kg", "kg", _def.EmptyMass, "mass", "Operating empty mass");
+        bus.Register("mass.empty_cg_x_m", "m", _def.EmptyCg[0], "mass", "Body x of the operating empty CG (datum, forward positive)");
         _pumpVars = _pumpNames.Select(n => bus.Register(n, "bool", 1)).ToArray();
         if (!string.IsNullOrEmpty(_def.CrossfeedVar))
             _crossfeed = bus.Register(_def.CrossfeedVar, "bool", 0);
@@ -354,6 +360,27 @@ public sealed class MassModel
             _bus[_imbalanceLimit[k]] = status.Limit;
             _bus[_imbalanceExceeded[k]] = status.Exceeded ? 1 : 0;
         }
+    }
+
+    /// <summary>
+    /// A new flight: mass, CG and inertia recomputed at the current contents (the rebuild point of the burn, which only
+    /// rebuilds every few kilograms, starts where a new model starts) and published.
+    /// </summary>
+    public void ResetDynamics()
+    {
+        if (_bus is null)
+        {
+            Rebuild();
+            return;
+        }
+        // The load on the bus is the new flight's (the host wrote its start state before the placement).
+        for (int i = 0; i < _fuel.Length; i++)
+            _fuel[i] = Math.Clamp(_bus[_fuelVars[i]], 0, _def.Tanks[i].Capacity);
+        for (int i = 0; i < _payload.Length; i++)
+            _payload[i] = Math.Max(0, _bus[_payloadVars[i]]);
+        Rebuild();
+        Publish();
+        UpdateFeedPressure();
     }
 
     /// <summary>Recomputes mass, CG and inertia (allocation-free: runs during flight as fuel burns).</summary>

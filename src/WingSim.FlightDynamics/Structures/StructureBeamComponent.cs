@@ -74,6 +74,7 @@ public sealed class StructureBeamComponent : FlightComponent
     private VarHandle[] _tip = [], _tipGround = [], _tipTwist = [], _rootMoment = [], _ratio = [], _mode1 = [];
 
     private Vec3d _previousOmega;
+    private double[] _bindFuel = [], _bindTotal = [];
     private bool _hasPreviousOmega;
 
     public StructureBeamComponent(StructureBeamDefinition def) : base(def.Name)
@@ -197,11 +198,31 @@ public sealed class StructureBeamComponent : FlightComponent
         }
 
         // Initial fuel (the mass model registers its tanks first, so the bus holds their initial load).
+        _bindFuel = new double[n * Math.Max(_bays, 1)];
+        _bindTotal = new double[n];
         for (int s = 0; s < n; s++)
-            _sides[s].SetFuel(ReadFuel(s, out double total), total);
+        {
+            ReadFuel(s, out double total).CopyTo(_bindFuel.AsSpan(s * Math.Max(_bays, 1)));
+            _bindTotal[s] = total;
+            _sides[s].SetFuel(_bindFuel.AsSpan(s * Math.Max(_bays, 1), _bays), total);
+        }
         foreach (var side in _sides)
             side.CaptureGroundReference();
         ComputeEnvelope();
+    }
+
+    /// <summary>
+    /// A new flight: each side's beam rebuilt for the fuel it was bound with (a new aircraft's modal basis, which the next
+    /// step rebuilds for the fuel on board exactly as a new aircraft's first step does), no modal state, the envelope and
+    /// the divergence guard recomputed, no previous body rate.
+    /// </summary>
+    public override void Reset()
+    {
+        for (int s = 0; s < _sides.Length; s++)
+            _sides[s].Reset(_bindFuel.AsSpan(s * Math.Max(_bays, 1), _bays), _bindTotal[s]);
+        ComputeEnvelope();
+        _previousOmega = Vec3d.Zero;
+        _hasPreviousOmega = false;
     }
 
     public override void AddLoads(in LoadContext ctx, ref Wrench loads, bool isFirstStage)

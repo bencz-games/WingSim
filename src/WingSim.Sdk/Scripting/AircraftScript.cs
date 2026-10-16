@@ -56,6 +56,12 @@ public readonly struct VarRef
         set => _bus[Handle] = value;
     }
 
+    /// <summary>
+    /// Puts the variable back to the initial value its producer declared (<see cref="IAircraftContext.DefineVar"/>): the
+    /// position of an actuator or the state of an output on a freshly loaded aircraft, for <see cref="AircraftScript.OnReset"/>.
+    /// </summary>
+    public void Reset() => _bus[Handle] = _bus.Variables[Handle.Index].Initial;
+
     /// <summary>The value as a switch: reads true from 0.5 up; writes 1 or 0.</summary>
     public bool AsBool
     {

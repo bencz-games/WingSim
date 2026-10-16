@@ -447,7 +447,7 @@ public sealed partial class SystemGraph
     private void SetOutput(VariableBus bus, in Block b, double value)
     {
         for (int i = b.Out; i < b.Out + b.OutCount; i++)
-            _v[_outs[i]] = value;
+            Store(_outs[i], value);
     }
 
     /// <summary>FGFCSComponent::Clip.</summary>
@@ -847,7 +847,7 @@ public sealed partial class SystemGraph
                 int quantized = (int)(portion / granularity);
                 output = quantized * granularity + min;
                 if (b.A2 >= 0)
-                    _v[b.A2] = quantized;
+                    Store(b.A2, quantized);
             }
             st[s + SOutput] = Clip(bus, b, output);
         }
@@ -975,7 +975,7 @@ public sealed partial class SystemGraph
         int[] targets = data.Targets[c];
         int[] values = data.Values[c];
         for (int i = 0; i < targets.Length; i++)
-            _v[targets[i]] = P(bus, values[i]);
+            Store(targets[i], P(bus, values[i]));
     }
 
     /// <summary>FGWaypoint::Run on the WGS-84 ellipsoid (Vincenty's inverse; JSBSim uses GeographicLib, agreeing to well under a millimetre).</summary>

@@ -34,6 +34,8 @@ public sealed class FlightDynamicsModel : IForceModel
     private Vec3d _lastSpecificForceBody;
     private readonly Sensors.SensorFrame? _sensorFrame;
     private RigidBodyState _stepStartState;
+    private VariableBus? _bus;
+    private int[] _ownedOutputs = [];
 
     /// <summary>Builds the components from a parsed document and links the ones that read each other.</summary>
     public FlightDynamicsModel(FlightModelDocument document, ComponentRegistry registry)
@@ -80,6 +82,30 @@ public sealed class FlightDynamicsModel : IForceModel
     {
         foreach (var component in _components)
             component.Repair();
+    }
+
+    /// <summary>
+    /// A new flight (JSBSim <c>FGFDMExec::ResetToInitialConditions</c>): every component's dynamic state, the mass model's
+    /// rebuild point, the wind coupling's filters and the air data history back to a just-created flight model, so a
+    /// placed aircraft flies bit for bit as a new one (research 14 A0 §5.2, FECHA 1.6).
+    /// </summary>
+    public void Reset()
+    {
+        // The outputs first: a new model's components read each other's outputs (weight on wheels, flaps, gear) at its
+        // first step as they were registered, before anyone has published.
+        if (_bus is not null)
+        {
+            foreach (int index in _ownedOutputs)
+                _bus[new VarHandle(index)] = _bus.Variables[index].Initial;
+        }
+        foreach (var component in _components)
+            component.Reset();
+        Mass.ResetDynamics();
+        _atmosphere.Reset();
+        _airData.Reset();
+        _sensorFrame?.Reset();
+        _lastSpecificForceBody = Vec3d.Zero;
+        _stepStartState = default;
     }
 
     /// <summary>Source of the immutable weather snapshot read at each step boundary (may be shared).</summary>
@@ -139,11 +165,16 @@ public sealed class FlightDynamicsModel : IForceModel
     /// <summary>Registers every output and resolves every input on the aircraft's bus (before it is frozen).</summary>
     public void Bind(VariableBus bus)
     {
+        _bus = bus;
         Mass.Bind(bus);
         foreach (var c in _components)
             c.Bind(bus);
         _airData.Bind(bus);
         _atmosphere.Bind(bus);
+        // The variables the components, the air data and the weather coupling own (their outputs and the failures they
+        // register). The mass model's are the load the host sets before a placement, and stay.
+        var owners = new HashSet<string>(_components.Select(c => c.Name), StringComparer.Ordinal) { "airdata" };
+        _ownedOutputs = [.. bus.Variables.Select((v, i) => (v, i)).Where(p => owners.Contains(p.v.Owner)).Select(p => p.i)];
     }
 
     /// <summary>

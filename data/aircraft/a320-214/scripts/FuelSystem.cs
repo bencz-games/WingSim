@@ -29,7 +29,10 @@ namespace A320;
 /// Electrical power to the pumps and valves is assumed available: the A320's electrical network is imported
 /// (<c>systems/a320-electrical.json</c>) but not yet driven (workstream A3). It also feeds the imported systems graph the
 /// fuel inputs FlightGear's core and Nasal produced (<c>systems/IMPORT.md</c>): tank levels in kg, US gallons, lb and
-/// fractions, the panel pushbuttons, the pump failures, the 2-minute centre pump command, the fuel used and its offsets.
+/// fractions, the panel pushbuttons, the pump failures, the 2-minute centre pump command, the fuel used and its offsets,
+/// and the fuel in FlightGear's engine and APU pipe tanks (JSBSim tanks 6–8), on which the graph's ignition decides whether
+/// an engine can run (its <c>fg.engines.N.state</c>, FlightGear's engine state, which the hydraulic, pneumatic, fuel and
+/// warning logic read).
 /// </summary>
 public sealed class FuelSystem : AircraftScript
 {
@@ -46,8 +49,11 @@ public sealed class FuelSystem : AircraftScript
     private const double RefuelDetectKg = 1;          // a tank gaining this much between steps was refuelled
     private const double KgPerUsGallon = 3.785411784 * 0.785; // the package's fuel density, 0.785 kg/L
     private const double LbPerKg = 2.2046226218487757;
-    // engines.N.state is not read: the imported ignition graph (a320-ignition.json) writes FlightGear's own engine state into
-    // that same variable each step. The turbofan's running and starter flags are WingSim's alone.
+    // The engine and APU fuel pipes of FlightGear's JSBSim model (tanks 6, 7 and 8, 10 lb each, FDE/A320-200-CFM.xml): the
+    // imported graph fills them at its own flow rate (a320-fuel.json, eng-N-flow-rate, from the pumps and valves) and its
+    // ignition logic runs an engine only while its pipe holds fuel (a320-ignition.json can-run-N).
+    private const double PipeCapacityLb = 10;
+    private static readonly int[] PipeTanks = [6, 7, 8];
 
     // Tanks in FlightGear's order (tank[0..4]: left outer, left inner, centre, right inner, right outer).
     private static readonly string[] TankNames = ["left_outer", "left_inner", "center", "right_inner", "right_outer"];
@@ -77,6 +83,8 @@ public sealed class FuelSystem : AircraftScript
     private VarRef _contentsLbs2, _contentsLbs3, _contentsLbs4;
     private VarRef _fgUsed1, _fgUsed2, _fgOffsetLeft, _fgOffsetRight, _fgCtrCmd;
     private VarRef _fgFailL1, _fgFailL2, _fgFailCtr1, _fgFailCtr2, _fgFailR1, _fgFailR2;
+    private readonly VarRef[] _pipeContents = new VarRef[3], _pipeFlow = new VarRef[3];
+    private readonly double[] _pipeLb = new double[3];
 
     private double _startTimer, _centreLowTimer;
     private bool _transferLatched;
@@ -160,6 +168,12 @@ public sealed class FuelSystem : AircraftScript
         _fgFailCtr2 = Context.DefineVar("systems.failures.fuel.center_tank_pump_2", "bool", 0);
         _fgFailR1 = Context.DefineVar("systems.failures.fuel.right_tank_pump_1", "bool", 0);
         _fgFailR2 = Context.DefineVar("systems.failures.fuel.right_tank_pump_2", "bool", 0);
+        for (int i = 0; i < PipeTanks.Length; i++)
+        {
+            _pipeContents[i] = Context.DefineVar($"fdm.propulsion.tank.{PipeTanks[i]}.contents_lbs", "lbs", PipeCapacityLb,
+                "Fuel in FlightGear's engine/APU pipe tank (imported graph): filled at the graph's flow, drained by the engine");
+            _pipeFlow[i] = Context.GetVar($"fdm.propulsion.tank.{PipeTanks[i]}.external_flow_rate_pps");
+        }
         // No refuelling panel yet: the refuel inputs of the graph stay at FlightGear's idle values.
         Context.DefineVar("systems.fuel.refuel.refuelling", "bool", 0, "Refuelling in progress (none in flight)");
         Context.DefineVar("systems.fuel.refuel.left_valve", "bool", 0);
@@ -188,6 +202,10 @@ public sealed class FuelSystem : AircraftScript
         _innerFull[0] = _innerFull[1] = false;
         _xferValveL.Value = _xferValveR.Value = 0;
         _xfeedValve.Value = _xfeedSwitch.AsBool ? 1 : 0;
+        // The pipes of a new flight are primed: fuel stays in the lines between flights (JSBSim's FDM file starts them
+        // empty, which only FlightGear's own start sequence refills).
+        for (int i = 0; i < _pipeLb.Length; i++)
+            _pipeContents[i].Value = _pipeLb[i] = PipeCapacityLb;
     }
 
     public override void OnSimulate(double dt)
@@ -224,7 +242,28 @@ public sealed class FuelSystem : AircraftScript
         double rightWing = _tank[RightOuter].Value + _tank[RightInner].Value;
         _modeFault.AsBool = _modeSel.AsBool && _tank[Centre].Value >= 250 && (leftWing < 5000 || rightWing < 5000);
         _imbalanceWarning.AsBool = _imbalanceInner.AsBool || _imbalanceOuter.AsBool;
+        Pipes(dt);
         PublishGraphInputs();
+    }
+
+    /// <summary>
+    /// FlightGear's pipe tanks as JSBSim's FGTank integrates them: the graph's external flow in, the consumer's fuel flow out,
+    /// within 0 … 10 lb. Engine 1 draws from tank 6, engine 2 from tank 7; the APU (tank 8) has no consumer until it is
+    /// modelled (P1.2).
+    /// </summary>
+    private void Pipes(double dt)
+    {
+        for (int i = 0; i < _pipeLb.Length; i++)
+        {
+            double burnLbPerSecond = i switch
+            {
+                0 => Math.Max(0, _ff1.Value) * LbPerKg / 3600,
+                1 => Math.Max(0, _ff2.Value) * LbPerKg / 3600,
+                _ => 0,
+            };
+            _pipeLb[i] = Math.Clamp(_pipeLb[i] + (_pipeFlow[i].Value - burnLbPerSecond) * dt, 0, PipeCapacityLb);
+            _pipeContents[i].Value = _pipeLb[i];
+        }
     }
 
     /// <summary>Fuel used per engine, the FU reset at each engine start and the 2-minute centre pump command.</summary>

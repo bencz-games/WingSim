@@ -125,7 +125,7 @@
             },
             {
               "value": 0,
-              "condition": {"and":["systems.ignition.cutoff_1 eq 1","engines.1.state ge 2"]}
+              "condition": {"and":["systems.ignition.cutoff_1 eq 1","fg.engines.1.state ge 2"]}
             }
           ]
         },
@@ -248,7 +248,7 @@
         {
           "op": "switch",
           "name": "/systems/ignition/state-1",
-          "out": ["engines.1.state","systems.ignition.state_1"],
+          "out": ["fg.engines.1.state","systems.ignition.state_1"],
           "default": 0,
           "tests": [
             {
@@ -301,7 +301,7 @@
             },
             {
               "value": 0,
-              "condition": {"and":["systems.ignition.cutoff_2 eq 1","engines.2.state ge 2"]}
+              "condition": {"and":["systems.ignition.cutoff_2 eq 1","fg.engines.2.state ge 2"]}
             }
           ]
         },
@@ -424,7 +424,7 @@
         {
           "op": "switch",
           "name": "/systems/ignition/state-2",
-          "out": ["engines.2.state","systems.ignition.state_2"],
+          "out": ["fg.engines.2.state","systems.ignition.state_2"],
           "default": 0,
           "tests": [
             {

@@ -33,6 +33,49 @@ public sealed class SystemInterfaceDocument
 
     /// <summary>Variables without a producer yet, with their declared value.</summary>
     public List<PendingInput> Pending { get; set; } = [];
+
+    /// <summary>
+    /// Graph variables whose source node is an integer or a boolean (FlightGear's <c>type="int"</c>, <c>"long"</c> or
+    /// <c>"bool"</c>): every write converts the value as <c>SGPropertyNode::setDoubleValue</c> does (truncation toward
+    /// zero, or 0/1), where the bus otherwise keeps the double. Null: none.
+    /// </summary>
+    public List<VariableType>? Types { get; set; }
+
+    /// <summary>
+    /// String properties of the source, carried on the bus as numbers: each string a declared code. The graph compares
+    /// codes where the source compared strings; the producers (the C# rewrite of the Nasal that wrote the string) write
+    /// the code. Null: none.
+    /// </summary>
+    public List<Enumeration>? Enumerations { get; set; }
+}
+
+/// <summary>The value type of a graph variable's source node.</summary>
+public sealed class VariableType
+{
+    /// <summary>Variable.</summary>
+    public string Var { get; set; } = "";
+
+    /// <summary><c>int</c>, <c>long</c> or <c>bool</c>.</summary>
+    public string Type { get; set; } = "";
+
+    /// <summary>The source property path.</summary>
+    public string? Source { get; set; }
+}
+
+/// <summary>A string property encoded as numbers.</summary>
+public sealed class Enumeration
+{
+    /// <summary>Variable.</summary>
+    public string Var { get; set; } = "";
+
+    /// <summary>The strings and their codes (0 is the empty string, the value of an unset node).</summary>
+    public Dictionary<string, double> Values { get; set; } = [];
+
+    /// <summary>The source property path.</summary>
+    public string? Source { get; set; }
+
+    /// <summary>Who writes the strings and where the list comes from.</summary>
+    public string? Note { get; set; }
 }
 
 /// <summary>An affine copy between a graph variable and a WingSim variable: <c>target = source × scale + offset</c>.</summary>

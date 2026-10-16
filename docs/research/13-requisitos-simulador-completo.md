@@ -686,7 +686,7 @@ Critérios de aceite:
 | Interpolação de campos | ✅ | transições de clima |
 | Resolução variável | ✅ | terreno CDLOD; campo 4D no B1 |
 | Descontinuidades, limites físicos | ✅ | |
-| Reprodutibilidade | ✅ | repetição bit a bit testada na A0 (`DeterminismTests`) |
+| Reprodutibilidade | ✅ | repetição bit a bit testada na A0 (`DeterminismTests`); desde a FECHA 1.6 (2026-10-16) também depois de um reset: o avião colocado de novo voa bit a bit como um novo (737 e A320) |
 
 ## 23. Arquitetura
 
@@ -757,7 +757,7 @@ de uso ficam em `data/cache`).
 | Carregamento progressivo | ✅ | |
 | Precisão numérica | ✅ | `double` no estado, `float` só na borda do render |
 | Logs de forças, momentos, ambiente | 🟡 | `AeroProbe`, `--trace`; falta o gravador |
-| Repetir exatamente um cenário | ✅ | A0: repetição bit a bit (`DeterminismTests`) |
+| Repetir exatamente um cenário | ✅ | A0: repetição bit a bit (`DeterminismTests`); FECHA 1.6: também depois de um reset do mesmo avião |
 | Múltiplas aeronaves | 🟡 | `AircraftEntity` por aeronave, mas os acompanhantes no pátio são estáticos (`--parked`); tráfego simulado 🔴 |
 | Fidelidade por módulo | 🟡 | presets gráficos ✅; física sem níveis (desnecessário enquanto cabe no orçamento) |
 | Custo computacional monitorado | ✅ GPU / 🟡 CPU | |

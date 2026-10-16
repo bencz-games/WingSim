@@ -13,14 +13,14 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 | JSBSim components not imported | 0 |
 | switch tests ignored (as JSBSim ignores them) | 0 |
 | FlightGear rule files (with rules) | 12 of 12 listed |
-| FlightGear rules imported | 497 |
-| FlightGear rules not imported | 4 |
+| FlightGear rules imported | 501 |
+| FlightGear rules not imported | 0 |
 | non-rule elements in rule files (instruments, recorder) | 0 |
-| distinct properties | 3 653 |
-| inputs from WingSim (map) | 54 |
+| distinct properties | 3 656 |
+| inputs from WingSim (map) | 69 |
 | exports to WingSim (map) | 4 |
-| pending inputs (no producer yet) | 710 |
-| of which written by Nasal | 416 |
+| pending inputs (no producer yet) | 694 |
+| of which written by Nasal | 411 |
 | graph writes into JSBSim physics subtrees | 28 |
 | errors | 0 |
 
@@ -54,9 +54,9 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 | `Systems/a320-draims.xml` | jsbsim | 1 | 3 | 0 |
 | `Systems/a320-cockpit.xml` | jsbsim | 2 | 123 | 0 |
 | `Systems/a320-fbw-rules.xml` | fg-rules | 1 | 1 | 0 |
-| `Systems/fmgc-drivers.xml` | fg-rules | 1 | 49 | 3 |
+| `Systems/fmgc-drivers.xml` | fg-rules | 1 | 52 | 0 |
 | `Systems/fmgc-roll-yaw.xml` | fg-rules | 1 | 13 | 1 |
-| `Systems/fmgc-pitch.xml` | fg-rules | 1 | 27 | 1 |
+| `Systems/fmgc-pitch.xml` | fg-rules | 1 | 28 | 0 |
 | `Systems/fmgc-thrust.xml` | fg-rules | 1 | 11 | 0 |
 | `Systems/core-rules.xml` | fg-rules | 1 | 73 | 0 |
 | `Systems/upper-ecam.xml` | fg-rules | 1 | 8 | 0 |
@@ -75,9 +75,9 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 | `fcs_function` | 362 |
 | `fg:filter:derivative` | 3 |
 | `fg:filter:exponential` | 18 |
-| `fg:filter:gain` | 314 |
+| `fg:filter:gain` | 316 |
 | `fg:filter:moving-average` | 2 |
-| `fg:filter:noise-spike` | 22 |
+| `fg:filter:noise-spike` | 24 |
 | `fg:flipflop` | 107 |
 | `fg:logic` | 13 |
 | `fg:pi-simple-controller` | 2 |
@@ -100,32 +100,33 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 |---|---|
 | `clipto` | 92 |
 | `default` | 1 260 |
-| `fg-expr:abs` | 10 |
+| `fg-expr:abs` | 12 |
 | `fg-expr:asin` | 2 |
 | `fg-expr:atan2` | 1 |
 | `fg-expr:cos` | 5 |
 | `fg-expr:deg2rad` | 6 |
 | `fg-expr:dif` | 8 |
-| `fg-expr:difference` | 18 |
+| `fg-expr:difference` | 24 |
 | `fg-expr:div` | 20 |
 | `fg-expr:floor` | 13 |
-| `fg-expr:max` | 12 |
-| `fg-expr:min` | 6 |
+| `fg-expr:max` | 16 |
+| `fg-expr:min` | 10 |
 | `fg-expr:pow` | 2 |
-| `fg-expr:product` | 62 |
-| `fg-expr:property` | 393 |
+| `fg-expr:product` | 72 |
+| `fg-expr:property` | 421 |
 | `fg-expr:rad2deg` | 3 |
 | `fg-expr:sin` | 3 |
 | `fg-expr:sqrt` | 1 |
-| `fg-expr:sum` | 30 |
+| `fg-expr:sum` | 34 |
 | `fg-expr:table` | 251 |
-| `fg-expr:value` | 75 |
+| `fg-expr:value` | 83 |
 | `fg:bool-comparison` | 5 |
-| `fg:condition` | 461 |
+| `fg:condition` | 465 |
 | `fg:enable` | 21 |
-| `fg:expression` | 297 |
-| `fg:input` | 604 |
-| `fg:int-comparison` | 90 |
+| `fg:enum-comparison` | 4 |
+| `fg:expression` | 305 |
+| `fg:input` | 614 |
+| `fg:int-comparison` | 92 |
 | `fg:update-interval-secs` | 46 |
 | `fn:abs` | 10 |
 | `fn:and` | 5 |
@@ -173,7 +174,6 @@ Licence of the source and of these derived files: **GPL-2.0-only** (version 2 on
 | Construct | Count | Example |
 |---|---|---|
 | `quantization/name` | 34 | `Systems/a320-adr.xml` ADR Inputs//systems/navigation/probes/aoa-1: quantisation name '/systems/navigation/adr/output/aoa-1' contains a slash: JSBSim does not tie it, so nothing writes it |
-| `comparison/string` | 4 | `Systems/fmgc-drivers.xml` Flch Knots Rate Command: comparison with the string 'T/O CLB' — rule not imported |
 | `switch/defualt` | 3 | `Systems/a320-fwc.xml` ECAM//ECAM/warnings/logic/wing-anti-ice-flipflop-set-input: <defualt> in a switch is ignored by JSBSim (default 0) |
 | `pid/type` | 1 | `Systems/fmgc-roll-yaw.xml` IT-CONTROLLER: Align Roll: <type> on a controller is not read by FlightGear |
 
@@ -215,6 +215,21 @@ Inputs (the property is computed from the WingSim variable before every step):
 | `/fdm/jsbsim/gear/unit/WOW` | `fdm.gear.unit.1.wow` | `gear.nose.wow` | 1 | 0 |
 | `/fdm/jsbsim/gear/unit[1]/WOW` | `fdm.gear.unit.2.wow` | `gear.main.L.wow` | 1 | 0 |
 | `/fdm/jsbsim/gear/unit[2]/WOW` | `fdm.gear.unit.3.wow` | `gear.main.R.wow` | 1 | 0 |
+| `/fdm/jsbsim/inertia/cg-x-in` | `fdm.inertia.cg_x_in` | `mass.cg_x_m` | -39.37007874015748 | -742.2303149606299 |
+| `/fdm/jsbsim/inertia/empty-weight-lbs` | `fdm.inertia.empty_weight_lbs` | `mass.empty_kg` | 2.2046226218487757 | 0 |
+| `/fdm/jsbsim/inertia/empty-weight-x-in` | `fdm.inertia.empty_weight_x_in` | `mass.empty_cg_x_m` | -39.37007874015748 | -742.2303149606299 |
+| `/fdm/jsbsim/inertia/pointmass-location-X-inches` | `fdm.inertia.pointmass_location_x_inches.1` | `payload.cabin_fwd.x_m` | -39.37007874015748 | -742.2303149606299 |
+| `/fdm/jsbsim/inertia/pointmass-location-X-inches[1]` | `fdm.inertia.pointmass_location_x_inches.2` | `payload.cabin_mid.x_m` | -39.37007874015748 | -742.2303149606299 |
+| `/fdm/jsbsim/inertia/pointmass-location-X-inches[2]` | `fdm.inertia.pointmass_location_x_inches.3` | `payload.cabin_aft.x_m` | -39.37007874015748 | -742.2303149606299 |
+| `/fdm/jsbsim/inertia/pointmass-location-X-inches[3]` | `fdm.inertia.pointmass_location_x_inches.4` | `payload.cargo_fwd.x_m` | -39.37007874015748 | -742.2303149606299 |
+| `/fdm/jsbsim/inertia/pointmass-location-X-inches[4]` | `fdm.inertia.pointmass_location_x_inches.5` | `payload.cargo_aft.x_m` | -39.37007874015748 | -742.2303149606299 |
+| `/fdm/jsbsim/inertia/pointmass-location-X-inches[5]` | `fdm.inertia.pointmass_location_x_inches.6` | `payload.cargo_bulk.x_m` | -39.37007874015748 | -742.2303149606299 |
+| `/fdm/jsbsim/inertia/pointmass-weight-lbs` | `fdm.inertia.pointmass_weight_lbs.1` | `payload.cabin_fwd.kg` | 2.2046226218487757 | 0 |
+| `/fdm/jsbsim/inertia/pointmass-weight-lbs[1]` | `fdm.inertia.pointmass_weight_lbs.2` | `payload.cabin_mid.kg` | 2.2046226218487757 | 0 |
+| `/fdm/jsbsim/inertia/pointmass-weight-lbs[2]` | `fdm.inertia.pointmass_weight_lbs.3` | `payload.cabin_aft.kg` | 2.2046226218487757 | 0 |
+| `/fdm/jsbsim/inertia/pointmass-weight-lbs[3]` | `fdm.inertia.pointmass_weight_lbs.4` | `payload.cargo_fwd.kg` | 2.2046226218487757 | 0 |
+| `/fdm/jsbsim/inertia/pointmass-weight-lbs[4]` | `fdm.inertia.pointmass_weight_lbs.5` | `payload.cargo_aft.kg` | 2.2046226218487757 | 0 |
+| `/fdm/jsbsim/inertia/pointmass-weight-lbs[5]` | `fdm.inertia.pointmass_weight_lbs.6` | `payload.cargo_bulk.kg` | 2.2046226218487757 | 0 |
 | `/fdm/jsbsim/inertia/weight-lbs` | `fdm.inertia.weight_lbs` | `mass.total_kg` | 2.2046226218487757 | 0 |
 | `/fdm/jsbsim/velocities/mach` | `fdm.velocities.mach` | `airdata.mach` | 1 | 0 |
 | `/fdm/jsbsim/velocities/p-rad_sec` | `fdm.velocities.p_rad_sec` | `motion.p_dps` | 0.017453292519943295 | 0 |
@@ -246,6 +261,14 @@ Exports (the WingSim variable is computed from the property after every step):
 | `/systems/hydraulic/sources/rat/door-position` | `systems.hydraulic.sources.rat.door_position` | `hydraulic.rat.door_position` | 1 | 0 |
 | `/systems/hydraulic/sources/rat/position` | `systems.hydraulic.sources.rat.position` | `hydraulic.rat.position` | 1 | 0 |
 | `/systems/hydraulic/sources/rat/rat-speed-rpm` | `systems.hydraulic.sources.rat.rat_speed_rpm` | `hydraulic.rat.rpm` | 1 | 0 |
+
+Renamed (the mechanical bus name is a variable of another WingSim producer, which the graph would overwrite):
+
+| Property | Bus variable | Why |
+|---|---|---|
+| `/engines/engine[0]/state` | `fg.engines.1.state` | FlightGear A320 ignition state (0 off, 1 crank, 2 start, 3 run, Systems/a320-ignition.xml); engines.1.state is the turbofan's TurbofanState |
+| `/engines/engine[1]/state` | `fg.engines.2.state` | as engine 1; engines.2.state is the turbofan's TurbofanState |
+| `/controls/gear/lever` | `fg.controls.gear.lever` | the gear logic's lever (0 up, 1 down) computed from /controls/gear/lever-cockpit; controls.gear.lever is WingSim's cockpit lever, the map's input of lever-cockpit |
 
 Graph writes into JSBSim's physics subtrees (in FlightGear the FDM reads them; in WingSim the graph keeps them as
 `fdm.*` variables that the physics does not read until the property map exports them):
@@ -288,12 +311,12 @@ FlightGear initial value until a C# script produces it (`interface.json` `pendin
 
 | Writer | Count |
 |---|---|
-| nasal | 416 |
+| nasal | 411 |
 | cockpit | 116 |
-| fg-core | 56 |
 | fg-instrument | 55 |
+| fg-core | 47 |
 | fg-config | 31 |
-| none | 22 |
+| none | 20 |
 | nasal-read | 12 |
 | constant | 1 |
 | xml | 1 |
@@ -313,19 +336,19 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | A3/A4 · ADIRS | `Nasal/Systems/ADIRS/ADR.nas` | 23 | `/controls/navigation/adirscp/lights/adr-1-fault`, `/controls/navigation/adirscp/lights/adr-1-off`, `/controls/navigation/adirscp/lights/adr-2-fault`, `/controls/navigation/adirscp/lights/adr-2-off` |
 | A3 · fuel | `Nasal/Systems/fuel.nas` | 23 | `/consumables/fuel/tank[1]/level-norm`, `/consumables/fuel/tank[3]/level-norm`, `/controls/fuel/switches/center-mode`, `/controls/fuel/switches/crossfeed` |
 | A3 · fire protection | `Nasal/Systems/fire.nas` | 14 | `/controls/OH/protectors/aftdisch`, `/controls/OH/protectors/fwddisch`, `/controls/apu/fire-btn`, `/controls/engines/engine/fire-btn` |
-| A3 · -set.xml initialisation | `A320-main.xml` | 9 | `/controls/lighting/dome-norm`, `/fdm/jsbsim/inertia/pointmass-weight-lbs`, `/fdm/jsbsim/inertia/pointmass-weight-lbs[1]`, `/fdm/jsbsim/inertia/pointmass-weight-lbs[2]` |
 | A3 · APU | `Nasal/Systems/APU.nas` | 8 | `/controls/apu/fire-btn`, `/controls/apu/master`, `/controls/pneumatics/switches/apu`, `/systems/apu/available` |
 | A3 · brakes (BSCU, autobrake) | `Nasal/Systems/brakesystem.nas` | 8 | `/controls/autobrake/active`, `/controls/autobrake/decel-rate`, `/controls/autobrake/mode`, `/controls/gear/brake-fans` |
 | A3 · FADEC (script Fadec) | `Nasal/Systems/fadec-common.nas` | 6 | `/systems/fadec/eng-out`, `/systems/fadec/limit/flex-active`, `/systems/fadec/limit/flex-temp`, `/systems/fadec/reverse-1/engage` |
 | A3 · aircraft core (initialisation, options) | `Nasal/core.nas` | 6 | `/controls/switches/terr_on_nd_l`, `/controls/switches/terr_on_nd_r`, `/engines/engine/oil-qt-actual`, `/engines/engine[1]/oil-qt-actual` |
 | A3/E3 · cockpit panels | `Nasal/Panels/draims.nas` | 4 | `/controls/atc/abv-blw`, `/controls/atc/mode-knob`, `/controls/atc/system-knob`, `/controls/atc/thrt-all` |
+| A3 · -set.xml initialisation | `A320-main.xml` | 3 | `/controls/lighting/dome-norm`, `/options/model-options/sharklet`, `/services/chocks/enable` |
 | A3/E3 · cockpit panels | `Nasal/Panels/SwitchingPanel.nas` | 3 | `/controls/navigation/switching/air-data`, `/controls/navigation/switching/att-hdg`, `/controls/navigation/switching/audio` |
 | A3/E3 · cockpit panels | `Nasal/Panels/rmp.nas` | 2 | `/controls/radio/rmp/on`, `/controls/radio/rmp[1]/on` |
 | A3/E1 · cockpit buttons | `Nasal/buttons.nas` | 2 | `/controls/switches/emerCallLtC`, `/controls/switches/emerCallLtO` |
 | A3 · engines (start, ignition) | `Nasal/Systems/engines.nas` | 1 | `/controls/ignition/start-sw` |
 | A2 · initial values (constants) | `Nasal/property-tree-setup.nas` | 57 | `/ECAM/warning-phase`, `/accelerations/pilot-gdamped`, `/controls/engines/engine/fire-btn`, `/controls/engines/engine[1]/fire-btn` |
 | A5 · FMGC | `Nasal/FMGC/FMGC-b.nas` | 36 | `/controls/flight/aileron[1]`, `/controls/flight/elevator[1]`, `/controls/flight/rudder[1]`, `/it-autoflight/custom/show-hdg` |
-| A5 · FMGC | `Nasal/FMGC/FMGC.nas` | 14 | `/FMGC/internal/cost-index`, `/FMGC/internal/lw`, `/FMGC/internal/phase`, `/FMGC/internal/tow` |
+| A5 · FMGC | `Nasal/FMGC/FMGC.nas` | 15 | `/FMGC/internal/cost-index`, `/FMGC/internal/lw`, `/FMGC/internal/phase`, `/FMGC/internal/tow` |
 | A5 · FMGC | `Nasal/FMGC/FCU.nas` | 7 | `/FMGC/FCU-working`, `/FMGC/active-fmgc-channel`, `/instrumentation/pfd/logic/autoland/ap-disc-ft`, `/it-autoflight/config/altitude-dial-mode` |
 | A5 · MCDU | `Nasal/MCDU/MCDU.nas` | 4 | `/FMGC/internal/accel-agl-ft`, `/FMGC/internal/baro`, `/FMGC/internal/radio`, `/systems/fadec/limit/flex-temp` |
 | A5 · FMGC | `Nasal/FMGC/flightplan.nas` | 2 | `/orientation/heading-deg`, `/orientation/heading-magnetic-deg` |
@@ -667,21 +690,6 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/fdm/jsbsim/atmosphere/density-altitude` | `fdm.atmosphere.density_altitude` | fg-core | 0 |  |
 | `/fdm/jsbsim/forces/fbx-prop-lbs` | `fdm.forces.fbx_prop_lbs` | fg-core | 0 |  |
 | `/fdm/jsbsim/forces/fwx-aero-lbs` | `fdm.forces.fwx_aero_lbs` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/cg-x-in` | `fdm.inertia.cg_x_in` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/empty-weight-lbs` | `fdm.inertia.empty_weight_lbs` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/empty-weight-x-in` | `fdm.inertia.empty_weight_x_in` | fg-core | -95.807087 |  |
-| `/fdm/jsbsim/inertia/pointmass-location-X-inches` | `fdm.inertia.pointmass_location_x_inches.1` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/pointmass-location-X-inches[1]` | `fdm.inertia.pointmass_location_x_inches.2` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/pointmass-location-X-inches[2]` | `fdm.inertia.pointmass_location_x_inches.3` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/pointmass-location-X-inches[3]` | `fdm.inertia.pointmass_location_x_inches.4` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/pointmass-location-X-inches[4]` | `fdm.inertia.pointmass_location_x_inches.5` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/pointmass-location-X-inches[5]` | `fdm.inertia.pointmass_location_x_inches.6` | fg-core | 0 |  |
-| `/fdm/jsbsim/inertia/pointmass-weight-lbs` | `fdm.inertia.pointmass_weight_lbs.1` | nasal | 0 | `A320-main.xml` |
-| `/fdm/jsbsim/inertia/pointmass-weight-lbs[1]` | `fdm.inertia.pointmass_weight_lbs.2` | nasal | 0 | `A320-main.xml` |
-| `/fdm/jsbsim/inertia/pointmass-weight-lbs[2]` | `fdm.inertia.pointmass_weight_lbs.3` | nasal | 0 | `A320-main.xml` |
-| `/fdm/jsbsim/inertia/pointmass-weight-lbs[3]` | `fdm.inertia.pointmass_weight_lbs.4` | nasal | 0 | `A320-main.xml` |
-| `/fdm/jsbsim/inertia/pointmass-weight-lbs[4]` | `fdm.inertia.pointmass_weight_lbs.5` | nasal | 0 | `A320-main.xml` |
-| `/fdm/jsbsim/inertia/pointmass-weight-lbs[5]` | `fdm.inertia.pointmass_weight_lbs.6` | nasal | 0 | `A320-main.xml` |
 | `/fdm/jsbsim/propulsion/engine/fuel-used-lbs` | `fdm.propulsion.engine.1.fuel_used_lbs` | nasal | 0 | `Nasal/property-tree-setup.nas` |
 | `/fdm/jsbsim/propulsion/engine/IdleThrust` | `fdm.propulsion.engine.1.idlethrust` | fg-core | 0 |  |
 | `/fdm/jsbsim/propulsion/engine[1]/fuel-used-lbs` | `fdm.propulsion.engine.2.fuel_used_lbs` | nasal | 0 | `Nasal/property-tree-setup.nas` |
@@ -838,8 +846,6 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/it-autoflight/input/spd-managed` | `it_autoflight.input.spd_managed` | nasal | 0 | `Models/Instruments/MCDU/MCDU.nas`, `Nasal/FMGC/FMGC-b.nas` |
 | `/it-autoflight/input/trk` | `it_autoflight.input.trk` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
 | `/it-autoflight/internal/alt` | `it_autoflight.internal.alt` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
-| `/it-autoflight/internal/flch-kts-error-cmd` | `it_autoflight.internal.flch_kts_error_cmd` | none | 0 |  |
-| `/it-autoflight/internal/flch-rate-cmd-raw` | `it_autoflight.internal.flch_rate_cmd_raw` | none | 0 |  |
 | `/it-autoflight/internal/kts-rate` | `it_autoflight.internal.kts_rate` | none | 0 |  |
 | `/it-autoflight/internal/managed-mode-on` | `it_autoflight.internal.managed_mode_on` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
 | `/it-autoflight/internal/max-vs` | `it_autoflight.internal.max_vs` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
@@ -857,7 +863,8 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 | `/it-autoflight/output/loc-arm` | `it_autoflight.output.loc_arm` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
 | `/it-autoflight/output/thr-mode` | `it_autoflight.output.thr_mode` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
 | `/it-autoflight/output/vert` | `it_autoflight.output.vert` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
-| `/it-autoflight/text/vert` | `it_autoflight.text.vert` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas` |
+| `/it-autoflight/settings/toga-spd` | `it_autoflight.settings.toga_spd` | nasal | 0 | `Nasal/FMGC/FMGC.nas` |
+| `/it-autoflight/text/vert` | `it_autoflight.text.vert` | nasal | 1 | `Nasal/FMGC/FMGC-b.nas` |
 | `/it-fbw/law` | `it_fbw.law` | nasal | 0 | `Nasal/FMGC/FMGC-b.nas`, `Nasal/Systems/fbw.nas` |
 | `/it-fbw/roll-back` | `it_fbw.roll_back` | fg-config | 0 |  |
 | `/it-fbw/yaw-law` | `it_fbw.yaw_law` | nasal | 0 | `Nasal/Systems/fbw.nas` |
@@ -1105,9 +1112,5 @@ then A5 (FMGC), A6 (ECAM) and the displays. A property found in several files co
 - `Systems/a320-adr.xml` ADR Computation//systems/navigation/adr/computation/tas-2 — `quantization/name`: quantisation name '/systems/navigation/adr/computation/tas-2' contains a slash: JSBSim does not tie it, so nothing writes it
 - `Systems/a320-adr.xml` ADR Computation//systems/navigation/adr/computation/tas-3 — `quantization/name`: quantisation name '/systems/navigation/adr/computation/tas-3' contains a slash: JSBSim does not tie it, so nothing writes it
 - `Systems/a320-oxygen.xml` Passenger Oxygen//systems/oxygen/passenger-oxygen/pressure-switch — `switch/defualt`: <defualt> in a switch is ignored by JSBSim (default 0)
-- `Systems/fmgc-drivers.xml` Flch Knots Rate Command — `comparison/string`: comparison with the string 'T/O CLB' — rule not imported
-- `Systems/fmgc-drivers.xml` FD Pitch Final — `comparison/string`: comparison with the string 'T/O CLB' — rule not imported
-- `Systems/fmgc-drivers.xml` FPD Pitch — `comparison/string`: comparison with the string 'T/O CLB' — rule not imported
 - `Systems/fmgc-roll-yaw.xml` IT-CONTROLLER: Align Roll — `pid/type`: <type> on a controller is not read by FlightGear
-- `Systems/fmgc-pitch.xml` Speed By Pitch Rate Command — `comparison/string`: comparison with the string 'T/O CLB' — rule not imported
 

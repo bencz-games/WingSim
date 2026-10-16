@@ -141,6 +141,76 @@ public sealed class FgImportTests : IDisposable
         Assert.Contains(result.Errors, e => e.Contains("/systems/y", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// FECHA 2.1: a graph write whose mechanical bus name is a WingSim variable the map knows is an error; the map's
+    /// rename gives the property its own name everywhere it is used (here <c>/systems/y</c>, read by two blocks).
+    /// </summary>
+    [Fact]
+    public void AGraphWriteNamedAsAWingSimVariableNeedsARename()
+    {
+        Write("map-shadow.json", """
+            { "schema": "wingsim.fg-property-map/1",
+              "inputs": [ { "fg": "/fdm/jsbsim/velocities/vc-kts", "wingSim": "airdata.ias_kt" },
+                          { "fg": "/controls/x", "wingSim": "systems.y" } ] }
+            """);
+        var shadow = AircraftImporter.Import(Options("out", "map-shadow.json"));
+        Assert.Contains(shadow.Errors, e => e.Contains("/systems/y is named systems.y, a WingSim variable", StringComparison.Ordinal));
+
+        Write("map-renamed.json", """
+            { "schema": "wingsim.fg-property-map/1",
+              "inputs": [ { "fg": "/fdm/jsbsim/velocities/vc-kts", "wingSim": "airdata.ias_kt" },
+                          { "fg": "/controls/x", "wingSim": "systems.y" } ],
+              "renames": [ { "fg": "/systems/y", "var": "fg.systems.y", "note": "test" } ] }
+            """);
+        var renamed = AircraftImporter.Import(Options("out", "map-renamed.json"));
+        Assert.Empty(renamed.Errors);
+        var jsb = renamed.Documents.Single(d => d.Document.Kind == SystemDocument.JsbsimKind).Document;
+        Assert.Contains(jsb.Channels[0].Blocks, b => b.Out?.Contains("fg.systems.y") == true);
+        Assert.DoesNotContain(jsb.Channels[0].Blocks, b => b.Out?.Contains("systems.y") == true);
+        Assert.Contains("| `/systems/y` | `fg.systems.y` | test |", renamed.Report, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// FECHA 2.2: a string property declared as an enumeration in the map is compared by code (the rule FlightGear wrote
+    /// against 'T/O CLB' is imported), the interface carries the codes for its writers, and an ordering comparison or an
+    /// unknown string is refused; a node the -set.xml types as int gives the interface its type.
+    /// </summary>
+    [Fact]
+    public void StringEnumerationsAndTypedNodesReachTheInterface()
+    {
+        Write("map-enum.json", """
+            { "schema": "wingsim.fg-property-map/1",
+              "inputs": [ { "fg": "/fdm/jsbsim/velocities/vc-kts", "wingSim": "airdata.ias_kt" } ],
+              "enumerations": [ { "fg": "/fmgc/mode", "initial": "T/O CLB", "values": { "": 0, "T/O CLB": 1, "CLB": 2 }, "note": "test" } ] }
+            """);
+        Write("test-set-int.xml", """
+            <PropertyList>
+              <sim><systems><autopilot><path>Aircraft/Test/Systems/rules.xml</path></autopilot></systems></sim>
+              <controls><x type="double">0.5</x></controls>
+              <systems><y type="int">4</y></systems>
+            </PropertyList>
+            """);
+        var options = Options("out", "map-enum.json");
+        options.SetFile = "test-set-int.xml";
+        var result = AircraftImporter.Import(options);
+        Assert.Empty(result.Errors);
+        Assert.DoesNotContain(result.Context.Issues, i => i.Construct == "comparison/string");
+        var rules = result.Documents.Single(d => d.Document.Kind == SystemDocument.FgRulesKind).Document;
+        Assert.Contains(rules.Channels[0].Blocks, b => b.Out?.Contains("systems.q") == true);
+        var e = Assert.Single(result.Interface.Enumerations!);
+        Assert.Equal("fmgc.mode", e.Var);
+        Assert.Equal(1, e.Values["T/O CLB"]);
+        Assert.Equal(1, result.Interface.Pending.Single(p => p.Var == "fmgc.mode").Initial);
+        var t = Assert.Single(result.Interface.Types!);
+        Assert.Equal(("systems.y", "int"), (t.Var, t.Type));
+
+        Write("map-enum-missing.json", """
+            { "schema": "wingsim.fg-property-map/1",
+              "enumerations": [ { "fg": "/fmgc/mode", "values": { "": 0, "CLB": 2 } } ] }
+            """);
+        Assert.Throws<InvalidDataException>(() => AircraftImporter.Import(Options("out", "map-enum-missing.json")));
+    }
+
     [Fact]
     public void TheImportedGraphLoadsAndRuns()
     {
@@ -181,6 +251,8 @@ public sealed class FgImportTests : IDisposable
         };
         var result = AircraftImporter.Import(options);
         Assert.Empty(result.Errors);
+        // FECHA 2.2: the FMGC rules that compare the vertical mode text are imported (the map's enumeration).
+        Assert.DoesNotContain(result.Context.Issues, i => i.Construct == "comparison/string");
         foreach (string file in AircraftImporter.Write(result, options))
         {
             string committed = Path.Combine(package, "systems", Path.GetFileName(file));

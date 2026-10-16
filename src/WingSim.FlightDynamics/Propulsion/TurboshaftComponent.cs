@@ -181,6 +181,23 @@ public sealed class TurboshaftComponent : FlightComponent, ITrimmablePropulsion,
     // ------------------------------------------------------------------ initial conditions
 
     /// <inheritdoc/>
+    public override void Reset()
+    {
+        _state = TurboshaftState.Running;
+        _tit = _def.TitSchedule[0][1] + CelsiusOffset;
+        _titIndicated = double.NaN;
+        _governorIntegral = 0;
+        _shaftPower = _fuelFlow = _jetThrust = _shaftTorque = 0;
+        _lightOffTimer = _airTimer = 0;
+        _groundTimer = 10;
+        _starter = _ignition = _nts = _decoupled = _autofeathered = _autofeatherArmed = _starved = _feathering = false;
+        _timeAboveContinuous = _timeAboveMilitary = 0;
+        _pla = _startTit = 0;
+        _lastRpmPct = double.NaN;
+        _decoupleTimer = _dt = 0;
+    }
+
+    /// <inheritdoc/>
     public void StartRunning()
     {
         _state = TurboshaftState.Running;

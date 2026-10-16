@@ -8,6 +8,11 @@
 - Sistemas em dados (pesquisa 14 A2): `WingSim.Systems` executa os `<system>` do JSBSim e as regras de propriedade do
   FlightGear importados por `tools/fgimport`; a lógica de sistemas do A320 do FG (2 549 componentes, 713 regras) está
   em `data/aircraft/a320-214/systems`, bit a bit com o JSBSim; o que o Nasal fazia está listado para a reescrita em C#.
+  FECHA §2 (2026-10-16): um produtor por variável (`engines.N.state` do grafo renomeado), propriedades *string* como
+  enumerações e nós `int`/`bool` convertidos como no SimGear, CG e massas do grafo vindos do modelo de massa (nenhuma
+  saída não finita), avaliação por eventos (0,9 ms por segundo simulado, era 4,8).
+- Reset bit a bit (FECHA 1.6, 2026-10-16): recolocar o 737 ou o A320 repete um avião novo bit a bit
+  (`FlightComponent.Reset`, `FlightDynamicsModel.Reset`, `OnReset` dos scripts).
 - Modelo e cabine do A320 (pesquisa 14 E1, fase 1): conversor reproduzível do FlightGear (`tools/blender/fgconvert`) →
   glTF em partes (célula com asa flexível, motores CFM56/V2500/LEAP-1A/PW1100G, cabine de comando), `animations.json`
   nas variáveis do barramento, `cockpit.json` (598 controles com volumes de seleção, 314 anunciadores por light ID);

@@ -290,6 +290,22 @@
         },
         {
           "op": "fg_filter",
+          "name": "Flch Knots Rate Command",
+          "out": ["it_autoflight.internal.flch_kts_error_cmd"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":["it_autoflight.text.vert",1]},"expression":["product",["difference","it_autoflight.settings.toga_spd","instrumentation.airspeed_indicator.1.indicated_speed_kt"],0.1]},{"condition":{"eq":["it_autoflight.input.kts_mach",1]},"expression":["product",["difference",["max",["min","it_autoflight.input.mach","fmgc.internal.vmax_mach"],"fmgc.internal.vls_mach"],"instrumentation.airspeed_indicator.1.indicated_mach"],100]},{"expression":["product",["difference",["max",["min","it_autoflight.input.kts","fmgc.internal.vmax"],"fmgc.internal.vls"],"instrumentation.airspeed_indicator.1.indicated_speed_kt"],0.1]}
+          ],
+          "min": [{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",7]]},"value":-0.8},-1.2
+          ],
+          "max": [1.2
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
           "name": "Flch Knots Rate Filter",
           "out": ["it_autoflight.internal.flch_kts_error"],
           "type": "noise-spike",
@@ -683,6 +699,38 @@
           ],
           "params": {
             "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FD Pitch Final",
+          "out": ["it_autoflight.fd.pitch_bar"],
+          "type": "noise-spike",
+          "inputs": [{"condition":{"eq":["it_autoflight.text.vert",1]},"expression":["sum",["product","it_autoflight.fd.pitch_bar_cmd",["abs",["sum","it_autoflight.fd.pitch_bar_mixer",-1]]],["product","it_autoflight.fd.pitch_bar_takeoff","it_autoflight.fd.pitch_bar_mixer"]]},"it_autoflight.fd.pitch_bar_cmd"
+          ],
+          "min": [-15
+          ],
+          "max": [15
+          ],
+          "params": {
+            "max-rate-of-change": [10
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
+          "name": "FPD Pitch",
+          "out": ["it_autoflight.fd.fpd_pitch"],
+          "type": "noise-spike",
+          "inputs": [{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",5]]},"expression":["difference","orientation.pitch_deg","it_autoflight.input.fpa"]},{"condition":{"eq":["it_autoflight.text.vert",1]},"expression":["sum",["product","it_autoflight.fd.fpd_pitch_cmd",["abs",["sum","it_autoflight.fd.pitch_bar_mixer",-1]]],["product","it_autoflight.fd.pitch_bar_takeoff","it_autoflight.fd.pitch_bar_mixer"]]},"it_autoflight.fd.fpd_pitch_cmd"
+          ],
+          "min": [-15
+          ],
+          "max": [15
+          ],
+          "params": {
+            "max-rate-of-change": [10
             ]
           }
         }

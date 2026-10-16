@@ -118,6 +118,15 @@ public sealed class PistonComponent : FlightComponent, ITrimmablePropulsion, ISt
         string.IsNullOrEmpty(name) ? VarHandle.Invalid : _bus.Register(name, unit, initial);
 
     /// <inheritdoc/>
+    public override void Reset()
+    {
+        _running = true;
+        _map = _power = _fuelFlow = _torque = _phi = _carbTemp = _exhaustThrust = 0;
+        _cht = double.NaN;
+        _blowerGear = 0;
+    }
+
+    /// <inheritdoc/>
     public void StartRunning()
     {
         _running = true;

@@ -299,6 +299,25 @@ public sealed class AeroSurfaceComponent : FlightComponent
         _alphaPrevValid = true;
     }
 
+    /// <inheritdoc/>
+    public override void Reset()
+    {
+        Array.Clear(_deviceLeft);
+        Array.Clear(_deviceRight);
+        _epsilon = _epsilonTarget = _downwashLag = 0;
+        Array.Clear(_sep);
+        Array.Clear(_sepTarget);
+        Array.Clear(_alphaRec);
+        Array.Clear(_alphaPrev);
+        Array.Clear(_alphaStall);
+        Array.Clear(_alphaStallNeg);
+        Array.Clear(_stripNormalForce);
+        _alphaRecorded = _alphaPrevValid = false;
+        _lift = _liftLeft = _liftRight = _cl = _stalledFraction = _separationMean = _qFree = 0;
+        _finiteSlope = AirfoilModel.SweptWingSlope(_def.Airfoil.LiftSlope, _aspectRatio, _tanSqHalfChordSweep) / _sweepSlopeFactor;
+        _inducedFactor = 0;
+    }
+
     internal void ResolveDownwashSource(IEnumerable<FlightComponent> components)
     {
         // Wakes that blow over the strips (propeller slipstreams); resolved with the downwash source.

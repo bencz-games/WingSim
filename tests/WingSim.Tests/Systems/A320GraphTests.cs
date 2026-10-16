@@ -95,7 +95,7 @@ public sealed class A320GraphTests(ITestOutputHelper output)
         var (graph, bus) = LoadPackageGraph();
         graph.Initialize();
         var stats = graph.Statistics;
-        output.WriteLine($"{stats.Documents} files, {stats.Channels} channels, {stats.Blocks} blocks, {stats.CodeLength} bytecode ints, {stats.Outputs} outputs, {stats.Pending} pending");
+        output.WriteLine($"{stats.Documents} files, {stats.Channels} channels, {stats.Blocks} blocks ({stats.EventDriven} event-driven), {stats.CodeLength} bytecode ints, {stats.Outputs} outputs, {stats.Pending} pending");
         var n2 = bus.Resolve("engines.1.n2_pct");
         // Warm-up long enough for tiered compilation to reach its optimised code.
         for (int i = 0; i < 240 * 120; i++)
@@ -124,8 +124,9 @@ public sealed class A320GraphTests(ITestOutputHelper output)
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"JSBSim part: {sw.Elapsed.TotalMicroseconds / Steps:F2} µs per step ({jsb.Statistics.Blocks} blocks)"));
         _ = jsbBus;
         // Research 14 A2 §5 estimated < 1 ms per simulated second for ~25 000 block evaluations per second; the A320 runs
-        // ~167 000 (60 channels at 120 Hz), measured at ~5 ms in Release (~30 ns per block). A regression guard that holds
-        // in the Debug build with the whole suite running in parallel on a shared machine (a 10x regression fails it).
+        // ~167 000 (60 channels at 120 Hz), measured at ~5 ms in Release (~30 ns per block) when every block ran every
+        // frame. With the event-driven evaluation (FECHA 2.4) ≈ 0.9 ms in Release. A regression guard that holds in the
+        // Debug build with the whole suite running in parallel on a shared machine (a 10x regression fails it).
         Assert.True(msPerSecond < 150, $"{msPerSecond} ms per simulated second");
     }
 }

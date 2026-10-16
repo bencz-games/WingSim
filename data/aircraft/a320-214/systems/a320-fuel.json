@@ -307,7 +307,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["controls.engines.1.fire_btn eq 0","engines.1.state ge 1"]}
+              "condition": {"and":["controls.engines.1.fire_btn eq 0","fg.engines.1.state ge 1"]}
             }
           ]
         },
@@ -339,7 +339,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["controls.engines.2.fire_btn eq 0","engines.2.state ge 1"]}
+              "condition": {"and":["controls.engines.2.fire_btn eq 0","fg.engines.2.state ge 1"]}
             }
           ]
         },

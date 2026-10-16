@@ -58,6 +58,17 @@ public sealed class AtmosphereCoupling
     /// <summary>Rotational gust ω_g in body axes for the current step, rad/s.</summary>
     public Vec3d GustRateBody { get; private set; }
 
+    /// <summary>A new flight: the wind coupling's filters and stream, the weather field's column cache, nothing sampled yet.</summary>
+    public void Reset()
+    {
+        _wind.Reset();
+        _field.Reset();
+        _usedField = false;
+        _snapshot = WeatherSnapshot.Standard;
+        _latitude = _longitude = _altitudeMsl = _heightAboveGround = _time = 0;
+        GustRateBody = Vec3d.Zero;
+    }
+
     /// <summary>Registers the <c>weather.*</c> outputs and the total and density altitudes.</summary>
     public void Bind(VariableBus bus)
     {

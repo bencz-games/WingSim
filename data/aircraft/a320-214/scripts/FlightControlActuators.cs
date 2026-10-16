@@ -113,7 +113,15 @@ public sealed class FlightControlActuators : AircraftScript
         _airborneTime = 0;
         _groundSpoilers = GroundSpoilerState.Retracted;
         _lastLever = -1; // the lever position found after a placement counts as a new selection
-
+        // The actuators where a new aircraft has them, but the flaps and slats: the start state (written before the
+        // reset) sets them, and the 1+F logic above reads them.
+        foreach (var v in new[] { _ailL, _ailR, _elevL, _elevR, _rudder, _ths, _speedbrakeDeg, _groundSpoilersOut, _conf })
+            v.Reset();
+        for (int i = 0; i < _spoilerL.Length; i++)
+        {
+            _spoilerL[i].Reset();
+            _spoilerR[i].Reset();
+        }
     }
 
     public override void OnSimulate(double dt)

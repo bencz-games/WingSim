@@ -104,6 +104,7 @@ public sealed class DrydenTurbulence
     {
         _counter = 0;
         _initialized = false;
+        _track = 0;
         Ug = Vg = Wg = Pg = Qg = Rg = 0;
         VelocityNed = AngularRateNed = Vec3d.Zero;
     }

@@ -26,6 +26,16 @@ public sealed class LandingGear : AircraftScript
         _noseDoor = Context.DefineVar("gear.nose.door_deg", "deg");
     }
 
+    /// <summary>A new flight: gear down and locked, doors closed, as on a new aircraft.</summary>
+    public override void OnReset()
+    {
+        _position.Reset();
+        _mainL.Reset();
+        _mainR.Reset();
+        _nose.Reset();
+        _noseDoor.Reset();
+    }
+
     public override void OnSimulate(double dt)
     {
         double target = _lever.AsBool ? 1.0 : 0.0;
