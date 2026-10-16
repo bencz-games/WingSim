@@ -8,11 +8,11 @@ namespace WingSim.Audio.Model;
 /// <summary>
 /// What the listener hears (research 14 E2 §3): for every sound of every emitter, the state at the retarded time, the
 /// geometric spreading (inverse distance beyond the reference distance, silence beyond the maximum), the directivity,
-/// the Doppler factor (c − n·(v_L − w))/(c − n·(v_S − w)) of the exact retarded-time solution, the stereo pan, the space
-/// rules (interior sounds only inside; exterior sounds through the wall from inside, unless the package has an interior
-/// recording of them) and the volume categories; then the voice pool: a voice per audible sound, the lowest priority ×
-/// level released when the pool of <see cref="Mixer.MaxVoices"/> is full. Writes the mixer's parameters once per frame;
-/// allocation-free.
+/// the Doppler factor (c − n·(v_L − w))/(c − n·(v_S − w)) of the exact retarded-time solution with its rate of change,
+/// the stereo pan, the space rules (interior sounds only inside; exterior sounds through the wall from inside, unless
+/// the package has an interior recording of them), the ground's reflection towards an outside listener and the volume
+/// categories; then the voice pool: a voice per audible sound, the lowest priority × level released when the pool of
+/// <see cref="Mixer.MaxVoices"/> is full. Writes the mixer's parameters once per frame; allocation-free.
 /// </summary>
 public sealed class SoundScene
 {
@@ -26,6 +26,7 @@ public sealed class SoundScene
     private readonly int[] _free = new int[Mixer.MaxVoices];
     private readonly double[] _busDistance = new double[Mixer.MaxEmitters + 1];
     private readonly bool[] _busActive = new bool[Mixer.MaxEmitters + 1];
+    private readonly GroundReflection?[] _busGround = new GroundReflection?[Mixer.MaxEmitters + 1];
     private readonly Vec3d[] _acousticCentre = new Vec3d[Mixer.MaxEmitters];
     private double[] _calibration = [];
     private double[] _candidateScore = [];
@@ -56,6 +57,9 @@ public sealed class SoundScene
 
     /// <summary>Silence everything (pause, menus, focus lost); the mixer fades over one block.</summary>
     public bool Muted { get; set; }
+
+    /// <summary>How the mixer limits the master output (playback or measurement).</summary>
+    public MasterDynamics Dynamics { get; set; } = MasterDynamics.Playback;
 
     /// <summary>Voices in use after the last update.</summary>
     public int VoicesInUse => Mixer.MaxVoices - _freeCount;
@@ -88,7 +92,6 @@ public sealed class SoundScene
             }
         }
         _acousticCentre[index] = n > 0 ? sum / n : Vec3d.Zero;
-        Array.Resize(ref _calibration, 0);
         int total = 0;
         foreach (var em in _emitters)
             total += em.Sounds.Length;
@@ -137,13 +140,34 @@ public sealed class SoundScene
             // The bus's path: the listener to the acoustic centre now (the filter changes slowly).
             var (o0, n0, f0) = emitter.Locate(time);
             var pose = emitter.PoseAt(o0, n0, f0);
-            _busDistance[e + 1] = Vec3d.Distance(listener.Position, pose.DatumPosition + pose.BodyToEcef.Rotate(_acousticCentre[e]));
+            var centre = pose.DatumPosition + pose.BodyToEcef.Rotate(_acousticCentre[e]);
+            _busDistance[e + 1] = Vec3d.Distance(listener.Position, centre);
+            _busGround[e + 1] = inside ? null : Reflection(in listener, centre);
             for (int i = 0; i < sounds.Length; i++)
                 Receive(emitter, e, i, ref sounds[i], time, in listener, in air, inside, _calibration[calibrationBase + i]);
             calibrationBase += sounds.Length;
         }
         Allocate();
         WriteParameters(time, air, listener.InsideEmitter);
+    }
+
+    /// <summary>
+    /// The ground under an outside listener as an image source for an emitter's acoustic centre: a flat ground at the
+    /// listener's ground height, normal to its vertical.
+    /// </summary>
+    private static GroundReflection? Reflection(in ListenerState listener, Vec3d source)
+    {
+        double hr = listener.GroundHeight;
+        if (!(hr > 0.01) || listener.Up.LengthSquared < 0.5)
+            return null;
+        var up = listener.Up;
+        var ground = listener.Position - up * hr;
+        var rel = source - ground;
+        double hs = Math.Max(Vec3d.Dot(rel, up), 0.05);
+        double d = (rel - up * Vec3d.Dot(rel, up)).Length;
+        double direct = Math.Sqrt(d * d + (hs - hr) * (hs - hr));
+        double reflected = Math.Sqrt(d * d + (hs + hr) * (hs + hr));
+        return new GroundReflection(direct, reflected, (hs + hr) / reflected, listener.GroundFlowResistivity, BusFilter.ResolutionHz);
     }
 
     private void Receive(SoundEmitter emitter, int e, int index, ref CompiledSound s, double time, in ListenerState listener,
@@ -208,7 +232,7 @@ public sealed class SoundScene
             if (s.Voice >= 0)
                 Stop(ref s);
             s.HeardStarts = starts;
-            s.HeardOnceDone = s.Mode == SoundMode.Once;
+            s.HeardOnceDone = s.OneShot;
             return;
         }
         bool newStart = starts != s.HeardStarts;
@@ -220,9 +244,9 @@ public sealed class SoundScene
         var sample = emitter.Bank.Get(s.SampleSlot);
         if (sample is null)
             return;
-        double sourceRate = sample.SampleRate / (double)AudioFormat.SampleRate;
+        double sourceRate = sample.SampleRate * sample.PitchCorrection / AudioFormat.SampleRate;
         double elapsed = heardAt - startTime;
-        if (s.Mode == SoundMode.Once && !newStart && (s.HeardOnceDone || (s.Voice < 0 && elapsed * Math.Max(0, pitch) * sample.SampleRate >= sample.Frames)))
+        if (s.OneShot && !newStart && (s.HeardOnceDone || (s.Voice < 0 && elapsed * Math.Max(0, pitch) * sample.SampleRate * sample.PitchCorrection >= sample.Frames)))
         {
             s.HeardOnceDone = true;
             if (s.Voice >= 0)
@@ -243,7 +267,7 @@ public sealed class SoundScene
             {
                 if (s.Voice >= 0)
                     Stop(ref s);
-                if (s.Mode == SoundMode.Once)
+                if (s.OneShot)
                     s.HeardOnceDone = true;
                 return;
             }
@@ -278,16 +302,28 @@ public sealed class SoundScene
         }
 
         // The request; the voice comes from Apply (kept) or Allocate (by score, after every sound has asked).
-        double phase = elapsed * Math.Max(0, pitch) * sample.SampleRate;
-        if (s.Mode != SoundMode.Once)
+        double phase = elapsed * Math.Max(0, pitch) * sample.SampleRate * sample.PitchCorrection;
+        if (!s.OneShot)
             phase = Math.Max(0, phase) + s.DecorrelationPhase * sample.Frames;
         else if (elapsed >= 0 && elapsed < Lookahead)
             phase = 0; // a start seen a frame late (interior sounds): late by a frame rather than without its attack
+        double rate = Math.Max(0, pitch) * doppler * sourceRate;
+        // The rate's slope from the previous frame: the mixer follows it between frames (a continuing voice only).
+        double slope = 0;
+        if (s.Voice >= 0 && !newStart && time > s.LastRateTime)
+        {
+            slope = (rate - s.LastRate) / (time - s.LastRateTime);
+            double limit = 2 * Math.Max(rate, s.LastRate); // at most a doubling per half second: a jump is not a glide
+            slope = Math.Clamp(slope, -limit, limit);
+        }
+        s.LastRate = rate;
+        s.LastRateTime = time;
         double angleL = (pan + 1) * Math.PI / 4;
         s.WantSample = sample;
         s.WantNew = newStart;
         s.WantPhase = phase;
-        s.WantRate = Math.Max(0, pitch) * doppler * sourceRate;
+        s.WantRate = rate;
+        s.WantRateSlope = slope;
         s.WantGainLeft = (float)(gain * Math.Cos(angleL));
         s.WantGainRight = (float)(gain * Math.Sin(angleL));
         s.WantBus = (byte)(exteriorPath ? e + 1 : 0);
@@ -319,16 +355,17 @@ public sealed class SoundScene
             // one-shot whose start fell between two frames, starts on its exact frame.
             slot.Generation++;
             slot.Parameters.StartPhase = s.WantPhase;
-            slot.Parameters.AttackSeconds = s.Mode == SoundMode.Once ? 0.0015f : 0.010f;
+            slot.Parameters.AttackSeconds = s.OneShot ? 0.0015f : 0.010f;
         }
         slot.Parameters.Sample = s.WantSample;
         slot.Parameters.Generation = slot.Generation;
         slot.Parameters.Playing = true;
-        slot.Parameters.Loop = s.Mode != SoundMode.Once;
+        slot.Parameters.Loop = !s.OneShot;
         slot.Parameters.Bus = s.WantBus;
         slot.Parameters.GainLeft = s.WantGainLeft;
         slot.Parameters.GainRight = s.WantGainRight;
         slot.Parameters.Rate = s.WantRate;
+        slot.Parameters.RateSlope = s.WantRateSlope;
     }
 
     /// <summary>
@@ -421,7 +458,7 @@ public sealed class SoundScene
                 if (owner.Voice == v)
                 {
                     owner.Voice = -1;
-                    owner.HeardOnceDone = owner.Mode == SoundMode.Once;
+                    owner.HeardOnceDone = owner.OneShot;
                 }
             }
             slot.State = SlotState.Free;
@@ -461,6 +498,8 @@ public sealed class SoundScene
         var p = _mixer.BeginWrite();
         p.Time = time;
         p.MasterGain = Muted ? 0 : MasterVolume;
+        p.Dynamics = Dynamics;
+        p.SpeedOfSound = Math.Max(1, air.SpeedOfSound);
         p.Air = new AtmosphericAbsorption.Air(air.Temperature, air.Pressure,
             AtmosphericAbsorption.MolarConcentrationFromVapour(air.VaporPressure, air.Pressure));
         for (int v = 0; v < Mixer.MaxVoices; v++)
@@ -469,7 +508,8 @@ public sealed class SoundScene
         {
             p.Buses[b].Active = _busActive[b];
             p.Buses[b].Distance = _busDistance[b];
-            p.Buses[b].Wall = inside == b - 1 && b - 1 < _emitters.Count ? _emitters[b - 1].Fuselage : null;
+            p.Buses[b].Wall = inside == b - 1 && b - 1 < _emitters.Count ? _emitters[b - 1].CurrentWall : null;
+            p.Buses[b].Ground = _busGround[b];
         }
         _mixer.Publish();
     }

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using WingSim.Audio.Dsp;
 
 namespace WingSim.Audio.Mixing;
@@ -6,10 +8,11 @@ namespace WingSim.Audio.Mixing;
 /// The software mixer (research 14 E2 decision 1). The main thread publishes a <see cref="MixerParameters"/> per frame;
 /// the audio thread (or an offline render) calls <see cref="Render"/> for blocks of <see cref="AudioFormat.BlockFrames"/>
 /// frames. Each voice reads its 16-bit sample with 4-point Hermite interpolation at any rate (no pitch limit: Doppler and
-/// the FlightGear pitch curves multiply freely), ramps its gains and rate linearly across the block (no zipper noise),
-/// and adds into its bus; each emitter bus then runs its path filter (<see cref="BusFilter"/>: air absorption, airframe
-/// transmission loss); the buses sum into the master, which a soft limiter keeps below full scale. Nothing allocates
-/// after construction, on either thread.
+/// the FlightGear pitch curves multiply freely), follows its rate along the published slope and ramps its gains linearly
+/// across the block (no zipper noise), and adds into its bus; each emitter bus then runs its path filter
+/// (<see cref="BusFilter"/>: air absorption, airframe transmission loss, ground reflection); the buses sum into the
+/// master, which a slow compressor and a soft limiter keep in range for playback (<see cref="MasterDynamics"/>). Nothing
+/// allocates after construction, on either thread.
 /// </summary>
 public sealed class Mixer
 {
@@ -23,6 +26,12 @@ public sealed class Mixer
     public const int ExteriorLatencyFrames = BusFilter.Latency;
 
     private const float StopRampSeconds = 0.010f;
+
+    // Playback dynamics: threshold, ratio, attack and release of the master compressor (per block of 10 ms).
+    private const float CompressorThreshold = 0.25f; // −12 dBFS
+    private const float CompressorRatio = 4f;
+    private const float CompressorAttack = 0.5f;     // share of the gap closed per block going down (≈ 15 ms)
+    private const float CompressorRelease = 0.02f;   // going back up (≈ 0.5 s)
 
     // Parameter exchange: three buffers, the index of the newest published one plus a fresh flag in _exchange.
     private readonly MixerParameters[] _buffers = [new(), new(), new()];
@@ -41,7 +50,9 @@ public sealed class Mixer
     private readonly int[] _sinceDesign = new int[MaxEmitters + 1];
     private readonly double[] _alpha = new double[BusFilter.FftSize / 2 + 1];
     private AtmosphericAbsorption.Air _alphaAir;
+    private double _speedOfSound = 340.294;
     private float _master = 1;
+    private float _compressorGain = 1;
     private long _framesRendered;
 
     /// <summary>Creates a silent mixer.</summary>
@@ -69,6 +80,9 @@ public sealed class Mixer
 
     /// <summary>Frames rendered since construction.</summary>
     public long FramesRendered => Interlocked.Read(ref _framesRendered);
+
+    /// <summary>Gain of the master compressor in the last block (1 = not compressing).</summary>
+    public float CompressorGain => _compressorGain;
 
     /// <summary>Puts the mixer on the sample clock, the first frame of the next block at <paramref name="time"/> (offline).</summary>
     /// <param name="time">Simulation time, s.</param>
@@ -117,6 +131,7 @@ public sealed class Mixer
         if (_haveParameters)
         {
             var p = _current;
+            _speedOfSound = p.SpeedOfSound;
             if (p.Air != _alphaAir)
                 UpdateAbsorption(p.Air);
             for (int v = 0; v < MaxVoices; v++)
@@ -127,18 +142,18 @@ public sealed class Mixer
                 if (!bus.Active)
                     continue;
                 var filter = _filters[b];
-                bool wallChanged = bus.Wall != filter.Transmission;
-                double rel = Math.Abs(bus.Distance - filter.Distance) / Math.Max(10, bus.Distance);
-                if (wallChanged || (++_sinceDesign[b] >= 4 && rel > 0.002))
+                if (NeedsDesign(filter, in bus, ++_sinceDesign[b]))
                 {
-                    filter.Design(bus.Distance, bus.Wall);
+                    filter.Design(bus.Distance, bus.Wall, bus.Ground, _speedOfSound);
                     _sinceDesign[b] = 0;
                 }
                 filter.Process(_buses[b]);
             }
         }
         float target = _haveParameters ? _current.MasterGain : 0;
+        bool measure = _haveParameters && _current.Dynamics == MasterDynamics.Measurement;
         float master = _master, step = (target - master) / AudioFormat.BlockFrames;
+        float peak = 0;
         for (int i = 0; i < AudioFormat.BlockFrames; i++)
         {
             float l = 0, r = 0;
@@ -148,12 +163,59 @@ public sealed class Mixer
                 r += _buses[b][2 * i + 1];
             }
             master += step;
-            output[2 * i] = SoftClip(l * master);
-            output[2 * i + 1] = SoftClip(r * master);
+            output[2 * i] = l * master;
+            output[2 * i + 1] = r * master;
+            peak = MathF.Max(peak, MathF.Max(MathF.Abs(output[2 * i]), MathF.Abs(output[2 * i + 1])));
         }
         _master = target;
+        if (!measure)
+            ApplyPlaybackDynamics(output, peak);
         BlockTime += AudioFormat.BlockSeconds;
         Interlocked.Add(ref _framesRendered, AudioFormat.BlockFrames);
+    }
+
+    /// <summary>Whether a bus's filter is out of date: the wall changed, or (every 4 blocks) the path moved.</summary>
+    private static bool NeedsDesign(BusFilter filter, in BusParameters bus, int sinceDesign)
+    {
+        if (bus.Wall != filter.Transmission || bus.Ground.HasValue != filter.Ground.HasValue)
+            return true;
+        if (sinceDesign < 4)
+            return false;
+        if (Math.Abs(bus.Distance - filter.Distance) / Math.Max(10, bus.Distance) > 0.002)
+            return true;
+        if (bus.Ground is { } g && filter.Ground is { } f)
+        {
+            // The interference comb moves with the path difference: redesign when it shifted by a twentieth of a period at 4 kHz.
+            double shift = Math.Abs((g.Reflected - g.Direct) - (f.Reflected - f.Direct));
+            return shift > 0.004 || Math.Abs(g.CosIncidence - f.CosIncidence) > 0.01;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The master compressor of playback: the gain follows the block's peak above the threshold at the ratio, closing on
+    /// it fast and releasing slowly, ramped across the block; then a soft limiter. A take-off beside the engines plays
+    /// loud but not clipped, a quiet cockpit at its own level.
+    /// </summary>
+    private void ApplyPlaybackDynamics(Span<float> output, float peak)
+    {
+        float wanted = 1;
+        if (peak > CompressorThreshold)
+        {
+            float overDb = 20 * MathF.Log10(peak / CompressorThreshold);
+            wanted = MathF.Pow(10, -overDb * (1 - 1 / CompressorRatio) / 20);
+        }
+        float start = _compressorGain;
+        float end = start + (wanted - start) * (wanted < start ? CompressorAttack : CompressorRelease);
+        float step = (end - start) / AudioFormat.BlockFrames;
+        float g = start;
+        for (int i = 0; i < AudioFormat.BlockFrames; i++)
+        {
+            g += step;
+            output[2 * i] = SoftClip(output[2 * i] * g);
+            output[2 * i + 1] = SoftClip(output[2 * i + 1] * g);
+        }
+        _compressorGain = end;
     }
 
     /// <summary>
@@ -178,7 +240,7 @@ public sealed class Mixer
         for (int b = 1; b <= MaxEmitters; b++)
         {
             if (_filters[b] is { } f)
-                f.Design(Math.Max(0, f.Distance), f.Transmission);
+                f.Design(Math.Max(0, f.Distance), f.Transmission, f.Ground, _speedOfSound);
         }
     }
 
@@ -195,13 +257,13 @@ public sealed class Mixer
         {
             s.Generation = p.Generation;
             s.Sample = sample;
-            s.Phase = p.StartPhase + p.Rate * (BlockTime - paramsTime) * AudioFormat.SampleRate;
+            double startRate = Math.Max(0, p.Rate + p.RateSlope * (BlockTime - paramsTime));
+            s.Phase = p.StartPhase + 0.5 * (p.Rate + startRate) * (BlockTime - paramsTime) * AudioFormat.SampleRate;
             if (p.Loop && s.Phase >= sample.Frames)
                 s.Phase %= sample.Frames;
-            s.Rate = p.Rate;
+            s.Rate = startRate;
             s.GainLeft = s.GainRight = 0;
             s.Sounding = s.Phase < sample.Frames;
-            s.Ended = false;
             s.Attack = p.AttackSeconds;
             if (!s.Sounding)
             {
@@ -213,8 +275,8 @@ public sealed class Mixer
         {
             return;
         }
+        const int frames = AudioFormat.BlockFrames;
         float targetL = p.Playing ? p.GainLeft : 0, targetR = p.Playing ? p.GainRight : 0;
-        int frames = AudioFormat.BlockFrames;
         // A start ramps over its attack (shorter than a block for one-shots), a stop over 10 ms.
         int ramp = frames;
         if (s.Attack > 0)
@@ -226,98 +288,180 @@ public sealed class Mixer
         {
             ramp = Math.Min(frames, (int)(StopRampSeconds * AudioFormat.SampleRate));
         }
-        float gl = s.GainLeft, gr = s.GainRight;
-        float dgl = (targetL - gl) / ramp, dgr = (targetR - gr) / ramp;
-        double rate = s.Rate, drate = (p.Rate - rate) / frames;
-        double phase = s.Phase;
-        var data = sample.Data;
+        double endRate = p.Playing
+            ? Math.Max(0, p.Rate + p.RateSlope * (BlockTime + AudioFormat.BlockSeconds - paramsTime))
+            : s.Rate;
+        var state = new RenderState
+        {
+            Phase = s.Phase,
+            Rate = s.Rate,
+            RateStep = (endRate - s.Rate) / frames,
+            GainLeft = s.GainLeft,
+            GainRight = s.GainRight,
+            StepLeft = (targetL - s.GainLeft) / ramp,
+            StepRight = (targetR - s.GainRight) / ramp,
+        };
+        var bus = _buses[Math.Min((int)p.Bus, MaxEmitters)];
         int length = sample.Frames;
         bool loop = p.Loop;
-        var bus = _buses[Math.Min((int)p.Bus, MaxEmitters)];
-        const float scale = 1f / 32768f;
         bool ended = false;
-        if (sample.Channels == 1)
+        int i = 0;
+        while (i < frames)
         {
-            for (int i = 0; i < frames; i++)
+            int segmentEnd = i < ramp ? ramp : frames;
+            if (i == ramp)
+                state.StepLeft = state.StepRight = 0;
+            // Frames that cannot reach the end of the sample at the fastest rate of the block: no checks.
+            int safe = 0;
+            if (state.Phase >= 0)
             {
-                if (i < ramp)
+                double fastest = Math.Max(state.Rate, endRate) + 1e-9;
+                safe = (int)Math.Min(segmentEnd - i, Math.Floor((length - 1 - state.Phase) / fastest));
+            }
+            if (safe > 0)
+            {
+                if (sample.Channels == 1)
+                    MixMono(sample.Data, bus, ref state, i, i + safe);
+                else
+                    MixStereo(sample.Data, bus, ref state, i, i + safe);
+                i += safe;
+                continue;
+            }
+            // One checked frame: before the start, at the loop seam or at the end.
+            if (state.Phase >= 0)
+            {
+                if (sample.Channels == 1)
+                    MixMono(sample.Data, bus, ref state, i, i + 1);
+                else
+                    MixStereo(sample.Data, bus, ref state, i, i + 1);
+            }
+            else
+            {
+                // Before the start: silence, except the last frame before it, which interpolates into the first frame
+                // (frames −2 and −1 are silence for a one-shot, the loop's end for a loop).
+                state.GainLeft += state.StepLeft;
+                state.GainRight += state.StepRight;
+                if (state.Phase > -1)
+                    MixLeadIn(sample, loop, bus, ref state, i);
+                state.Phase += state.Rate;
+                state.Rate += state.RateStep;
+            }
+            i++;
+            if (state.Phase >= length)
+            {
+                if (loop)
                 {
-                    gl += dgl;
-                    gr += dgr;
+                    state.Phase -= length * Math.Floor(state.Phase / length);
                 }
-                if (phase >= 0)
+                else
                 {
-                    int ip = (int)phase;
-                    float t = (float)(phase - ip);
-                    // data[ip + Lead - 1 .. ip + Lead + 2]: frames ip-1 .. ip+2.
-                    float y = Hermite(data[ip], data[ip + 1], data[ip + 2], data[ip + 3], t) * scale;
-                    bus[2 * i] += y * gl;
-                    bus[2 * i + 1] += y * gr;
-                }
-                phase += rate;
-                rate += drate;
-                if (phase >= length)
-                {
-                    if (loop)
-                    {
-                        phase -= length * Math.Floor(phase / length);
-                    }
-                    else
-                    {
-                        ended = true;
-                        break;
-                    }
+                    ended = true;
+                    break;
                 }
             }
         }
-        else
-        {
-            for (int i = 0; i < frames; i++)
-            {
-                if (i < ramp)
-                {
-                    gl += dgl;
-                    gr += dgr;
-                }
-                if (phase >= 0)
-                {
-                    int ip = (int)phase;
-                    float t = (float)(phase - ip);
-                    int o = 2 * ip;
-                    float yl = Hermite(data[o], data[o + 2], data[o + 4], data[o + 6], t) * scale;
-                    float yr = Hermite(data[o + 1], data[o + 3], data[o + 5], data[o + 7], t) * scale;
-                    bus[2 * i] += yl * gl;
-                    bus[2 * i + 1] += yr * gr;
-                }
-                phase += rate;
-                rate += drate;
-                if (phase >= length)
-                {
-                    if (loop)
-                    {
-                        phase -= length * Math.Floor(phase / length);
-                    }
-                    else
-                    {
-                        ended = true;
-                        break;
-                    }
-                }
-            }
-        }
-        s.Phase = phase;
-        s.Rate = p.Rate;
+        s.Phase = state.Phase;
+        s.Rate = endRate;
         s.GainLeft = targetL;
         s.GainRight = targetR;
         if (ended || !p.Playing)
         {
             s.Sounding = false;
-            s.Ended = true;
             Volatile.Write(ref _finished[index], s.Generation);
         }
     }
 
+    /// <summary>The running state of a voice inside a block.</summary>
+    private struct RenderState
+    {
+        public double Phase, Rate, RateStep;
+        public float GainLeft, GainRight, StepLeft, StepRight;
+    }
+
+    /// <summary>
+    /// One output frame whose source position is in (−1, 0): between frame −1 and the first frame. A one-shot is silent
+    /// before its start; a loop continues from its last frames (the lead guard holds the last frame).
+    /// </summary>
+    private static void MixLeadIn(Sample sample, bool loop, float[] bus, ref RenderState st, int i)
+    {
+        const float scale = 1f / 32768f;
+        var d = sample.Data;
+        float t = (float)(st.Phase + 1);
+        int c = sample.Channels;
+        int last = sample.Frames - 1;
+        for (int ch = 0; ch < 2; ch++)
+        {
+            int k = c == 1 ? 0 : ch;
+            // Frames −2, −1, 0, 1 (data index of frame f is (f + Lead)·c + k).
+            float xm2 = loop && last >= 1 ? d[(last - 1 + Sample.Lead) * c + k] : 0;
+            float xm1 = loop ? d[k] : 0;
+            float x0 = d[Sample.Lead * c + k];
+            float x1 = d[(Sample.Lead + 1) * c + k];
+            float y = Hermite(xm2, xm1, x0, x1, t) * scale;
+            bus[2 * i + ch] += y * (ch == 0 ? st.GainLeft : st.GainRight);
+        }
+    }
+
+    /// <summary>Mono frames [from, to) into the stereo bus; the caller guarantees the reads stay inside the guards.</summary>
+    private static void MixMono(short[] data, float[] busArray, ref RenderState st, int from, int to)
+    {
+        const float scale = 1f / 32768f;
+        ref short d = ref MemoryMarshal.GetArrayDataReference(data);
+        ref float bus = ref MemoryMarshal.GetArrayDataReference(busArray);
+        double phase = st.Phase, rate = st.Rate, drate = st.RateStep;
+        float gl = st.GainLeft, gr = st.GainRight, dgl = st.StepLeft, dgr = st.StepRight;
+        for (int i = from; i < to; i++)
+        {
+            gl += dgl;
+            gr += dgr;
+            int ip = (int)phase;
+            float t = (float)(phase - ip);
+            // Guards: data[ip .. ip + 3] are frames ip − 1 .. ip + 2 (Sample.Lead = 1).
+            ref short q = ref Unsafe.Add(ref d, ip);
+            float y = Hermite(q, Unsafe.Add(ref q, 1), Unsafe.Add(ref q, 2), Unsafe.Add(ref q, 3), t) * scale;
+            ref float o = ref Unsafe.Add(ref bus, 2 * i);
+            o += y * gl;
+            Unsafe.Add(ref o, 1) += y * gr;
+            phase += rate;
+            rate += drate;
+        }
+        st.Phase = phase;
+        st.Rate = rate;
+        st.GainLeft = gl;
+        st.GainRight = gr;
+    }
+
+    /// <summary>Stereo frames [from, to) into the bus.</summary>
+    private static void MixStereo(short[] data, float[] busArray, ref RenderState st, int from, int to)
+    {
+        const float scale = 1f / 32768f;
+        ref short d = ref MemoryMarshal.GetArrayDataReference(data);
+        ref float bus = ref MemoryMarshal.GetArrayDataReference(busArray);
+        double phase = st.Phase, rate = st.Rate, drate = st.RateStep;
+        float gl = st.GainLeft, gr = st.GainRight, dgl = st.StepLeft, dgr = st.StepRight;
+        for (int i = from; i < to; i++)
+        {
+            gl += dgl;
+            gr += dgr;
+            int ip = (int)phase;
+            float t = (float)(phase - ip);
+            ref short q = ref Unsafe.Add(ref d, 2 * ip);
+            float yl = Hermite(q, Unsafe.Add(ref q, 2), Unsafe.Add(ref q, 4), Unsafe.Add(ref q, 6), t) * scale;
+            float yr = Hermite(Unsafe.Add(ref q, 1), Unsafe.Add(ref q, 3), Unsafe.Add(ref q, 5), Unsafe.Add(ref q, 7), t) * scale;
+            ref float o = ref Unsafe.Add(ref bus, 2 * i);
+            o += yl * gl;
+            Unsafe.Add(ref o, 1) += yr * gr;
+            phase += rate;
+            rate += drate;
+        }
+        st.Phase = phase;
+        st.Rate = rate;
+        st.GainLeft = gl;
+        st.GainRight = gr;
+    }
+
     /// <summary>4-point, 3rd-order Hermite (Catmull–Rom) interpolation between x1 and x2.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static float Hermite(float x0, float x1, float x2, float x3, float t)
     {
         float c1 = 0.5f * (x2 - x0);
@@ -336,7 +480,6 @@ public sealed class Mixer
         public float GainLeft, GainRight;
         public float Attack;
         public bool Sounding;
-        public bool Ended;
     }
 
     /// <summary>The bus filter of emitter bus <paramref name="bus"/> (tests).</summary>

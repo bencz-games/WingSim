@@ -175,7 +175,7 @@ public sealed class LandingGearComponent : FlightComponent
     private bool _weatherResolved;
     private VarHandle _outCompression, _outLoad, _outWow, _outWheelRpm, _outSteer, _outDamage;
     private VarHandle _outStrut, _outTyre, _outStrutForce, _outWheelSpeed, _outDrag, _outSide, _outBrakePsi;
-    private VarHandle _outBrakeTemp, _outWheelTemp, _outAntiSkid, _outTouchdownSink, _outTyreDamage;
+    private VarHandle _outBrakeTemp, _outWheelTemp, _outAntiSkid, _outTouchdownSink, _outTyreDamage, _outSlip, _outSurface;
 
     // Strut / unsprung state.
     private double _s, _sDot;
@@ -349,6 +349,10 @@ public sealed class LandingGearComponent : FlightComponent
         _outWheelTemp = bus.Register(p + "wheel_temp_c", "°C", 15, Name, "Hottest wheel rim (fuse plugs)");
         _outAntiSkid = bus.Register(p + "antiskid_active", "bool", 0, Name);
         _outTouchdownSink = bus.Register(p + "touchdown_sink_mps", "m/s", 0, Name, "Closing speed at the last first contact");
+        _outSlip = bus.Register(p + "slip_speed_mps", "m/s", 0, Name,
+            "Fastest sliding speed of a loaded tyre over the ground, |(V_x − ωR, V_y)|: spin-up at touchdown, a skid, a scrubbing turn");
+        _outSurface = bus.Register(p + "surface", "enum", -1, Name,
+            "Surface under the first loaded wheel (SurfaceType: 0 asphalt, 1 concrete, 2 grass, 3 dirt, 4 water, 5 gravel); -1 in the air");
         _outDamage = bus.Register("damage." + _def.Variables, "bool", 0, Name, "Gear collapsed");
         _outTyreDamage = bus.Register("damage." + _def.Variables + ".tyre", "bool", 0, Name, "Tyre deflated (fuse plug melted)");
     }
@@ -568,6 +572,20 @@ public sealed class LandingGearComponent : FlightComponent
         _bus[_outWheelTemp] = _brakeModel is null ? env.Air.Temperature - kelvin : wheelTemp - kelvin;
         _bus[_outAntiSkid] = antiSkid ? 1 : 0;
         _bus[_outTouchdownSink] = _touchdownSink;
+        double slip = 0;
+        int surface = -1;
+        for (int i = 0; i < _wheels.Length; i++)
+        {
+            ref var w = ref _wheels[i];
+            if (w.Load <= 0)
+                continue;
+            double sx = w.Vx - w.Omega * _tyre.RollingRadius;
+            slip = Math.Max(slip, Math.Sqrt(sx * sx + w.Vy * w.Vy));
+            if (surface < 0)
+                surface = (int)w.Surface;
+        }
+        _bus[_outSlip] = slip;
+        _bus[_outSurface] = surface;
         _bus[_outDamage] = _collapsed ? 1 : 0;
         _bus[_outTyreDamage] = flat ? 1 : 0;
     }

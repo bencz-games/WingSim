@@ -20,3 +20,4 @@ for the owner, in `../upstream/`.
 | 006 | [structured-buffers](006-structured-buffers.md) | runtime, framework, processor | R2.0 |
 | 007 | [mgcb-profiles](007-mgcb-profiles.md) | processor, framework | R2.0 |
 | 008 | [shader-model-6.5](008-shader-model-6.5.md) | processor, framework | R2.0 |
+| 009 | [audio-buffer-reuse](009-audio-buffer-reuse.md) | runtime | E2 |

@@ -50,6 +50,13 @@ public enum SoundMode
 
     /// <summary>Loops while the trigger variable changes (actuators), and 0.1 s after it stops changing.</summary>
     [JsonStringEnumMemberName("inTransit")] InTransit,
+
+    /// <summary>
+    /// Plays the sample once per event while the trigger holds, the events at the rate of the <c>rate</c> terms (Hz):
+    /// evenly spaced (runway joints passing under a wheel) or, with <see cref="SoundDefinition.Poisson"/>, at the
+    /// random intervals of a Poisson process of that rate (rain drops, hail stones), from a seeded generator.
+    /// </summary>
+    [JsonStringEnumMemberName("repeat")] Repeat,
 }
 
 /// <summary>
@@ -71,7 +78,10 @@ public sealed class SoundTerm
     /// <summary>FlightGear <c>&lt;internal&gt;</c>: <c>dt_play</c> or <c>dt_stop</c> (seconds playing / stopped).</summary>
     public string? Internal { get; set; }
 
-    /// <summary><c>lin</c> (default), <c>log</c> (log₁₀|v|), <c>ln</c>, <c>sqrt</c> (√|v|), <c>inv</c>, <c>abs</c>.</summary>
+    /// <summary>
+    /// <c>lin</c> (default), <c>log</c> (log₁₀|v|), <c>ln</c>, <c>sqrt</c> (√|v|), <c>inv</c>, <c>abs</c>, or WingSim's
+    /// <c>db</c> (10^(v/20): a level law written in decibels, such as Lighthill's 80·log₁₀ V, becomes an amplitude).
+    /// </summary>
     public string? Type { get; set; }
 
     /// <summary>Factor (default 1; negative = FlightGear's subtract form).</summary>
@@ -106,8 +116,15 @@ public sealed class SoundDefinition
     /// <summary>Unique name (later files replace earlier ones of the same name).</summary>
     public string Name { get; set; } = "";
 
-    /// <summary>Sound file relative to the package (FLAC or WAV).</summary>
+    /// <summary>Sound file relative to the package (FLAC or WAV); empty when the sound is synthesised (<see cref="Generator"/>).</summary>
     public string File { get; set; } = "";
+
+    /// <summary>
+    /// Name of a signal generator of the file (<see cref="SoundDocument.Generators"/>) whose synthesised loop or burst
+    /// is played instead of a recording: the physical sources (fan tones, jet mixing noise, boundary-layer noise) whose
+    /// spectrum is data, not a recording.
+    /// </summary>
+    public string? Generator { get; set; }
 
     /// <summary>Playback mode.</summary>
     public SoundMode Mode { get; set; } = SoundMode.Once;
@@ -136,6 +153,21 @@ public sealed class SoundDefinition
     /// lever moved), not on its being non-zero.
     /// </summary>
     public bool OnChange { get; set; }
+
+    /// <summary>
+    /// A variable whose every change stops the sound (fades its voice out): the stop request of a script
+    /// (<c>WingSim.Sdk.Audio.SoundControl.Stop</c>) or of any producer.
+    /// </summary>
+    public string? StopProperty { get; set; }
+
+    /// <summary>Mode <c>repeat</c>: event rate factors (Hz), multiplied like the volume terms (no clip at 1).</summary>
+    public List<SoundTerm> Rate { get; set; } = [];
+
+    /// <summary>Mode <c>repeat</c>: random (Poisson) instead of evenly spaced events.</summary>
+    public bool Poisson { get; set; }
+
+    /// <summary>Seed of the random events of mode <c>repeat</c> (0: derived from the name).</summary>
+    public ulong Seed { get; set; }
 
     /// <summary>Volume factors.</summary>
     public List<SoundTerm> Volume { get; set; } = [];
@@ -233,6 +265,15 @@ public sealed class SoundDocument
     /// <summary>The airframe wall between an exterior sound and a listener inside.</summary>
     public FuselageSpec? Fuselage { get; set; }
 
+    /// <summary>
+    /// The interior volumes a listener can be in (body axes from the datum): a camera inside the <c>cockpit</c> box
+    /// hears the cockpit sounds and the exterior ones through the wall; inside the <c>cabin</c> box, the cabin ones.
+    /// </summary>
+    public List<ListenerVolume> Spaces { get; set; } = [];
+
+    /// <summary>Signal generators by name (<see cref="SoundDefinition.Generator"/>).</summary>
+    public Dictionary<string, GeneratorSpec> Generators { get; set; } = [];
+
     /// <summary>Directivity tables: name → [angle from the axis (deg), level (dB)] pairs.</summary>
     public Dictionary<string, double[][]> DirectivityTables { get; set; } = [];
 
@@ -258,11 +299,113 @@ public sealed class FuselageSpec
     /// <summary>Surface mass, kg/m².</summary>
     public double SurfaceMassKgM2 { get; set; } = 12;
 
-    /// <summary>Leakage fraction.</summary>
+    /// <summary>Leakage fraction of the closed airframe.</summary>
     public double ApertureFraction { get; set; } = 1e-4;
+
+    /// <summary>
+    /// Openings (a door, a sliding window): each adds its variable's value (0 closed … 1 open) times its fraction of
+    /// the incident power to the leakage, so an open window lets the outside in.
+    /// </summary>
+    public List<OpeningSpec> Openings { get; set; } = [];
 
     /// <summary>Source of the values.</summary>
     public string? Note { get; set; }
+}
+
+/// <summary>An opening of the airframe wall (<see cref="FuselageSpec.Openings"/>).</summary>
+public sealed class OpeningSpec
+{
+    /// <summary>Variable: 0 closed … 1 fully open.</summary>
+    public string Var { get; set; } = "";
+
+    /// <summary>Fraction of the incident power that passes when fully open (open area over the space's wall area).</summary>
+    public double Fraction { get; set; }
+}
+
+/// <summary>An interior volume of the airframe, an axis-aligned box in body axes from the datum (m).</summary>
+public sealed class ListenerVolume
+{
+    /// <summary>The space (<c>cockpit</c> or <c>cabin</c>).</summary>
+    public SoundSpace Space { get; set; } = SoundSpace.Cockpit;
+
+    /// <summary>Minimum corner (x forward, y right, z down), m.</summary>
+    public double[] Min { get; set; } = [0, 0, 0];
+
+    /// <summary>Maximum corner, m.</summary>
+    public double[] Max { get; set; } = [0, 0, 0];
+}
+
+/// <summary>Kind of a signal generator.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<GeneratorKind>))]
+public enum GeneratorKind
+{
+    /// <summary>Stationary broadband noise with a third-octave spectrum: a seamless loop.</summary>
+    [JsonStringEnumMemberName("noise")] Noise,
+
+    /// <summary>A harmonic series of a fundamental, each tone with a relative bandwidth (haystacking): a seamless loop.</summary>
+    [JsonStringEnumMemberName("tones")] Tones,
+
+    /// <summary>
+    /// Engine orders of a shaft frequency with seeded irregular levels: the multiple pure tones ("buzzsaw") of a fan
+    /// whose blade tips are supersonic and whose blades are not all alike. A seamless loop.
+    /// </summary>
+    [JsonStringEnumMemberName("orders")] Orders,
+
+    /// <summary>A burst of noise with the spectrum and an exponential decay: an impact (a tyre on a joint, a drop).</summary>
+    [JsonStringEnumMemberName("impulse")] Impulse,
+}
+
+/// <summary>
+/// A synthesised source signal (<see cref="Dsp.SignalGenerator"/>). Its pitch scales every frequency, so a spectrum
+/// written for a reference condition follows a Strouhal or blade-passing law through the sound's pitch terms; its level
+/// is set by the sound's <c>levelDb</c> and volume terms (the generator is normalised).
+/// </summary>
+public sealed class GeneratorSpec
+{
+    /// <summary>The kind.</summary>
+    public GeneratorKind Kind { get; set; } = GeneratorKind.Noise;
+
+    /// <summary>
+    /// Noise and impulse: level per frequency, [Hz, dB] pairs (a third-octave band spectrum: the power in each band;
+    /// interpolated in log frequency, falling 60 dB per octave beyond the ends).
+    /// </summary>
+    public double[][] Spectrum { get; set; } = [];
+
+    /// <summary>Tones and orders: the fundamental at pitch 1 (blade-passing or shaft frequency), Hz.</summary>
+    public double FundamentalHz { get; set; } = 1000;
+
+    /// <summary>Tones: the level of harmonic 1, 2, 3… relative to the fundamental, dB.</summary>
+    public double[] Harmonics { get; set; } = [0];
+
+    /// <summary>Tones and orders: relative −3 dB bandwidth of each tone (0 = pure; ≈ 0.01 = the haystack of a fan tone).</summary>
+    public double Bandwidth { get; set; }
+
+    /// <summary>Orders: number of engine orders.</summary>
+    public int Orders { get; set; } = 36;
+
+    /// <summary>Orders: level slope over the orders, dB per octave of order.</summary>
+    public double SlopeDbPerOctave { get; set; } = -3;
+
+    /// <summary>Orders: standard deviation of the seeded order levels, dB.</summary>
+    public double SpreadDb { get; set; } = 6;
+
+    /// <summary>Orders: the order that stands out (the blade count; 0 = none).</summary>
+    public int EmphasisOrder { get; set; }
+
+    /// <summary>Orders: level of <see cref="EmphasisOrder"/> and its multiples above the slope, dB.</summary>
+    public double EmphasisDb { get; set; }
+
+    /// <summary>Impulse: decay time constant, s.</summary>
+    public double DecaySeconds { get; set; } = 0.02;
+
+    /// <summary>Length, s (loops are rounded up to a power-of-two number of samples).</summary>
+    public double Seconds { get; set; } = 2.7;
+
+    /// <summary>Highest pitch the sound plays at: content above Nyquist / this is left out, so resampling never aliases.</summary>
+    public double MaxPitch { get; set; } = 1;
+
+    /// <summary>Seed of the random phases and levels.</summary>
+    public ulong Seed { get; set; } = 1;
 }
 
 /// <summary>Reading and writing of sound files (comments and trailing commas allowed, like every package file).</summary>

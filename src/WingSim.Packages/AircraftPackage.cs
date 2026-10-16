@@ -67,6 +67,9 @@ public sealed class AircraftPackage
     public string ModelPath => Path.Combine(Directory, Manifest.Model);
     public IEnumerable<string> ScriptPaths => Manifest.Scripts.Select(s => Path.Combine(Directory, s));
 
+    /// <summary>The package's sound files relative to <see cref="Directory"/>, in merge order (research 14 E2).</summary>
+    public IReadOnlyList<string> SoundFiles => Manifest.Sounds;
+
     /// <summary>Full paths of the systems graph files (empty without a <c>systems</c> section).</summary>
     public IEnumerable<string> SystemsPaths => (Manifest.Systems?.Files ?? []).Select(s => Path.Combine(Directory, s));
 
@@ -103,6 +106,7 @@ public sealed class AircraftPackage
         var animations = Read(Path.Combine(directory, manifest.Animations), PackageJsonContext.Default.AnimationDocument);
 
         foreach (var file in manifest.Scripts.Append(manifest.Model)
+                     .Concat(manifest.Sounds)
                      .Concat(manifest.Systems?.Files ?? [])
                      .Concat(manifest.Systems?.Interface is { } systemsInterface ? [systemsInterface] : []))
         {

@@ -58,16 +58,26 @@ internal sealed class BusFilter
     /// <summary>Transmission loss of the last design (null = listener outside).</summary>
     public FuselageTransmission? Transmission { get; private set; }
 
+    /// <summary>Ground reflection of the last design (null = none).</summary>
+    public GroundReflection? Ground { get; private set; }
+
+    /// <summary>Frequency resolution of the design, Hz (the finest interference comb it represents is twice this).</summary>
+    public const double ResolutionHz = 2.0 * AudioFormat.SampleRate / FftSize;
+
     /// <summary>
     /// Designs the response for a path of <paramref name="distance"/> metres, through the airframe wall when
-    /// <paramref name="wall"/> is given. Two FFTs and ~1000 powers: called at most every few blocks.
+    /// <paramref name="wall"/> is given, with the ground's reflection when <paramref name="ground"/> is given. Two FFTs
+    /// and ~2000 powers: called at most every few blocks.
     /// </summary>
     /// <param name="distance">Emitter–listener distance, m.</param>
     /// <param name="wall">The wall between them, or null.</param>
-    public void Design(double distance, FuselageTransmission? wall)
+    /// <param name="ground">The ground reflection at an outside listener, or null.</param>
+    /// <param name="speedOfSound">Speed of sound along the paths, m/s.</param>
+    public void Design(double distance, FuselageTransmission? wall, GroundReflection? ground = null, double speedOfSound = 340.294)
     {
         Distance = distance;
         Transmission = wall;
+        Ground = ground;
         // The shelf: H(s) = (g·s/ω₀ + 1)/(s/ω₀ + 1), bilinear with pre-warping at the corner.
         _shelf = wall is not null;
         double g = 1;
@@ -86,6 +96,8 @@ internal sealed class BusFilter
             double db = _alpha[b] * distance;
             if (wall is { } wl)
                 db += wl.LossDb(f) - ShelfLossDb(f); // the FIR adds what the shelf misses (warping, the energy sum)
+            if (ground is { } gr)
+                db -= gr.GainDb(Math.Max(f, 1), speedOfSound);
             _targetDb[b] = Math.Clamp(db, -20, FloorDb);
         }
         // Zero-phase spectrum → impulse response (real, even), windowed, delayed by Latency.

@@ -1,4 +1,5 @@
 using WingSim.Audio.Document;
+using WingSim.Audio.Dsp;
 using WingSim.Audio.Mixing;
 using WingSim.Core.Mathematics;
 using WingSim.Packages.Cockpit;
@@ -11,11 +12,12 @@ namespace WingSim.Audio.Model;
 /// <summary>
 /// The sounds of one aircraft, evaluated where they are made (research 14 E2 §2, §3.1). Every frame
 /// <see cref="Update"/> runs FlightGear's sound logic on the bus (SimGear <c>SGXmlSound::update</c>: trigger, modes,
-/// <c>delay-sec</c>, the <c>dt_play</c>/<c>dt_stop</c> timers, the volume and pitch products) and appends the result,
-/// with the aircraft's pose, to a history of about 20 s. A listener then hears each exterior sound as it was at the
-/// retarded time t − r/c (<see cref="SoundScene"/>): an engine run-up heard from a kilometre away arrives three seconds
-/// late, with the Doppler shift of the aircraft's velocity at that moment. Interior sounds are heard as they are now.
-/// Compilation allocates; <see cref="Update"/> does not.
+/// <c>delay-sec</c>, the <c>dt_play</c>/<c>dt_stop</c> timers, the volume and pitch products), WingSim's additions
+/// (repeated events at a rate, a stop variable, levels in decibels, synthesised signals) and the airframe wall with its
+/// openings, and appends the result, with the aircraft's pose, to a history of about 20 s. A listener then hears each
+/// exterior sound as it was at the retarded time t − r/c (<see cref="SoundScene"/>): an engine run-up heard from a
+/// kilometre away arrives three seconds late, with the Doppler shift of the aircraft's velocity at that moment. Interior
+/// sounds are heard as they are now. Compilation allocates; <see cref="Update"/> does not.
 /// </summary>
 public sealed class SoundEmitter
 {
@@ -32,6 +34,11 @@ public sealed class SoundEmitter
     private readonly List<SoundDefinition> _definitions = [];
     private readonly CompiledTerm[] _terms;
     internal readonly CompiledSound[] Sounds;
+    private readonly List<double[][]> _tables = [];
+    private readonly Dictionary<string, int> _generatorSlots = new(StringComparer.Ordinal);
+    private readonly int[] _openingVars;
+    private readonly double[] _openingFractions;
+    private readonly ListenerVolume[] _spaces;
 
     // History: SoA rows in a ring; the head row always holds the latest frame.
     private readonly double[] _rowTime = new double[HistoryRows];
@@ -48,7 +55,7 @@ public sealed class SoundEmitter
     /// <summary>Compiles a package's sounds on its (frozen) bus.</summary>
     /// <param name="set">The merged sounds.</param>
     /// <param name="bus">The aircraft's bus, frozen.</param>
-    /// <param name="bank">Where the sound files are decoded (registered here, preloaded unless cabin-only).</param>
+    /// <param name="bank">Where the sound files are decoded (registered here, preloaded unless cabin-only) and the generated signals kept.</param>
     /// <param name="cockpit">The flight deck, for the control clicks (null = none).</param>
     public SoundEmitter(SoundSet set, VariableBus bus, SampleBank bank, CockpitDocument? cockpit = null)
     {
@@ -76,6 +83,26 @@ public sealed class SoundEmitter
         _expressions.Seal();
         _terms = [.. terms];
         Sounds = [.. sounds];
+
+        var openingVars = new List<int>();
+        var openingFractions = new List<double>();
+        foreach (var opening in set.Openings)
+        {
+            if (bus.TryResolve(opening.Var, out var h))
+            {
+                openingVars.Add(h.Index);
+                openingFractions.Add(Math.Clamp(opening.Fraction, 0, 1));
+            }
+            else
+            {
+                _diagnostics.Add($"opening '{opening.Var}': variable not on the bus (ignored)");
+            }
+        }
+        _openingVars = [.. openingVars];
+        _openingFractions = [.. openingFractions];
+        _spaces = [.. set.Spaces];
+        CurrentWall = set.Fuselage;
+
         int columns = 0;
         for (int i = 0; i < Sounds.Length; i++)
         {
@@ -108,19 +135,57 @@ public sealed class SoundEmitter
     /// <summary>The sample bank.</summary>
     internal SampleBank Bank => _bank;
 
-    /// <summary>The airframe wall.</summary>
-    public Dsp.FuselageTransmission Fuselage => Set.Fuselage;
+    /// <summary>The airframe wall at the last <see cref="Update"/>: the closed wall plus the leakage of the open openings.</summary>
+    public FuselageTransmission CurrentWall { get; private set; }
+
+    /// <summary>
+    /// The interior space at a point of the airframe (body axes from the datum, m): the first declared volume that
+    /// contains it, else <see cref="SoundSpace.Exterior"/>.
+    /// </summary>
+    /// <param name="datumPoint">The point.</param>
+    /// <returns>The space.</returns>
+    public SoundSpace SpaceAt(Vec3d datumPoint)
+    {
+        foreach (var v in _spaces)
+        {
+            if (datumPoint.X >= v.Min[0] && datumPoint.X <= v.Max[0] && datumPoint.Y >= v.Min[1] && datumPoint.Y <= v.Max[1]
+                && datumPoint.Z >= v.Min[2] && datumPoint.Z <= v.Max[2])
+                return v.Space;
+        }
+        return SoundSpace.Exterior;
+    }
 
     // ---- compilation --------------------------------------------------------------------------------------------------
 
     private bool Compile(SoundDefinition def, List<CompiledTerm> terms, out CompiledSound s)
     {
         s = default;
-        string path = Path.Combine(Set.Directory, def.File);
-        if (!File.Exists(path))
+        int slot;
+        double pitchCorrection = 1;
+        if (def.Generator is { } generator)
         {
-            _diagnostics.Add($"{def.Name}: file '{def.File}' not found");
-            return false;
+            if (!Set.Generators.TryGetValue(generator, out var spec))
+            {
+                _diagnostics.Add($"{def.Name}: generator '{generator}' not defined");
+                return false;
+            }
+            if (!_generatorSlots.TryGetValue(generator, out slot))
+            {
+                var generated = SignalGenerator.Generate(spec);
+                slot = _bank.Add($"generator:{Set.Directory}:{generator}", new Sample(generator, generated.Pcm, generated.PitchCorrection));
+                _generatorSlots[generator] = slot;
+            }
+            pitchCorrection = _bank.Get(slot)!.PitchCorrection;
+        }
+        else
+        {
+            string path = Path.Combine(Set.Directory, def.File);
+            if (!File.Exists(path))
+            {
+                _diagnostics.Add($"{def.Name}: file '{def.File}' not found");
+                return false;
+            }
+            slot = _bank.Register(path);
         }
         int missingBefore = _expressions.Missing.Count;
         int termStart = terms.Count;
@@ -132,12 +197,27 @@ public sealed class SoundEmitter
         s.OnChange = def.OnChange;
         s.Condition = def.When is { } w ? _expressions.Add(w, def.Name) : -1;
         s.PropertyVar = -1;
+        s.StopVar = -1;
+        bool unresolved = false;
         if (def.When is null && def.Property is { } prop)
         {
             if (_bus.TryResolve(prop, out var h))
                 s.PropertyVar = h.Index;
             else
+            {
                 _diagnostics.Add($"{def.Name}: variable '{prop}' is not on the bus");
+                unresolved = true;
+            }
+        }
+        if (def.StopProperty is { } stop)
+        {
+            if (_bus.TryResolve(stop, out var h))
+                s.StopVar = h.Index;
+            else
+            {
+                _diagnostics.Add($"{def.Name}: stop variable '{stop}' is not on the bus");
+                unresolved = true;
+            }
         }
         s.VolumeStart = terms.Count;
         foreach (var t in def.Volume)
@@ -147,14 +227,24 @@ public sealed class SoundEmitter
         foreach (var t in def.Pitch)
             terms.Add(CompileTerm(t, pitch: true, def.Name));
         s.PitchCount = terms.Count - s.PitchStart;
-        if (_expressions.Missing.Count != missingBefore || (def.Property is not null && def.When is null && s.PropertyVar < 0))
+        s.RateStart = terms.Count;
+        foreach (var t in def.Rate)
+            terms.Add(CompileTerm(t, pitch: false, def.Name));
+        s.RateCount = terms.Count - s.RateStart;
+        if (def.Mode == SoundMode.Repeat && s.RateCount == 0)
+        {
+            _diagnostics.Add($"{def.Name}: mode repeat without rate terms");
+            unresolved = true;
+        }
+        if (_expressions.Missing.Count != missingBefore || unresolved)
         {
             if (_expressions.Missing.Count != missingBefore)
                 _diagnostics.Add($"{def.Name}: reads variables nobody registered ({string.Join(", ", _expressions.Missing.Skip(missingBefore))})");
             terms.RemoveRange(termStart, terms.Count - termStart);
             return false;
         }
-        s.SampleSlot = _bank.Register(path);
+        s.SampleSlot = slot;
+        s.PitchCorrection = pitchCorrection;
         s.Positional = def.Position is { Length: 3 };
         if (s.Positional)
             s.Position = new Vec3d(def.Position![0], def.Position[1], def.Position[2]);
@@ -167,7 +257,7 @@ public sealed class SoundEmitter
         s.Table = -1;
         if (def.Directivity is { } table)
         {
-            if (Set.DirectivityTables.TryGetValue(table, out var rows))
+            if (Set.DirectivityTables.TryGetValue(table, out var rows) && rows.Length > 0)
                 s.Table = AddTable(rows);
             else
                 _diagnostics.Add($"{def.Name}: directivity table '{table}' not defined (ignored)");
@@ -177,6 +267,9 @@ public sealed class SoundEmitter
         s.Delay = def.DelaySeconds;
         s.LevelGain = Math.Pow(10, def.GainDb / 20);
         s.LevelDb = def.LevelDb ?? double.NaN;
+        s.Poisson = def.Poisson;
+        s.Rng = (def.Seed != 0 ? def.Seed : Hash(def.Name) | 1UL) * 0x9E37_79B9_7F4A_7C15UL;
+        s.NextEvent = 1;
         return true;
     }
 
@@ -198,7 +291,8 @@ public sealed class SoundEmitter
                 "sqrt" => TermFunction.Sqrt,
                 "inv" => TermFunction.Inverse,
                 "abs" => TermFunction.Abs,
-                _ => TermFunction.Linear,
+                "db" => TermFunction.Decibel,
+                _ => throw new InvalidDataException($"{context}: unknown term type '{t.Type}'."),
             },
         };
         if (t.Expression is { } e)
@@ -217,13 +311,12 @@ public sealed class SoundEmitter
             {
                 "dt_play" => TermKind.DtPlay,
                 "dt_stop" => TermKind.DtStop,
-                _ => TermKind.Constant,
+                null => TermKind.Constant,
+                _ => throw new InvalidDataException($"{context}: unknown internal '{t.Internal}'."),
             };
         }
         return c;
     }
-
-    private readonly List<double[][]> _tables = [];
 
     private int AddTable(double[][] rows)
     {
@@ -260,7 +353,10 @@ public sealed class SoundEmitter
                 continue;
             string path = Path.Combine(set.Directory, file);
             if (!File.Exists(path))
+            {
+                _diagnostics.Add($"click.{control.Id}: file '{file}' not found");
                 continue;
+            }
             var c = control.Pick.Center;
             var s = new CompiledSound
             {
@@ -272,7 +368,9 @@ public sealed class SoundEmitter
                 OnChange = true,
                 Condition = -1,
                 PropertyVar = handle.Index,
+                StopVar = -1,
                 SampleSlot = _bank.Register(path),
+                PitchCorrection = 1,
                 Positional = true,
                 Position = new Vec3d(c[0], c[1], c[2]),
                 ConeInner = 360,
@@ -282,6 +380,7 @@ public sealed class SoundEmitter
                 MaxDistance = 30,
                 LevelGain = gain,
                 LevelDb = double.NaN,
+                NextEvent = 1,
             };
             sounds.Add(s);
             _definitions.Add(new SoundDefinition
@@ -320,11 +419,28 @@ public sealed class SoundEmitter
         var sounds = Sounds;
         for (int i = 0; i < sounds.Length; i++)
             UpdateSound(ref sounds[i], time, dt);
+        double leak = Set.Fuselage.ApertureFraction;
+        for (int i = 0; i < _openingVars.Length; i++)
+            leak += Math.Clamp(_bus[new VarHandle(_openingVars[i])], 0, 1) * _openingFractions[i];
+        CurrentWall = new FuselageTransmission(Set.Fuselage.SurfaceMassKgM2, Math.Min(1, leak));
         Record(time, in pose);
     }
 
     private void UpdateSound(ref CompiledSound s, double time, double dt)
     {
+        if (s.StopVar >= 0)
+        {
+            double stop = _bus[new VarHandle(s.StopVar)];
+            bool stopNow = s.StopInitialised && stop != s.PreviousStop;
+            s.PreviousStop = stop;
+            s.StopInitialised = true;
+            if (stopNow)
+            {
+                s.Active = false;
+                s.EmitPlaying = false;
+            }
+        }
+
         bool condition;
         if (s.Condition >= 0)
         {
@@ -363,6 +479,12 @@ public sealed class SoundEmitter
             AdvanceOnce(ref s, dt);
             s.Volume = (float)Volume(ref s);
             s.Pitch = (float)Pitch(ref s);
+            return;
+        }
+
+        if (s.Mode == SoundMode.Repeat)
+        {
+            UpdateRepeat(ref s, condition, time, dt);
             return;
         }
 
@@ -416,6 +538,43 @@ public sealed class SoundEmitter
             AdvanceOnce(ref s, dt);
     }
 
+    /// <summary>
+    /// Mode <c>repeat</c>: integrates the event rate; each crossing of the next threshold (1, or an exponential deviate
+    /// for a Poisson process) is an event, timed back to where in the frame it fell.
+    /// </summary>
+    private void UpdateRepeat(ref CompiledSound s, bool condition, double time, double dt)
+    {
+        if (!condition)
+        {
+            s.Active = false;
+            s.EmitPlaying = false;
+            s.DtPlay = 0;
+            s.DtStop += dt;
+            return;
+        }
+        s.DtPlay += dt;
+        s.DtStop = 0;
+        s.Volume = (float)Volume(ref s);
+        s.Pitch = (float)Pitch(ref s);
+        double rate = Product(s.RateStart, s.RateCount, ref s);
+        if (rate > 0 && dt > 0 && s.DtPlay >= s.Delay)
+        {
+            s.EventPhase += rate * dt;
+            if (s.EventPhase >= s.NextEvent)
+            {
+                double late = (s.EventPhase - s.NextEvent) / rate; // the event fell this long before `time`
+                s.EventPhase = Math.Min(s.EventPhase - s.NextEvent, s.NextEvent); // at most one event per frame is kept
+                s.NextEvent = s.Poisson ? -Math.Log(Math.Max(Uniform(ref s.Rng), 1e-12)) : 1;
+                s.Starts++;
+                s.LastStart = time - Math.Min(late, dt);
+                s.Active = true;
+                s.EmitPlaying = true;
+                s.EmitPosition = 0;
+            }
+        }
+        AdvanceOnce(ref s, dt);
+    }
+
     /// <summary>Where a one-shot is in its sample at the source (for FlightGear's "still playing" tests).</summary>
     private void AdvanceOnce(ref CompiledSound s, double dt)
     {
@@ -424,16 +583,17 @@ public sealed class SoundEmitter
         var sample = _bank.Get(s.SampleSlot);
         if (sample is null)
             return;
-        s.EmitPosition += dt * Math.Max(0, s.Pitch) * sample.SampleRate;
+        s.EmitPosition += dt * Math.Max(0, s.Pitch) * s.PitchCorrection * sample.SampleRate;
         if (s.EmitPosition >= sample.Frames)
             s.EmitPlaying = false;
     }
 
-    private double Volume(ref CompiledSound s)
+    /// <summary>The rate terms: the volume semantics without the clip at 1.</summary>
+    private double Product(int start, int count, ref CompiledSound s)
     {
-        double volume = 1, offsets = 0;
+        double product = 1, offsets = 0;
         bool expression = false;
-        for (int i = s.VolumeStart; i < s.VolumeStart + s.VolumeCount; i++)
+        for (int i = start; i < start + count; i++)
         {
             ref readonly var t = ref _terms[i];
             double v = 1;
@@ -442,7 +602,7 @@ public sealed class SoundEmitter
                 case TermKind.Expression:
                     double e = _expressions.Evaluate(t.Entry);
                     if (e >= 0)
-                        volume *= e;
+                        product *= e;
                     expression = true;
                     continue;
                 case TermKind.Input:
@@ -466,16 +626,18 @@ public sealed class SoundEmitter
             {
                 v += t.Offset;
                 if (v >= 0)
-                    volume *= v;
+                    product *= v;
             }
             else if (v >= 0)
             {
                 offsets += t.Offset;
-                volume *= v;
+                product *= v;
             }
         }
-        return Math.Min(1.0, offsets + volume);
+        return offsets + product;
     }
+
+    private double Volume(ref CompiledSound s) => Math.Min(1.0, Product(s.VolumeStart, s.VolumeCount, ref s));
 
     private double Pitch(ref CompiledSound s)
     {
@@ -528,8 +690,19 @@ public sealed class SoundEmitter
         TermFunction.Sqrt => Math.Sqrt(Math.Abs(v)),
         TermFunction.Inverse => v == 0 ? 1e99 : 1 / v,
         TermFunction.Abs => Math.Abs(v),
+        TermFunction.Decibel => Math.Pow(10, Math.Clamp(v, -400, 400) / 20),
         _ => v,
     };
+
+    /// <summary>SplitMix64 → [0, 1).</summary>
+    private static double Uniform(ref ulong state)
+    {
+        ulong z = state += 0x9E37_79B9_7F4A_7C15UL;
+        z = (z ^ (z >> 30)) * 0xBF58_476D_1CE4_E5B9UL;
+        z = (z ^ (z >> 27)) * 0x94D0_49BB_1331_11EBUL;
+        z ^= z >> 31;
+        return (z >> 11) * (1.0 / (1UL << 53));
+    }
 
     // ---- history ------------------------------------------------------------------------------------------------------
 
@@ -635,12 +808,13 @@ public sealed class SoundEmitter
         for (int i = 0; i < Sounds.Length; i++)
         {
             ref var s = ref Sounds[i];
-            s.Active = s.EmitPlaying = s.Initialised = false;
-            s.DtPlay = s.DtStop = s.Stopping = 0;
+            s.Active = s.EmitPlaying = s.Initialised = s.StopInitialised = false;
+            s.DtPlay = s.DtStop = s.Stopping = s.EventPhase = 0;
+            s.NextEvent = 1;
         }
     }
 
-    /// <summary>The bus variables a sound definition reads (its condition, trigger and terms).</summary>
+    /// <summary>The bus variables a sound definition reads (its condition, trigger, stop variable and terms).</summary>
     /// <param name="def">The definition.</param>
     /// <returns>Variable names, without negation signs.</returns>
     public static IEnumerable<string> VariablesRead(SoundDefinition def)
@@ -649,9 +823,11 @@ public sealed class SoundEmitter
         var names = new SortedSet<string>(StringComparer.Ordinal);
         if (def.Property is { } p)
             names.Add(p);
+        if (def.StopProperty is { } stop)
+            names.Add(stop);
         if (def.When is { } w)
             Collect(w, names);
-        foreach (var t in def.Volume.Concat(def.Pitch))
+        foreach (var t in def.Volume.Concat(def.Pitch).Concat(def.Rate))
         {
             if (t.Input is { } i)
                 Collect(i, names);
@@ -704,6 +880,7 @@ internal enum TermFunction : byte
     Sqrt,
     Inverse,
     Abs,
+    Decibel,
 }
 
 internal struct CompiledTerm
@@ -722,19 +899,24 @@ internal struct CompiledSound
     public SoundMode Mode;
     public SoundSpace Space;
     public SoundCategory Category;
-    public bool Crosses, OnChange, Positional;
+    public bool Crosses, OnChange, Positional, Poisson;
     public int Priority;
-    public int Condition, PropertyVar;
-    public int VolumeStart, VolumeCount, PitchStart, PitchCount;
+    public int Condition, PropertyVar, StopVar;
+    public int VolumeStart, VolumeCount, PitchStart, PitchCount, RateStart, RateCount;
     public int SampleSlot, Table, Column;
     public Vec3d Position, Axis;
     public double ConeInner, ConeOuter, ConeOuterGain;
-    public double ReferenceDistance, MaxDistance, Delay, LevelGain, LevelDb;
+    public double ReferenceDistance, MaxDistance, Delay, LevelGain, LevelDb, PitchCorrection;
     public double DecorrelationPhase;
 
+    /// <summary>One sample per event: <c>once</c> and <c>repeat</c> (the others loop).</summary>
+    public readonly bool OneShot => Mode is SoundMode.Once or SoundMode.Repeat;
+
     // Source side (FlightGear logic).
-    public bool Active, EmitPlaying, Initialised;
-    public double DtPlay, DtStop, Stopping, PreviousValue, EmitPosition;
+    public bool Active, EmitPlaying, Initialised, StopInitialised;
+    public double DtPlay, DtStop, Stopping, PreviousValue, PreviousStop, EmitPosition;
+    public double EventPhase, NextEvent;
+    public ulong Rng;
     public int Starts;
     public double LastStart;
     public float Volume, Pitch;
@@ -743,11 +925,12 @@ internal struct CompiledSound
     public int Voice;
     public int HeardStarts;
     public bool HeardOnceDone;
+    public double LastRate, LastRateTime;
 
     // This frame's request for a voice.
     public Sample? WantSample;
     public bool WantNew;
     public byte WantBus;
-    public double WantPhase, WantRate, WantScore;
+    public double WantPhase, WantRate, WantRateSlope, WantScore;
     public float WantGainLeft, WantGainRight;
 }

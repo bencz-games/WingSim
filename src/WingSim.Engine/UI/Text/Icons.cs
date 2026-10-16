@@ -96,6 +96,7 @@ public static class Icons
     public const char Timer = '';
     public const char Opacity = '';
     public const char Flare = '';
+    public const char VolumeUp = '';
     public const char VerticalAlignTop = '';
 
     /// <summary>Every icon above (rasterised into the atlas).</summary>

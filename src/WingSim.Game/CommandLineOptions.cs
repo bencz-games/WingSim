@@ -49,7 +49,7 @@ public sealed class CommandLineOptions
     [
         "setup-aircraft", "setup-takeoff", "setup-takeoff-oat", "setup-fuel", "setup-loadsheet", "setup-location", "setup-location-search", "setup-location-runway", "setup-globe", "setup-globe-region", "setup-globe-close", "setup-globe-airport", "setup-globe-pick", "setup-globe-search", "setup-globe-terrain", "setup-globe-keys", "setup-time", "setup-time-change", "setup-weather", "setup-weather-clouds",
         "setup-weather-wind", "loading", "pause", "pause-weather", "pause-reposition", "pause-engines", "pause-failures", "pause-fuel", "pause-loadsheet", "settings-graphics",
-        "settings-controls", "settings-axes", "settings-keyboard", "settings-engine-keys", "settings-lever-axes", "settings-units", "settings-interface", "quit", "change-aircraft",
+        "settings-controls", "settings-axes", "settings-keyboard", "settings-engine-keys", "settings-lever-axes", "settings-units", "settings-sound", "settings-interface", "quit", "change-aircraft",
         "fly-during-preview", "rapid-select-fly", "change-sequence", "reposition-airport",
     ];
 
@@ -110,6 +110,33 @@ public sealed class CommandLineOptions
     /// <c>--ui-screenshot</c> (e.g. <c>failures.engine.2.fire=1</c> for the instructor page).
     /// </summary>
     public List<(string Name, double Value)> Sets { get; } = [];
+
+    /// <summary>
+    /// <c>--set-at T:VAR=VALUE,…</c> (repeatable): bus writes at simulated time T of a <c>--sim-seconds</c> run, through
+    /// the same path as <c>--set</c> (an engine start, a gear lever, a failure at a given second).
+    /// </summary>
+    public List<(double Time, string Name, double Value)> TimedSets { get; } = [];
+
+    /// <summary><c>--cold-and-dark</c>: after a ground placement, everything off (engines stopped), for start sequences.</summary>
+    public bool ColdAndDark { get; private set; }
+
+    /// <summary>
+    /// <c>--audio-capture PATH</c> (research 14 E2): the <c>--sim-seconds</c> run renders the simulator's sound on the
+    /// simulation clock into a 32-bit float WAV (no device, no compression) heard at the listener of
+    /// <see cref="AudioListener"/>, prints the A-weighted level every second and exits. Nothing plays on the speakers.
+    /// </summary>
+    public string? AudioCapturePath { get; private set; }
+
+    /// <summary>
+    /// <c>--audio-listener camera|ground:ALONG,SIDE,HEIGHT</c>: where an audio capture listens: the active camera
+    /// (<c>--camera</c>, default), or a fixed point ALONG metres down the runway from the take-off position, SIDE metres
+    /// to its right, HEIGHT metres above the ground (a spectator, a noise microphone).
+    /// </summary>
+    public string AudioListener { get; private set; } = "camera";
+
+    /// <summary><c>--sound</c>: play the sound on the audio device during an automation run (off by default: captures are silent).</summary>
+    public bool Sound { get; private set; }
+
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
     /// <summary>
@@ -513,6 +540,25 @@ public sealed class CommandLineOptions
                         o.Sets.Add((kv[0].Trim(), double.Parse(kv[1], CultureInfo.InvariantCulture)));
                     }
                     break;
+                case "--set-at":
+                    foreach (var item in Next().Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        int colon = item.IndexOf(':', StringComparison.Ordinal);
+                        var kv = colon > 0 ? item[(colon + 1)..].Split('=', 2) : [];
+                        if (kv.Length != 2)
+                            throw new ArgumentException($"--set-at expects T:VAR=VALUE items, got '{item}'.");
+                        o.TimedSets.Add((double.Parse(item[..colon], CultureInfo.InvariantCulture), kv[0].Trim(),
+                            double.Parse(kv[1], CultureInfo.InvariantCulture)));
+                    }
+                    break;
+                case "--cold-and-dark": o.ColdAndDark = true; break;
+                case "--audio-capture": o.AudioCapturePath = Next(); break;
+                case "--audio-listener":
+                    o.AudioListener = Next();
+                    if (o.AudioListener != "camera" && !o.AudioListener.StartsWith("ground:", StringComparison.Ordinal))
+                        throw new ArgumentException($"--audio-listener expects camera or ground:ALONG,SIDE,HEIGHT, got '{o.AudioListener}'.");
+                    break;
+                case "--sound": o.Sound = true; break;
                 case "--orbit-rate": o.OrbitRate = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--orbit-shake": o.OrbitShake = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--lamp-test": o.LampTest = true; break;

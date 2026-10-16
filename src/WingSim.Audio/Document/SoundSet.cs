@@ -32,6 +32,15 @@ public sealed class SoundSet
     /// <summary>The wall heard through from inside (default: a typical airliner sidewall [est]).</summary>
     public FuselageTransmission Fuselage { get; set; } = new(12, 1e-4);
 
+    /// <summary>Openings of the wall (doors, windows) whose variables add leakage.</summary>
+    public List<OpeningSpec> Openings { get; } = [];
+
+    /// <summary>The interior volumes a listener can be in.</summary>
+    public List<ListenerVolume> Spaces { get; } = [];
+
+    /// <summary>Signal generators of all files, by name.</summary>
+    public Dictionary<string, GeneratorSpec> Generators { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Level of digital full scale, dB SPL (the calibration of <see cref="SoundDefinition.LevelDb"/>).</summary>
     public double FullScaleSplDb { get; set; } = DefaultFullScaleSplDb;
 
@@ -54,7 +63,18 @@ public sealed class SoundSet
     {
         ArgumentNullException.ThrowIfNull(document);
         if (document.Fuselage is { } f)
+        {
             Fuselage = new FuselageTransmission(f.SurfaceMassKgM2, f.ApertureFraction);
+            Openings.Clear();
+            Openings.AddRange(f.Openings);
+        }
+        if (document.Spaces.Count > 0)
+        {
+            Spaces.Clear();
+            Spaces.AddRange(document.Spaces);
+        }
+        foreach (var (name, generator) in document.Generators)
+            Generators[name] = generator;
         foreach (var (name, table) in document.DirectivityTables)
             DirectivityTables[name] = table;
         foreach (var (kind, file) in document.ControlClicks)

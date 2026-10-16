@@ -108,6 +108,8 @@ public sealed class SampleBank : IDisposable
     {
         ArgumentNullException.ThrowIfNull(sample);
         int slot = Register(name);
+        if (_samples[slot] is not null)
+            return slot; // the same signal of another emitter of the package: shared
         _samples[slot] = sample;
         _state[slot] = 2;
         _bytes += sample.Bytes;

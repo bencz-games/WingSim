@@ -60,6 +60,72 @@ public static class ThirdOctave
         return levels;
     }
 
+    /// <summary>
+    /// Band levels over time, dB re full scale (mean square, a full-scale sine reads −3.01 dB): every
+    /// <paramref name="step"/> seconds, a Hann-windowed segment of <paramref name="window"/> seconds centred there, the
+    /// power of both channels added (what one microphone at the listener records: the stereo pan keeps the power).
+    /// ICAO Annex 16 takes spectra every 0.5 s with a "slow" detector (1 s time constant): a 1 s Hann segment every 0.5 s.
+    /// </summary>
+    /// <param name="interleaved">Interleaved stereo samples.</param>
+    /// <param name="sampleRate">Hz.</param>
+    /// <param name="bands">Nominal mid-band frequencies (exact base-10 values are used).</param>
+    /// <param name="step">Time between spectra, s.</param>
+    /// <param name="window">Segment length, s.</param>
+    /// <returns>One array of band levels per instant (−200 when empty).</returns>
+    public static List<double[]> StereoSeries(ReadOnlySpan<float> interleaved, int sampleRate, IReadOnlyList<double> bands,
+        double step = 0.5, double window = 1.0)
+    {
+        ArgumentNullException.ThrowIfNull(bands);
+        int frames = interleaved.Length / 2;
+        int w = (int)Math.Round(window * sampleRate);
+        int n = 1;
+        while (n < w)
+            n <<= 1;
+        var fft = new Fft(n);
+        var re = new double[n];
+        var im = new double[n];
+        var hann = new double[w];
+        double wss = 0;
+        for (int i = 0; i < w; i++)
+        {
+            hann[i] = 0.5 - 0.5 * Math.Cos(2 * Math.PI * (i + 0.5) / w);
+            wss += hann[i] * hann[i];
+        }
+        var lo = new int[bands.Count];
+        var hi = new int[bands.Count];
+        for (int b = 0; b < bands.Count; b++)
+        {
+            double fm = Exact(bands[b]);
+            lo[b] = (int)Math.Ceiling(fm * Math.Pow(10, -0.05) * n / sampleRate);
+            hi[b] = (int)Math.Ceiling(fm * Math.Pow(10, 0.05) * n / sampleRate);
+        }
+        var result = new List<double[]>();
+        int hop = (int)Math.Round(step * sampleRate);
+        for (int start = 0; start + w <= frames; start += hop)
+        {
+            var power = new double[bands.Count];
+            for (int ch = 0; ch < 2; ch++)
+            {
+                Array.Clear(re);
+                Array.Clear(im);
+                for (int i = 0; i < w; i++)
+                    re[i] = interleaved[2 * (start + i) + ch] * hann[i];
+                fft.Forward(re, im);
+                for (int b = 0; b < bands.Count; b++)
+                {
+                    double sum = 0;
+                    for (int k = lo[b]; k < hi[b] && k < n / 2; k++)
+                        sum += re[k] * re[k] + im[k] * im[k];
+                    power[b] += 2 * sum / (wss * n);
+                }
+            }
+            for (int b = 0; b < bands.Count; b++)
+                power[b] = power[b] > 0 ? 10 * Math.Log10(power[b]) : -200;
+            result.Add(power);
+        }
+        return result;
+    }
+
     /// <summary>A-weighted overall level of band levels, dB.</summary>
     /// <param name="bandLevels">Levels per <see cref="Nominal"/> band.</param>
     /// <returns>dB(A).</returns>

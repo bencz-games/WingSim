@@ -21,8 +21,31 @@ public struct ListenerState
     /// <summary>The interior space the listener is in when <see cref="InsideEmitter"/> ≥ 0 (cockpit or cabin).</summary>
     public SoundSpace Space { readonly get; set; }
 
-    /// <summary>A listener at the origin, outside, facing ECEF +x.</summary>
-    public static ListenerState Outside => new() { Orientation = Quatd.Identity, InsideEmitter = -1, Space = SoundSpace.Exterior };
+    /// <summary>
+    /// Height of the listener above the ground, m (NaN or ≤ 0: no ground model, nothing reflects). Outside an airframe the
+    /// ground reflects every exterior sound towards it (Lloyd's mirror, <see cref="Dsp.GroundReflection"/>).
+    /// </summary>
+    public double GroundHeight { readonly get; set; }
+
+    /// <summary>The local vertical at the listener, ECEF unit vector (up).</summary>
+    public Vec3d Up { readonly get; set; }
+
+    /// <summary>
+    /// Effective flow resistivity of the ground under the listener, kPa·s/m² (Delany–Bazley: grass ≈ 200, packed earth
+    /// ≈ 1 000, asphalt and concrete ≥ 20 000, which reflects like a rigid surface).
+    /// </summary>
+    public double GroundFlowResistivity { readonly get; set; }
+
+    /// <summary>A listener at the origin, outside, facing ECEF +x, with no ground.</summary>
+    public static ListenerState Outside => new()
+    {
+        Orientation = Quatd.Identity,
+        InsideEmitter = -1,
+        Space = SoundSpace.Exterior,
+        GroundHeight = double.NaN,
+        Up = Vec3d.UnitZ,
+        GroundFlowResistivity = 200,
+    };
 }
 
 /// <summary>An emitter's (an aircraft's) pose at the frame's time.</summary>

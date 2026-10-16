@@ -1,0 +1,219 @@
+using System.Globalization;
+using WingSim.Audio;
+using WingSim.Audio.Dsp;
+using WingSim.Audio.Model;
+using WingSim.Core.Geodesy;
+using WingSim.Core.Mathematics;
+using WingSim.Engine.Audio;
+using WingSim.Engine.Graphics;
+
+namespace WingSim.Game;
+
+/// <summary>
+/// Sound (research 14 E2): the session's <see cref="AudioEngine"/>, fed once per frame with the aircraft's interpolated
+/// pose, the listener at the active camera and the air there; the device in normal play, nothing in automation (unless
+/// <c>--sound</c>), or an offline WAV on the simulation clock with <c>--audio-capture</c>. Muted on the setup screen,
+/// while loading and in the pause menu (unless the settings keep it).
+/// </summary>
+public sealed partial class WingSimGame
+{
+    private AudioEngine? _audio;
+    private readonly RenderContext _audioCamera = new();
+    private Vec3d? _audioFixedListener;
+    private double _audioUpdateMsSum, _audioUpdateMsMax;
+    private int _audioFrames;
+
+    /// <summary>Creates the engine and opens the device (normal play) or nothing (automation).</summary>
+    private void InitialiseAudio()
+    {
+        _audio = new AudioEngine(Console.WriteLine);
+        _audio.Apply(_settings.Audio);
+        if (_options.AudioCapturePath is null && (!_options.Automation || _options.Sound))
+            _audio.StartDevice();
+    }
+
+    /// <summary>The audio part of the per-frame update (after the session advanced and the camera moved).</summary>
+    /// <param name="dt">Simulation time since the last frame, s (0 while paused).</param>
+    private void UpdateAudio(double dt)
+    {
+        if (_audio is null || _aircraft is null || _mode == Mode.Loading)
+            return;
+        if (_audio.Recorder is null)
+            _audio.Apply(_settings.Audio);
+        bool muted = _mode == Mode.Setup || (_mode == Mode.Paused && !_settings.Audio.PlayWhilePaused);
+        var pose = AudioPose(out double time);
+        ListenerState listener;
+        if (_audioFixedListener is { } fixedPoint)
+        {
+            var g = _gameWorld.Ground.Query(fixedPoint);
+            var up = g.NormalEcef;
+            // A fixed listener faces up the runway: its own axes do not matter for the level, only for the pan.
+            var forward = Vec3d.Cross(up, Vec3d.UnitZ).LengthSquared > 1e-6 ? Vec3d.Cross(Vec3d.UnitZ, up).Normalized() : Vec3d.UnitX;
+            var right = Vec3d.Cross(-up, forward).Normalized();
+            listener = new ListenerState
+            {
+                Position = fixedPoint,
+                Orientation = Quatd.FromMatrix(Mat3d.FromColumns(forward, right, -up)),
+                InsideEmitter = -1,
+                Space = WingSim.Audio.Document.SoundSpace.Exterior,
+                GroundHeight = g.HeightAboveGround,
+                Up = up,
+                GroundFlowResistivity = AudioEngine.FlowResistivity(g.Surface),
+            };
+        }
+        else
+        {
+            ActiveCamera.Apply(_audioCamera);
+            listener = _audio.ListenerFromCamera(_audioCamera, _space, in pose, _gameWorld.Ground);
+        }
+        var air = AudioAir(listener.Position);
+        _audio.Update(time, dt, in pose, in listener, in air, muted);
+        _audioUpdateMsSum += _audio.LastUpdateMilliseconds;
+        _audioUpdateMsMax = Math.Max(_audioUpdateMsMax, _audio.LastUpdateMilliseconds);
+        _audioFrames++;
+    }
+
+    /// <summary>The aircraft between its last two physics states, as the renderer draws it, and that instant.</summary>
+    private EmitterPose AudioPose(out double time)
+    {
+        double a = _session.Alpha;
+        var prev = _aircraft!.PreviousState;
+        var cur = _aircraft.State;
+        var cg = Vec3d.Lerp(prev.PositionEcef, cur.PositionEcef, a);
+        var attitude = Quatd.Slerp(prev.BodyToEcef, cur.BodyToEcef, a);
+        time = _aircraft.Time - (1 - a) * _session.Clock.Step;
+        return new EmitterPose
+        {
+            DatumPosition = cg - attitude.Rotate(_aircraft.FlightModel.Mass.Cg),
+            BodyToEcef = attitude,
+            Velocity = Vec3d.Lerp(prev.VelocityEcef, cur.VelocityEcef, a),
+        };
+    }
+
+    /// <summary>The air at the listener (the weather in force) and the mean wind at the aircraft.</summary>
+    private PropagationAir AudioAir(Vec3d listenerEcef)
+    {
+        var geo = Wgs84.EcefToGeodetic(listenerEcef);
+        double msl = geo.Height - _gameWorld.GeoidUndulation(geo.Latitude, geo.Longitude);
+        var sample = _aircraft!.FlightModel.Weather.Snapshot.Atmosphere.Sample(msl);
+        var aircraftGeo = _aircraft.State.Geodetic;
+        var windNed = _aircraft.FlightModel.AtmosphereCoupling.WindCoupling.SmoothWindNed;
+        return new PropagationAir
+        {
+            Temperature = sample.Temperature,
+            Pressure = sample.Pressure,
+            VaporPressure = sample.VaporPressure,
+            SpeedOfSound = sample.SpeedOfSound,
+            Wind = Wgs84.NedToEcef(aircraftGeo.Latitude, aircraftGeo.Longitude).Rotate(windNed),
+        };
+    }
+
+    /// <summary>
+    /// <c>--audio-listener ground:ALONG,SIDE,HEIGHT</c>: the point ALONG metres down the runway from the take-off
+    /// position, SIDE metres to its right, HEIGHT metres above the ground there.
+    /// </summary>
+    private Vec3d? FixedAudioListener()
+    {
+        string spec = _options.AudioListener;
+        if (!spec.StartsWith("ground:", StringComparison.Ordinal))
+            return null;
+        var parts = spec["ground:".Length..].Split(',');
+        if (parts.Length != 3)
+            throw new ArgumentException($"--audio-listener ground: expects ALONG,SIDE,HEIGHT, got '{spec}'.");
+        double along = double.Parse(parts[0], CultureInfo.InvariantCulture);
+        double side = double.Parse(parts[1], CultureInfo.InvariantCulture);
+        double height = double.Parse(parts[2], CultureInfo.InvariantCulture);
+        var airports = _gameWorld.Airports;
+        var centre = airports.TakeoffPosition(along);
+        var frame = new LocalTangentFrame(centre);
+        double h = airports.StartHeading;
+        var point = frame.LocalToEcef(new Vec3d(Math.Cos(h) * side, -Math.Sin(h) * side, 0));
+        var g = _gameWorld.Ground.Query(point);
+        return point + g.NormalEcef * (height - g.HeightAboveGround);
+    }
+
+    /// <summary>
+    /// <c>--audio-capture</c>: the scripted run of <c>--sim-seconds</c> with the sound rendered on the simulation clock
+    /// (60 frames per simulated second, the session's 240 Hz steps between them), the A-weighted level printed every
+    /// second; returns when done.
+    /// </summary>
+    private void RunAudioCapture()
+    {
+        string path = _options.AudioCapturePath!;
+        var aircraft = _aircraft!;
+        _audioFixedListener = FixedAudioListener();
+        var recorder = _audio!.StartRecording(aircraft.Time, path);
+        _audio.Scene.MasterVolume = 1;
+        for (int c = 0; c < _audio.Scene.CategoryVolume.Length; c++)
+            _audio.Scene.CategoryVolume[c] = 1;
+        _audio.ResetFlight();
+        double fullScale = _audio.Sounds?.Emitter.Set.FullScaleSplDb ?? WingSim.Audio.Document.SoundSet.DefaultFullScaleSplDb;
+        Console.WriteLine($"AUDIO capture → {path}: listener {_options.AudioListener}, camera {_cameras[_camera].Name}, {_options.SimSeconds:0} s, " +
+                          $"full scale {fullScale:0} dB SPL");
+        int stepsPerFrame = Math.Max(1, (int)Math.Round(1.0 / 60 / _session.Clock.Step));
+        double frameDt = stepsPerFrame * _session.Clock.Step;
+        int frames = (int)Math.Round(_options.SimSeconds / frameDt);
+        var scriptFrame = _options.ScriptedKeys.Count > 0 ? new Engine.Input.Bindings.InputFrame(_bindings) : null;
+        var pendingSets = _options.TimedSets.OrderBy(s => s.Time).ToList();
+        int nextSet = 0;
+        double start = aircraft.Time;
+        var window = new List<float>(AudioFormat.SampleRate * 2 * 2);
+        int reported = 0;
+        recorder.Monitor = block =>
+        {
+            foreach (float x in block)
+                window.Add(x);
+            if (window.Count >= AudioFormat.SampleRate * 2)
+            {
+                ReportAudioSecond(++reported, window, fullScale);
+                window.Clear();
+            }
+        };
+        _mode = Mode.Flying;
+        for (int f = 0; f < frames; f++)
+        {
+            double t = aircraft.Time - start;
+            while (nextSet < pendingSets.Count && pendingSets[nextSet].Time <= t + 1e-9)
+            {
+                aircraft.Instance.Variables[pendingSets[nextSet].Name] = pendingSets[nextSet].Value;
+                nextSet++;
+            }
+            if (scriptFrame is not null)
+            {
+                scriptFrame.Update(new Microsoft.Xna.Framework.Input.KeyboardState(ScriptedKeysDown(t)), -1);
+                _flightInput!.Update(scriptFrame, frameDt);
+            }
+            for (int s = 0; s < stepsPerFrame; s++)
+                _session.StepOnce();
+            aircraft.Frame(frameDt);
+            UpdateAnchor();
+            UpdatePose();
+            ActiveCamera.Update(_pose, frameDt);
+            UpdateAudio(frameDt);
+        }
+        recorder.Dispose();
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"AUDIO capture done: {recorder.Blocks} blocks ({recorder.Blocks * AudioFormat.BlockSeconds:0.0} s), sound model {_audioUpdateMsSum / Math.Max(1, _audioFrames):0.000} ms mean, {_audioUpdateMsMax:0.000} ms max per frame"));
+    }
+
+    /// <summary>One line per second of an audio capture: the flight state and the level at the listener.</summary>
+    private void ReportAudioSecond(int second, List<float> window, double fullScale)
+    {
+        var samples = window.ToArray();
+        var bands = ThirdOctave.StereoSeries(samples, AudioFormat.SampleRate, ThirdOctave.Nominal, step: 1, window: 1);
+        if (bands.Count == 0)
+            return;
+        double lz = 0;
+        foreach (double b in bands[0])
+            lz += Math.Pow(10, b / 10);
+        double laeq = ThirdOctave.AWeightedLevel(bands[0]) + fullScale + 3.01;
+        double lzeq = 10 * Math.Log10(Math.Max(lz, 1e-30)) + fullScale + 3.01;
+        var v = _aircraft!.Instance.Variables;
+        double Var(string name) => v.TryResolve(name, out var h) ? v[h] : double.NaN;
+        var l = _audio!.Listener;
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"AUDIO t {second,4} s  LAeq {laeq,6:0.0} dB(A)  LZeq {lzeq,6:0.0} dB  space {l.Space,-8} voices {_audio.Scene.VoicesInUse,3}  " +
+            $"N1 {Var("engines.1.n1_pct"),5:0.0}/{Var("engines.2.n1_pct"),5:0.0}  IAS {Var("airdata.ias_kt"),5:0.0} kt  AGL {Var("airdata.height_agl_m") * 3.2808,6:0} ft  " +
+            $"gear {Var("gear.position"),4:0.00}  flap {Var("surfaces.flap.L.deg"),4:0}"));
+    }
+}

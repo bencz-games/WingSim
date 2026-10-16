@@ -16,9 +16,11 @@ public sealed class Sample
     /// <summary>Wraps decoded PCM.</summary>
     /// <param name="name">Name for logs (file name).</param>
     /// <param name="pcm">The audio (1 or 2 channels, at least one frame).</param>
-    public Sample(string name, PcmData pcm)
+    /// <param name="pitchCorrection">Factor on the playback rate that makes its nominal pitch exact (generated tones, <see cref="Dsp.SignalGenerator.Result.PitchCorrection"/>).</param>
+    public Sample(string name, PcmData pcm, double pitchCorrection = 1)
     {
         ArgumentNullException.ThrowIfNull(pcm);
+        PitchCorrection = pitchCorrection;
         if (pcm.Channels is not (1 or 2))
             throw new ArgumentException($"{name}: only mono and stereo sounds are supported ({pcm.Channels} channels).", nameof(pcm));
         if (pcm.Frames == 0)
@@ -44,6 +46,9 @@ public sealed class Sample
 
     /// <summary>Name for logs.</summary>
     public string Name { get; }
+
+    /// <summary>Factor on the playback rate that makes the nominal pitch exact (1 for recordings).</summary>
+    public double PitchCorrection { get; }
 
     /// <summary>1 or 2.</summary>
     public int Channels { get; }
