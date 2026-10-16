@@ -25,6 +25,8 @@
     <ProjectReference Include="../WingSim.Packages/WingSim.Packages.csproj" />
     <ProjectReference Include="../WingSim.Simulation/WingSim.Simulation.csproj" />
     <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+    <!-- The audio engine without MonoGame (research 14 E2); Engine/Audio/AudioOutput is its only MonoGame end. -->
+    <ProjectReference Include="../WingSim.Audio/WingSim.Audio.csproj" />
     <!-- WingSim's MonoGame fork, from source (monogame/framework): rendering, input, windowing. -->
     <ProjectReference Include="../../monogame/framework/MonoGame.Framework/MonoGame.Framework.Native.csproj" />
   </ItemGroup>

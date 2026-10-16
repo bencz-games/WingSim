@@ -221,7 +221,8 @@ public sealed class MenuSystem
             case "settings-engine-keys": OpenSettings(1); _settings.ControlsTab = 0; _settings.ScrollToCategory(Engine.Input.Bindings.InputCategory.Engines); break;
             case "settings-lever-axes": OpenSettings(1); _settings.ControlsTab = 1; _settings.ScrollToAxis(Engine.Input.Bindings.FlightAxis.Throttle1); break;
             case "settings-units": OpenSettings(2); break;
-            case "settings-interface": OpenSettings(3); break;
+            case "settings-sound": OpenSettings(3); break;
+            case "settings-interface": OpenSettings(4); break;
             case "quit": OpenQuit(); break;
         }
         _fade = 1;

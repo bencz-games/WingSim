@@ -30,6 +30,14 @@ public interface IAircraftContext
     /// <summary>Writes a line to the simulator log, prefixed with the package and script.</summary>
     /// <param name="message">Text to log.</param>
     void Log(string message);
+
+    /// <summary>
+    /// Declares the play, stop and parameter variables of a scripted sound (<see cref="Audio.ISoundControl"/>), owned by
+    /// the calling script; the package's <c>sounds.json</c> binds a sound to them.
+    /// </summary>
+    /// <param name="name">The sound's name: the variables are <c>sound.&lt;name&gt;.play</c>, <c>.stop</c>, <c>.param1</c>…<c>.param4</c>.</param>
+    /// <returns>The control.</returns>
+    Audio.SoundControl DefineSound(string name) => new(this, name);
 }
 
 /// <summary>Strongly named, resolved variable for scripts: <c>_flap.Value = 15;</c>.</summary>

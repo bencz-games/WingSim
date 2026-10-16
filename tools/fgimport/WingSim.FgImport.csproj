@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/WingSim.Systems/WingSim.Systems.csproj" />
+    <!-- fgimport sounds: the sound document, the FLAC encoder. -->
+    <ProjectReference Include="../../src/WingSim.Audio/WingSim.Audio.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The Python validation harness lives here but is not part of the build. -->

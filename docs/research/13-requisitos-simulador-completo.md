@@ -542,7 +542,7 @@ Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os
 | Hipóxia, TUC | tabela do FAA AC 61-107B (TUC × altitude); efeito no piloto do jogo: visão escurecendo/estreitando | [E7](14-specs/E7-fisiologia-do-piloto.md): TUC emergente (gás alveolar, Severinghaus, compartimento cerebral) calibrado na tabela |
 | Temperatura, ventilação, umidade da cabine | 🟡 baixo valor de voo; entra com os *packs* | |
 | Embaçamento e gelo no para-brisa, aquecimento | visual depois do Vulkan; aquecimento elétrico depende do elétrico | |
-| Ruído e vibração | §29.2 (áudio) | |
+| Ruído e vibração | 🟡 som: §29.2 (E2); vibração 🔴 | |
 
 ## 17. Fenômenos elétricos e ópticos
 
@@ -698,7 +698,7 @@ A arquitetura proposta na lista coincide com a do projeto (`docs/ARCHITECTURE.md
 | Motor ambiental | `WingSim.Environment` + `WingSim.World` |
 | Motor físico | `WingSim.FlightDynamics` + `WingSim.Physics` |
 | Sistemas e instrumentação | scripts do pacote + `Sdk/Control` (instrumentos 🔴) |
-| Apresentação | `WingSim.Engine`/`Game` (áudio, tráfego e ATC 🔴) |
+| Apresentação | `WingSim.Engine`/`Game` (áudio 🟡 E2; tráfego e ATC 🔴) |
 
 Serviços transversais:
 
@@ -817,17 +817,22 @@ injetada → primeiro quadro com a mudança, medido no `CaptureController`.
 
 ### 29.2 Áudio físico
 
-Nenhum som no `main` (doc 08 §1); a [E2](14-specs/E2-audio.md) tem trabalho pausado salvo num branch. Abrange:
-- motores por N1/N2 com diretividade (o ruído do fan vai para a frente, o do jato para trás) e Doppler;
-- ruído aerodinâmico × q;
-- trem e flaps;
-- chuva e granizo na fuselagem;
-- toque no solo, roletes, emendas da pista;
-- avisos: GPWS, *stall*, configuração, *overspeed clacker*, fogo;
-- rádio.
+🟡 [E2](14-specs/E2-audio.md) implementada (2026-10-16): `WingSim.Audio` e a saída pelo FAudio da runtime própria.
+- motores por N1/N2 com diretividade (fan para a frente, jato e núcleo para trás), Doppler exato pelo tempo retardado,
+  partida, marcha lenta e reverso ✅ (EPNL dos três pontos de certificação contra o TCDS de ruído, ±3 EPNdB; marcha
+  lenta no solo contra a ACRP 11-02);
+- ruído aerodinâmico × q̄ e configuração (trem, flaps, *slats*, *spoilers*, camada limite, *buffet*) ✅;
+- trem e flaps (atuação) ✅;
+- chuva e granizo na fuselagem pelo clima no avião ✅; vento ✅;
+- toque no solo, roletes, emendas da pista, guincho do pneu, freios ✅;
+- propagação: ISO 9613-1, reflexão no solo por onda esférica, perda de transmissão da fuselagem ✅; descorrelação por
+  turbulência 🔴;
+- avisos: *stall* ✅, configuração de decolagem e fogo (737) ✅, *master caution* do A320 ligado à luz da FWC (espera a
+  A6), GPWS, *overspeed* (CRC) e *callouts* 🔴 (A6; o gancho `DefineSound` está pronto);
+- rádio 🔴 (T2).
 
-Aceite pelo próprio QTG (níveis por terço de oitava em condições definidas). Depende do motor de áudio do backend
-(FAudio vem no runtime nativo); entra depois da troca para Vulkan.
+Aceite pelo próprio QTG (níveis por terço de oitava em condições definidas): o `PartSixtySoundHarness` espera uma
+gravação real; hoje os aceites são o EPNL de certificação, a marcha lenta medida em pista e o nível de cabine publicado.
 
 ### 29.3 Cockpit 3D e displays
 

@@ -24,6 +24,8 @@
   instrutor (posição, altitude, combustível), "salvar como cenário" com reprodução bit a bit, o menu Cenários
   (`--scenario`), rajada e METAR como ações de cenário e o conversor de roteiros do JSBSim (`fgimport script`).
   THS de decolagem do A320 só pelo CG (1.4), validado pela rotação em todas as CONF, CG e massas.
+- A320 FECHA 1.7 (2026-10-16): asa flexível medida em manobra, turbulência e amortecimento, e a pose do modelo igual à
+  viga; a flexão "exagerada" em voo vem do fator de carga (a resposta de arfagem da 1.8), não da asa.
 - A320 FECHA §1 (2026-10-16): arrasto de perfil próprio de flaps e slats e tração de decolagem em altitude da FADEC:
   os 8 pontos dos gráficos de decolagem do AC e a calculadora a ±5 % (antes ±13 %); CFM56-5B4 com o N1 do motor (TOGA
   89,2 %, cruzeiro FL350 84,0 %, CL 90,1 %, antes 100 / 88,8 / 98,9 %).
@@ -79,6 +81,15 @@
   IR do A320 com a consolidação das leis (mediana, rejeição, desacordo; o caso XL888T reproduzido), o painel ADIRS e a
   bateria de reserva, o ISIS; dois ADIRU, comparadores e o ISFD do 737; palavras na taxa dos rótulos ARINC 429.
   Resíduo do erro de posição dentro da CS 25.1323/1325, ASE de 21 ft em RVSM, erro de frio da ICAO, 0 B por passo.
+- Som (pesquisa 14 E2, 2026-10-16): `WingSim.Audio` sem MonoGame (mixer próprio sem alocação, 0,3 ms por bloco de
+  10 ms com 128 vozes; modelo de som e cena 0,065 ms por quadro no A320) e a saída pelo FAudio do *fork*. Fontes físicas
+  dirigidas pelo barramento: motores por N1/N2 (tom e banda larga do fan, *buzzsaw*, jato com efeito de voo, compressor
+  e núcleo, partida, reverso), ruído aerodinâmico por q̄ e configuração, rolagem, emendas, toque, pneus, freios, chuva,
+  granizo, vento, avisos; tempo retardado, Doppler exato, ISO 9613-1, solo por onda esférica e parede dupla da
+  fuselagem. A320 e 737 com o mesmo modelo genérico, os sons do FlightGear importados por `fgimport sounds`. Medido: EPNL
+  dos três pontos de certificação dos dois aviões a ±3 EPNdB do TCDS, marcha lenta no solo a 1,7 dB da medida em pista
+  (ACRP 11-02), cabine em cruzeiro 75,9/76,7 dB(A) contra 74–80 publicados; capturas *offline* do jogo (partida, decolagem,
+  pouso) em `--audio-capture`.
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).
@@ -109,7 +120,8 @@ antiga trazia como futuras coisas já feitas: nuvens volumétricas, TAF, viga da
    (hidráulico, elétrico, pneumático, APU); cabine clicável com *tooltip* e borda; pinturas e variantes; tempo de carga.
 5. **Telas e HUD:** E3 (PFD, ND, ECAM, MCDU, reserva) e E4 (HUD da câmera externa).
 6. **V1** e **N1** (especificadas 2026-10-16, a fase 0 da auditoria de render na pesquisa 16): nuvens e meio reescritos, cabine iluminada, desempenho, para-brisa, reflexos, óptica e céu, raios, mundo; ordem na V1 §11.
-7. **Áudio** (E2, com trabalho pausado salvo).
+7. **Áudio:** os avisos da FWC do A320 (CRC, *C-chord*, RETARD, *callouts*) e o GPWS com a A6; APU e ar-condicionado com a
+   P1.1 (backlog 08 §1).
 8. **Tempo e superfície:** B5 → B1.1 → B2 → B3 → B4 → C, com B7, B6, W4, M1 e A10 intercaladas.
 9. **Aviônica:** o resto da A4, A5 (piloto automático e FMGC), A6 (avisos), S2 (estrutura dinâmica, trabalho salvo).
 10. **R2.1–R2.5** (ray tracing), depois W5, E7, E8, e por fim T1, T2, R1, F1, A7–A9, D, E5 e E6.

@@ -52,6 +52,28 @@ Amirfazli 2009; White & Schmucker 2008: 8–15 m/s para 1–3 mm em vidro limpo 
    calibrado para que a razão painel/céu na tela fique na faixa das fotos de cabine com exposição conhecida. Exposição
    pela iluminância, não pelo albedo (o laço exposição/albedo que o Ghost of Tsushima relata).
 5. **Receptor incidente em domo voltado à câmera** (C ≈ 330) pelo SH do céu mais o sol, no lugar do plano horizontal.
+6. **Saída HDR para monitores HDR** (dono, 2026-10-16: "o nosso render tem que ser minimamente HDR"). A cena já é HDR por
+   dentro (RGBA16F, radiância pré-exposta em unidades fotométricas, sol a 5,6·10⁷ cd/m², EV100, *bloom*, transformação
+   fotográfica), mas a saída é sempre SDR (sRGB 8 bits). Falta:
+   - no fork: o espaço de cor da *swapchain* (`VK_EXT_swapchain_colorspace`: HDR10 ST 2084/PQ com primárias BT.2020, ou
+     scRGB linear em FP16) e os metadados HDR (`VK_EXT_hdr_metadata`: luminância máxima e média), pela API genérica,
+     com o caminho SDR quando o monitor ou o sistema não oferecem HDR;
+   - no WingSim: uma segunda transformação de tela para HDR (a mesma curva da cena até o branco de referência de
+     papel, 200 nits por padrão, ombro só perto do pico do monitor), a interface desenhada no branco de papel, e o
+     menu com pico, branco de papel e uma tela de calibração.
+
+   **SDR continua de primeira classe** (dono: "precisamos ter suporte para monitores que não têm HDR"). O caminho SDR
+   não é um modo degradado: é o padrão em todo monitor sem HDR (e quando o sistema não liga o HDR), escolhido sozinho
+   na partida pelo que a *swapchain* oferece, com a troca também pelo menu. Os dois caminhos saem da mesma cena e da
+   mesma exposição; só a transformação de tela muda.
+
+   **Aceite:**
+   - num monitor HDR (o do dono é HDR: validação na máquina dele), a luminância medida na tela (PQ decodificado da
+     captura) segue a cena até o pico declarado, sem cortar o sol nem as lâmpadas abaixo dele, e a interface fica no
+     branco de papel;
+   - em SDR (monitor sem HDR, ou HDR desligado), a imagem é igual à de hoje (ColorChecker ΔE00 igual) e continua
+     sendo melhorada pelos outros itens da V1;
+   - as cenas `@core` capturadas nos dois caminhos.
 
 **Aceite:** razão painel/céu da janela na tela dentro da faixa das fotos de `a320-cockpit-day`, `-dusk`, `-night`
 (regiões nomeadas, `refphoto.py`); ColorChecker igual ou melhor (ΔE00); exposição nas cenas de dia de fora sem mudar
@@ -306,11 +328,15 @@ obturador); profundidade de campo só no modo foto (Abadie 2018). Aceite: sem fa
 
 Uma entrega por incremento, cada um completo, com fotos e capturas 2× antes/depois nas cenas do dono:
 1. **N1.1** — nuvens reescritas (4.12, 4.13, 4.7, 4.2, 4.3, nuvens da 4.15).
-2. **N1.2** — meio em *froxels*, perspectiva aérea em volume, sombra das nuvens no mundo (4.14, 4.15, 4.6 se for o
-   meio), rastros em volume (§5.1).
-3. **Cabine** — §1 e §2 (4.16, 4.11), 4.4, 4.5, 4.9.
-4. **Desempenho** — §9.1–9.2, 9.5 (5.1–5.4, 6.1–6.3), Z reverso no fork.
-5. **TAA, lâmpadas, brilho** — 4.1, 4.6 (TAA), 4.8, 4.10, *bloom* em graus, máscara reativa (§9.7).
+2. **Lâmpadas, brilho e TAA** (adiantado pelo dono em 2026-10-16: "as luzes estão com um *glow* muito forte") — 4.8
+   (o halo CIE 146 e o *bloom* somados, a lente das luzes de navegação na malha inteira mais o *sprite*), *bloom* em
+   graus e não em pixels, 4.1, 4.10, 4.6 (TAA, com a cena da torre parada na névoa), máscara reativa (§9.7).
+   Referência medida: fotos e vídeos reais de pista e táxi à noite; os quadros do vídeo do MSFS 2024 do dono como o
+   mínimo.
+3. **N1.2** — meio em *froxels*, perspectiva aérea em volume, sombra das nuvens no mundo (4.14, 4.15), rastros em
+   volume (§5.1).
+4. **Cabine** — §1 e §2 (4.16, 4.11), 4.4, 4.5, 4.9.
+5. **Desempenho** — §9.1–9.2, 9.5 (5.1–5.4, 6.1–6.3), Z reverso no fork.
 6. **Para-brisa** — §4.
 7. **Reflexos e GI** — §3.
 8. **Óptica e céu** — §6 (E8, E5), raios (§7).

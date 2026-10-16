@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>WingSim's audio engine without MonoGame (research 14 E2): the package sound format (sounds.json), the sound model on the variable bus, the propagation physics (retarded time, Doppler, ISO 9613-1 air absorption, fuselage transmission loss), the allocation-free mixer, WAV/FLAC codecs and the acoustic analysis used by the tests (third-octave bands, EPNL).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Mixer internals (voice state, filter coefficients) are measured by the tests without a device. -->
+    <InternalsVisibleTo Include="WingSim.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WingSim.Core/WingSim.Core.csproj" />
+    <ProjectReference Include="../WingSim.Sdk/WingSim.Sdk.csproj" />
+    <ProjectReference Include="../WingSim.Systems/WingSim.Systems.csproj" />
+    <ProjectReference Include="../WingSim.Packages/WingSim.Packages.csproj" />
+  </ItemGroup>
+</Project>

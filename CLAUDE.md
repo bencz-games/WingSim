@@ -186,6 +186,34 @@ joins the list once its public API is documented, and every new public member th
 validation data (e.g. its 737 model, CFM56 deck, FGWinds turbulence, FGLGear). Study it and cite it;
 do not copy its code verbatim into WingSim. `docs/research/` contains the specialist analyses.
 
+`references/FlightGear` (added by the owner, 2026-10-16; git-ignored like every reference) holds the source of
+`flightgear` (GPL-2.0), `simgear` (LGPL-2.0) and `terragear` (GPL-2.0). **It is a reference, not a model to recreate**
+(owner): WingSim is not FlightGear. Its architecture is not adopted: no XML pipelines, property trees or Nasal. Look
+there only for physics, data and algorithms, then do better and more realistically. Study it, measure against it and
+cite file and function; write WingSim's own code. What is worth reading:
+- **World:** `terragear/src/Airports/GenAirports850` for runway markings and lights by `apt.dat` type;
+  `simgear/scene/tgdb` for vegetation and object placement by land class.
+- **Environment:** `flightgear/src/Environment` for ridge lift and the terrain sampler; `simgear/magvar` for WMM;
+  `simgear/ephemeris` for the moon and the planets.
+- **Avionics:** `flightgear/src/Instrumentation` for receiver behaviour, TCAS, transponder and gyro errors;
+  `src/Radio` for the ITM radio propagation over terrain.
+- **Traffic and sound:** `src/AIModel` and `src/Traffic` for AI traffic, ships and wake; `simgear/sound` for Doppler
+  and attenuation.
+- **FGData** (`references/FlightGear/fgdata`, the `next` branch, 2024.2.0, GPL-2.0): the algorithms and physical
+  constants are the interest, not the pipeline.
+  - `Shaders/HDR`, the newer renderer, for comparison with ours (research 16, N1 §3.7):
+    - the atmosphere: transmittance, multiple scattering, sky view and aerial perspective tables, in **spectral form**
+      (4 wavelength samples → linear sRGB, `atmos_spectral.glsl`, after F. García's skytracer);
+    - histogram exposure, GTAO, the environment map prefilter, clustered lights, WS3.0 terrain, water;
+  - `Shaders/` (ALS, the older renderer): sky dome and haze (`skydome-ALS`, `hazes`, `include_fog`), runway and approach lights by angle and
+    distance (`surface-light-ALS`, `scenery-lights`, `runway-ALS`), windshield rain and frost (`glass-ALS`), cloud
+    layers and 3D clouds, water, thrust flame;
+  - `Lighting/`: sun, sky and ambient light tables by sun elevation;
+  - `Materials/regions`: regional land-class textures and colours (W5, V1 §8);
+  - `Nasal/local_weather`: the physics of convective clouds and thermals (B2, B4, N1), read for the model, not the
+    code;
+  - `Aircraft/*/Sounds`: which samples follow which engine and airframe variables (E2).
+
 ## Assets and licences
 
 WingSim is a **private project** of its owner (private GitHub repository, `LICENSE`: all rights reserved). It is not

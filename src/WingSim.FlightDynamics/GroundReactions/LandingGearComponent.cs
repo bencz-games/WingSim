@@ -175,7 +175,7 @@ public sealed class LandingGearComponent : FlightComponent
     private bool _weatherResolved;
     private VarHandle _outCompression, _outLoad, _outWow, _outWheelRpm, _outSteer, _outDamage;
     private VarHandle _outStrut, _outTyre, _outStrutForce, _outWheelSpeed, _outDrag, _outSide, _outBrakePsi;
-    private VarHandle _outBrakeTemp, _outWheelTemp, _outAntiSkid, _outTouchdownSink, _outTyreDamage;
+    private VarHandle _outBrakeTemp, _outWheelTemp, _outAntiSkid, _outTouchdownSink, _outTyreDamage, _outSlip, _outSurface;
     // Failures (research 14 A1 §3.3): tyres burst on this leg (count, from the first wheel), its brakes lost.
     private VarHandle _tyreBurst, _brakeLoss;
 
@@ -190,6 +190,11 @@ public sealed class LandingGearComponent : FlightComponent
     private bool _parkingSet, _antiSkidEnabled;
     private bool _collapsed, _thermalInitialised;
     private double _airborneTime, _groundTime;
+
+    // A placement (reset or repair) puts the wheels on the ground by settling them: that first contact is no touchdown,
+    // so it records no closing speed (the sound model would play it as a landing). Cleared by that contact, or by
+    // AirborneArmTime in the air (a placement in flight: the next contact is a real one).
+    private bool _placementContact = true;
     private bool _touchdownProtection;
 
     // Results of the step, applied in every RK stage and published in PostStep.
@@ -263,6 +268,7 @@ public sealed class LandingGearComponent : FlightComponent
         _forceBody = _momentBody = Vec3d.Zero;
         _load = _strutForce = _meanDeflection = _sideForce = _longForce = _touchdownSink = 0;
         _wow = false;
+        _placementContact = true;
         Array.Clear(_wheels);
         for (int i = 0; i < _wheels.Length; i++)
         {
@@ -290,6 +296,7 @@ public sealed class LandingGearComponent : FlightComponent
         _airborneTime = _groundTime = 0;
         _touchdownProtection = false;
         _touchdownSink = 0;
+        _placementContact = true;
         _carriedDamping = 0;
         for (int i = 0; i < _wheels.Length; i++)
         {
@@ -363,7 +370,11 @@ public sealed class LandingGearComponent : FlightComponent
         _outBrakeTemp = bus.Register(p + "brake_temp_c", "°C", 15, Name, "Hottest brake heat sink");
         _outWheelTemp = bus.Register(p + "wheel_temp_c", "°C", 15, Name, "Hottest wheel rim (fuse plugs)");
         _outAntiSkid = bus.Register(p + "antiskid_active", "bool", 0, Name);
-        _outTouchdownSink = bus.Register(p + "touchdown_sink_mps", "m/s", 0, Name, "Closing speed at the last first contact");
+        _outTouchdownSink = bus.Register(p + "touchdown_sink_mps", "m/s", 0, Name, "Closing speed at the last touchdown (first contact after flight; a placement's settling contact records 0)");
+        _outSlip = bus.Register(p + "slip_speed_mps", "m/s", 0, Name,
+            "Fastest sliding speed of a loaded tyre over the ground, |(V_x − ωR, V_y)|: spin-up at touchdown, a skid, a scrubbing turn");
+        _outSurface = bus.Register(p + "surface", "enum", -1, Name,
+            "Surface under the first loaded wheel (SurfaceType: 0 asphalt, 1 concrete, 2 grass, 3 dirt, 4 water, 5 gravel); -1 in the air");
         _outDamage = bus.Register("damage." + _def.Variables, "bool", 0, Name, "Gear collapsed");
         _outTyreDamage = bus.Register("damage." + _def.Variables + ".tyre", "bool", 0, Name, "Tyre deflated (fuse plug melted)");
         _tyreBurst = bus.Register("failures." + _def.Variables + ".tyre_burst", "count", 0, Name,
@@ -549,7 +560,10 @@ public sealed class LandingGearComponent : FlightComponent
         _sideForce = sideTotal;
         _longForce = longTotal;
         if (wow && !_wow)
-            _touchdownSink = Math.Max(0, closingSum * invCount);
+        {
+            _touchdownSink = _placementContact ? 0 : Math.Max(0, closingSum * invCount);
+            _placementContact = false;
+        }
         _wow = wow;
 
         // Structural limits: vertical ultimate (25.473 limit × 1.5) or side ultimate → the leg collapses.
@@ -607,6 +621,20 @@ public sealed class LandingGearComponent : FlightComponent
         _bus[_outWheelTemp] = _brakeModel is null ? env.Air.Temperature - kelvin : wheelTemp - kelvin;
         _bus[_outAntiSkid] = antiSkid ? 1 : 0;
         _bus[_outTouchdownSink] = _touchdownSink;
+        double slip = 0;
+        int surface = -1;
+        for (int i = 0; i < _wheels.Length; i++)
+        {
+            ref var w = ref _wheels[i];
+            if (w.Load <= 0)
+                continue;
+            double sx = w.Vx - w.Omega * _tyre.RollingRadius;
+            slip = Math.Max(slip, Math.Sqrt(sx * sx + w.Vy * w.Vy));
+            if (surface < 0)
+                surface = (int)w.Surface;
+        }
+        _bus[_outSlip] = slip;
+        _bus[_outSurface] = surface;
         _bus[_outDamage] = _collapsed ? 1 : 0;
         _bus[_outTyreDamage] = flat ? 1 : 0;
     }
@@ -665,6 +693,8 @@ public sealed class LandingGearComponent : FlightComponent
         {
             _airborneTime += dt;
             _groundTime = 0;
+            if (_airborneTime > AirborneArmTime)
+                _placementContact = false;
         }
     }
 

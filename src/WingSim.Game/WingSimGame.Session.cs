@@ -35,10 +35,12 @@ public sealed partial class WingSimGame
 {
     /// <summary>Everything that belongs to one loaded aircraft; swapped as a unit when the aircraft changes.</summary>
     private sealed record LoadedAircraft(AircraftEntity Entity, ModelData Model, ModelInstance Instance,
-        PackageAnimator? Animator, ExteriorLights? Lights, FlightDataHud FlightHud, FlightInput Input, CockpitLamps? Lamps) : IDisposable
+        PackageAnimator? Animator, ExteriorLights? Lights, FlightDataHud FlightHud, FlightInput Input, CockpitLamps? Lamps,
+        Engine.Audio.AircraftSounds? Sounds) : IDisposable
     {
         public void Dispose()
         {
+            Sounds?.Dispose();
             Entity.Dispose();
             Model.Dispose();
         }
@@ -573,7 +575,14 @@ public sealed partial class WingSimGame
             var lights = modelOverride is null ? new ExteriorLights(package.Lights, instance, bus, msg => Console.WriteLine(msg)) : null;
             var lamps = modelOverride is null && package.FlightDeck is { } flightDeck ? new CockpitLamps(flightDeck, bus) : null;
             var cockpit = CockpitLayout.Create(package.Manifest, bus);
-            return new LoadedAircraft(entity, model, instance, animator, lights, new FlightDataHud(bus, cockpit), new FlightInput(bus, cockpit), lamps);
+            Engine.Audio.AircraftSounds? sounds = null;
+            if (modelOverride is null)
+            {
+                report?.Invoke("Loading sounds", 0.85);
+                using (LoadProfile.Measure("sounds: compile and synthesise"))
+                    sounds = Engine.Audio.AircraftSounds.Load(package, bus, msg => Console.WriteLine(msg));
+            }
+            return new LoadedAircraft(entity, model, instance, animator, lights, new FlightDataHud(bus, cockpit), new FlightInput(bus, cockpit), lamps, sounds);
         }
         catch
         {
@@ -612,6 +621,7 @@ public sealed partial class WingSimGame
         _cockpitLamps = next.Lamps;
         _flightHud = next.FlightHud;
         _flightInput = next.Input;
+        _audio?.SetAircraft(next.Sounds);
         _hasPreviousModelToRender = false;
         _aircraftError = null;
         if (!ReferenceEquals(previous, next) && previous is not null)
@@ -714,6 +724,8 @@ public sealed partial class WingSimGame
         using var phase = LoadProfile.Measure("placement and trim");
         aircraft.FlightModel.Ground = _gameWorld.Ground;
         _awaitingTakeoff = false;
+        if (ReferenceEquals(aircraft, _aircraft))
+            _audio?.ResetFlight(); // a new flight: no sound carried over from where the aircraft was
         BindAvionicsEnvironment(aircraft);
         var v = aircraft.Instance.Variables;
         // Approaches fly to a runway end that takes landings (one-way runways: Lukla departs on 24, lands on 06).

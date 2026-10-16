@@ -1,0 +1,5277 @@
+{
+  "schema": "wingsim.sounds/1",
+  "source": "WingSim 737 MAX 8 physical sound model (research 14 E2)",
+  "licence": "WingSim's own data; the FlightGear recordings it names are GPL-2.0-only (sounds/fg/CREDITS.md)",
+  "fuselage": {
+    "surfaceMassKgM2": 7.5,
+    "liningMassKgM2": 2.5,
+    "cavityDepthM": 0.1,
+    "apertureFraction": 3e-06,
+    "note": "Double wall [est], as the A320's: skin with stringers and frames (7.5 kg/m²), 100 mm insulated frame bay, lining (2.5 kg/m²); seal leakage 3e-6"
+  },
+  "spaces": [
+    {
+      "space": "cockpit",
+      "min": [
+        -5.2,
+        -1.85,
+        -1.8
+      ],
+      "max": [
+        -0.5,
+        1.85,
+        1.2
+      ]
+    },
+    {
+      "space": "cabin",
+      "min": [
+        -34.0,
+        -1.9,
+        -1.3
+      ],
+      "max": [
+        -5.2,
+        1.9,
+        1.2
+      ]
+    }
+  ],
+  "directivityTables": {
+    "fan_inlet": [
+      [
+        0,
+        -2
+      ],
+      [
+        20,
+        0
+      ],
+      [
+        40,
+        0
+      ],
+      [
+        60,
+        -1
+      ],
+      [
+        80,
+        -4
+      ],
+      [
+        100,
+        -9
+      ],
+      [
+        120,
+        -15
+      ],
+      [
+        140,
+        -20
+      ],
+      [
+        160,
+        -24
+      ],
+      [
+        180,
+        -26
+      ]
+    ],
+    "buzzsaw": [
+      [
+        0,
+        0
+      ],
+      [
+        30,
+        0
+      ],
+      [
+        50,
+        -1
+      ],
+      [
+        70,
+        -4
+      ],
+      [
+        90,
+        -9
+      ],
+      [
+        110,
+        -16
+      ],
+      [
+        140,
+        -25
+      ],
+      [
+        180,
+        -32
+      ]
+    ],
+    "fan_aft": [
+      [
+        0,
+        -14
+      ],
+      [
+        40,
+        -10
+      ],
+      [
+        80,
+        -4
+      ],
+      [
+        110,
+        0
+      ],
+      [
+        130,
+        0
+      ],
+      [
+        150,
+        -3
+      ],
+      [
+        180,
+        -9
+      ]
+    ],
+    "compressor": [
+      [
+        0,
+        0
+      ],
+      [
+        20,
+        0
+      ],
+      [
+        30,
+        -1.5
+      ],
+      [
+        45,
+        -5.5
+      ],
+      [
+        60,
+        -9.5
+      ],
+      [
+        80,
+        -13
+      ],
+      [
+        100,
+        -15
+      ],
+      [
+        130,
+        -18
+      ],
+      [
+        180,
+        -22
+      ]
+    ],
+    "core_low": [
+      [
+        0,
+        -7
+      ],
+      [
+        40,
+        -7
+      ],
+      [
+        70,
+        -5
+      ],
+      [
+        90,
+        -3
+      ],
+      [
+        110,
+        0
+      ],
+      [
+        120,
+        -0.8
+      ],
+      [
+        130,
+        -2.2
+      ],
+      [
+        140,
+        -3.8
+      ],
+      [
+        150,
+        -5.5
+      ],
+      [
+        160,
+        -7.5
+      ],
+      [
+        180,
+        -10
+      ]
+    ],
+    "jet": [
+      [
+        0,
+        -14
+      ],
+      [
+        30,
+        -13
+      ],
+      [
+        60,
+        -11
+      ],
+      [
+        90,
+        -8
+      ],
+      [
+        110,
+        -5
+      ],
+      [
+        130,
+        -1
+      ],
+      [
+        145,
+        0
+      ],
+      [
+        160,
+        -3
+      ],
+      [
+        170,
+        -7
+      ],
+      [
+        180,
+        -11
+      ]
+    ]
+  },
+  "generators": {
+    "fan_tone": {
+      "kind": "tones",
+      "fundamentalHz": 1000,
+      "harmonics": [
+        0,
+        -4,
+        -9
+      ],
+      "bandwidth": 0.006,
+      "maxPitch": 1.45,
+      "seed": 11
+    },
+    "buzzsaw": {
+      "kind": "orders",
+      "fundamentalHz": 60,
+      "orders": 54,
+      "slopeDbPerOctave": -1.5,
+      "spreadDb": 5,
+      "emphasisOrder": 18,
+      "emphasisDb": 4,
+      "bandwidth": 0.004,
+      "maxPitch": 1.3,
+      "seed": 12
+    },
+    "fan_broadband": {
+      "kind": "noise",
+      "maxPitch": 1.1,
+      "seed": 13,
+      "spectrum": [
+        [
+          63,
+          -24
+        ],
+        [
+          160,
+          -15
+        ],
+        [
+          315,
+          -9
+        ],
+        [
+          630,
+          -4
+        ],
+        [
+          1250,
+          -1
+        ],
+        [
+          2000,
+          0
+        ],
+        [
+          3150,
+          -2
+        ],
+        [
+          5000,
+          -6
+        ],
+        [
+          8000,
+          -12
+        ],
+        [
+          12500,
+          -16
+        ]
+      ]
+    },
+    "fan_broadband_aft": {
+      "kind": "noise",
+      "maxPitch": 1.1,
+      "seed": 14,
+      "spectrum": [
+        [
+          63,
+          -22
+        ],
+        [
+          160,
+          -13
+        ],
+        [
+          315,
+          -7
+        ],
+        [
+          630,
+          -3
+        ],
+        [
+          1250,
+          0
+        ],
+        [
+          2000,
+          -1
+        ],
+        [
+          3150,
+          -3
+        ],
+        [
+          5000,
+          -8
+        ],
+        [
+          8000,
+          -14
+        ],
+        [
+          12500,
+          -18
+        ]
+      ]
+    },
+    "jet": {
+      "kind": "noise",
+      "maxPitch": 1.6,
+      "seed": 15,
+      "spectrum": [
+        [
+          20,
+          -25
+        ],
+        [
+          40,
+          -12
+        ],
+        [
+          63,
+          -5
+        ],
+        [
+          100,
+          0
+        ],
+        [
+          160,
+          -1.5
+        ],
+        [
+          250,
+          -4
+        ],
+        [
+          400,
+          -7.5
+        ],
+        [
+          630,
+          -11
+        ],
+        [
+          1000,
+          -14.5
+        ],
+        [
+          1600,
+          -18
+        ],
+        [
+          2500,
+          -21.5
+        ],
+        [
+          4000,
+          -25
+        ],
+        [
+          6300,
+          -29
+        ],
+        [
+          10000,
+          -33
+        ],
+        [
+          16000,
+          -37
+        ]
+      ]
+    },
+    "compressor": {
+      "kind": "noise",
+      "maxPitch": 1.7,
+      "seed": 31,
+      "spectrum": [
+        [
+          200,
+          -16
+        ],
+        [
+          500,
+          -9
+        ],
+        [
+          1000,
+          -4
+        ],
+        [
+          2000,
+          -1
+        ],
+        [
+          3150,
+          0
+        ],
+        [
+          5000,
+          0
+        ],
+        [
+          8000,
+          -3
+        ],
+        [
+          12500,
+          -9
+        ],
+        [
+          16000,
+          -14
+        ]
+      ]
+    },
+    "core_low": {
+      "kind": "noise",
+      "maxPitch": 1.7,
+      "seed": 32,
+      "spectrum": [
+        [
+          25,
+          -14
+        ],
+        [
+          50,
+          -7
+        ],
+        [
+          100,
+          -3
+        ],
+        [
+          200,
+          -1
+        ],
+        [
+          400,
+          0
+        ],
+        [
+          800,
+          0
+        ],
+        [
+          1250,
+          -3
+        ],
+        [
+          2000,
+          -7
+        ],
+        [
+          4000,
+          -12
+        ],
+        [
+          8000,
+          -18
+        ]
+      ]
+    },
+    "core": {
+      "kind": "noise",
+      "seed": 16,
+      "spectrum": [
+        [
+          50,
+          -20
+        ],
+        [
+          100,
+          -12
+        ],
+        [
+          200,
+          -5
+        ],
+        [
+          400,
+          0
+        ],
+        [
+          630,
+          -2
+        ],
+        [
+          1000,
+          -6
+        ],
+        [
+          2000,
+          -14
+        ],
+        [
+          4000,
+          -24
+        ],
+        [
+          8000,
+          -34
+        ]
+      ]
+    },
+    "gear": {
+      "kind": "noise",
+      "maxPitch": 2.0,
+      "seed": 17,
+      "spectrum": [
+        [
+          50,
+          -14
+        ],
+        [
+          100,
+          -8
+        ],
+        [
+          200,
+          -3
+        ],
+        [
+          400,
+          0
+        ],
+        [
+          630,
+          0
+        ],
+        [
+          1000,
+          -1.5
+        ],
+        [
+          2000,
+          -5
+        ],
+        [
+          4000,
+          -10
+        ],
+        [
+          8000,
+          -16
+        ]
+      ]
+    },
+    "flap": {
+      "kind": "noise",
+      "maxPitch": 2.0,
+      "seed": 18,
+      "spectrum": [
+        [
+          100,
+          -15
+        ],
+        [
+          250,
+          -7
+        ],
+        [
+          500,
+          -2
+        ],
+        [
+          1000,
+          0
+        ],
+        [
+          2000,
+          -3
+        ],
+        [
+          4000,
+          -8
+        ],
+        [
+          8000,
+          -15
+        ]
+      ]
+    },
+    "slat": {
+      "kind": "noise",
+      "maxPitch": 2.0,
+      "seed": 19,
+      "spectrum": [
+        [
+          200,
+          -14
+        ],
+        [
+          500,
+          -6
+        ],
+        [
+          1000,
+          -2
+        ],
+        [
+          2000,
+          0
+        ],
+        [
+          4000,
+          -4
+        ],
+        [
+          8000,
+          -11
+        ]
+      ]
+    },
+    "wing": {
+      "kind": "noise",
+      "maxPitch": 3.5,
+      "seed": 20,
+      "spectrum": [
+        [
+          100,
+          -12
+        ],
+        [
+          250,
+          -5
+        ],
+        [
+          500,
+          -1
+        ],
+        [
+          800,
+          0
+        ],
+        [
+          1600,
+          -4
+        ],
+        [
+          3150,
+          -9
+        ],
+        [
+          6300,
+          -16
+        ]
+      ]
+    },
+    "spoiler": {
+      "kind": "noise",
+      "maxPitch": 3.5,
+      "seed": 21,
+      "spectrum": [
+        [
+          31.5,
+          -8
+        ],
+        [
+          63,
+          -3
+        ],
+        [
+          125,
+          0
+        ],
+        [
+          250,
+          -2
+        ],
+        [
+          500,
+          -6
+        ],
+        [
+          1000,
+          -11
+        ],
+        [
+          2000,
+          -17
+        ],
+        [
+          4000,
+          -24
+        ]
+      ]
+    },
+    "tbl": {
+      "kind": "noise",
+      "maxPitch": 1.3,
+      "seed": 22,
+      "spectrum": [
+        [
+          31.5,
+          -6
+        ],
+        [
+          63,
+          -1
+        ],
+        [
+          125,
+          0
+        ],
+        [
+          250,
+          -3
+        ],
+        [
+          500,
+          -8
+        ],
+        [
+          1000,
+          -13
+        ],
+        [
+          2000,
+          -19
+        ],
+        [
+          4000,
+          -26
+        ],
+        [
+          8000,
+          -35
+        ],
+        [
+          16000,
+          -45
+        ]
+      ]
+    },
+    "joint": {
+      "kind": "impulse",
+      "decaySeconds": 0.035,
+      "seconds": 0.25,
+      "seed": 24,
+      "spectrum": [
+        [
+          31.5,
+          -3
+        ],
+        [
+          63,
+          0
+        ],
+        [
+          125,
+          -2
+        ],
+        [
+          250,
+          -8
+        ],
+        [
+          500,
+          -16
+        ],
+        [
+          1000,
+          -25
+        ],
+        [
+          2000,
+          -35
+        ]
+      ]
+    },
+    "thump": {
+      "kind": "impulse",
+      "decaySeconds": 0.08,
+      "seconds": 0.5,
+      "seed": 25,
+      "spectrum": [
+        [
+          20,
+          -6
+        ],
+        [
+          40,
+          0
+        ],
+        [
+          80,
+          -2
+        ],
+        [
+          160,
+          -8
+        ],
+        [
+          315,
+          -15
+        ],
+        [
+          630,
+          -24
+        ],
+        [
+          1250,
+          -34
+        ]
+      ]
+    },
+    "squeal": {
+      "kind": "tones",
+      "fundamentalHz": 1100,
+      "harmonics": [
+        0,
+        -8,
+        -14
+      ],
+      "bandwidth": 0.06,
+      "maxPitch": 1.25,
+      "seed": 33
+    },
+    "brake": {
+      "kind": "tones",
+      "fundamentalHz": 280,
+      "harmonics": [
+        0,
+        -6,
+        -14
+      ],
+      "bandwidth": 0.04,
+      "maxPitch": 1.2,
+      "seed": 26
+    },
+    "starter": {
+      "kind": "tones",
+      "fundamentalHz": 900,
+      "harmonics": [
+        0,
+        -6,
+        -12
+      ],
+      "bandwidth": 0.01,
+      "maxPitch": 2.5,
+      "seed": 34
+    },
+    "lightoff": {
+      "kind": "impulse",
+      "decaySeconds": 0.4,
+      "seconds": 2.0,
+      "seed": 35,
+      "spectrum": [
+        [
+          20,
+          -4
+        ],
+        [
+          40,
+          0
+        ],
+        [
+          80,
+          -1
+        ],
+        [
+          160,
+          -4
+        ],
+        [
+          315,
+          -9
+        ],
+        [
+          630,
+          -15
+        ],
+        [
+          1250,
+          -22
+        ],
+        [
+          2500,
+          -30
+        ]
+      ]
+    },
+    "horn": {
+      "kind": "tones",
+      "fundamentalHz": 500,
+      "harmonics": [
+        0,
+        -2,
+        -5,
+        -8,
+        -12
+      ],
+      "burst": true,
+      "seconds": 0.25,
+      "seed": 36
+    },
+    "rain": {
+      "kind": "noise",
+      "seed": 37,
+      "spectrum": [
+        [
+          250,
+          -18
+        ],
+        [
+          500,
+          -12
+        ],
+        [
+          1000,
+          -6
+        ],
+        [
+          2000,
+          -2
+        ],
+        [
+          4000,
+          0
+        ],
+        [
+          8000,
+          -2
+        ],
+        [
+          16000,
+          -8
+        ]
+      ]
+    },
+    "drop": {
+      "kind": "impulse",
+      "decaySeconds": 0.003,
+      "seconds": 0.04,
+      "seed": 27,
+      "spectrum": [
+        [
+          1000,
+          -10
+        ],
+        [
+          2000,
+          -4
+        ],
+        [
+          4000,
+          0
+        ],
+        [
+          8000,
+          -2
+        ],
+        [
+          12500,
+          -6
+        ]
+      ]
+    },
+    "hail": {
+      "kind": "impulse",
+      "decaySeconds": 0.006,
+      "seconds": 0.06,
+      "seed": 28,
+      "spectrum": [
+        [
+          500,
+          -12
+        ],
+        [
+          1000,
+          -6
+        ],
+        [
+          2000,
+          -2
+        ],
+        [
+          4000,
+          0
+        ],
+        [
+          8000,
+          -3
+        ],
+        [
+          12500,
+          -8
+        ]
+      ]
+    },
+    "wind": {
+      "kind": "noise",
+      "maxPitch": 2.6,
+      "seed": 29,
+      "spectrum": [
+        [
+          16,
+          0
+        ],
+        [
+          31.5,
+          -2
+        ],
+        [
+          63,
+          -6
+        ],
+        [
+          125,
+          -12
+        ],
+        [
+          250,
+          -19
+        ],
+        [
+          500,
+          -27
+        ],
+        [
+          1000,
+          -36
+        ]
+      ]
+    },
+    "buffet": {
+      "kind": "noise",
+      "seed": 23,
+      "spectrum": [
+        [
+          10,
+          -10
+        ],
+        [
+          16,
+          -2
+        ],
+        [
+          25,
+          0
+        ],
+        [
+          40,
+          -2
+        ],
+        [
+          63,
+          -8
+        ],
+        [
+          125,
+          -20
+        ],
+        [
+          250,
+          -35
+        ]
+      ]
+    }
+  },
+  "sounds": [
+    {
+      "name": "eng1_fan_tone",
+      "generator": "fan_tone",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -15.6,
+        -5.03,
+        2.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "fan_inlet",
+      "referenceDistance": 30,
+      "maxDistance": 12000,
+      "levelDb": 94.0,
+      "priority": 7,
+      "when": {
+        "gt": [
+          "engines.1.n1_pct",
+          2
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.1.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.1.n1_rpm",
+          "factor": 0.0003,
+          "offset": 0
+        }
+      ],
+      "note": "Blade-passing tone 18·N1/60 (LEAP-1B: 18 woven-composite blades) with 2 harmonics; level 50·log10(N1c) (Heidmann, NASA TM X-71763)"
+    },
+    {
+      "name": "eng1_buzzsaw",
+      "generator": "buzzsaw",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -15.6,
+        -5.03,
+        2.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "buzzsaw",
+      "referenceDistance": 30,
+      "maxDistance": 12000,
+      "levelDb": 94.0,
+      "priority": 7,
+      "when": {
+        "gt": [
+          "engines.1.n1_corrected_pct",
+          62
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.1.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": {
+            "interp": {
+              "input": "engines.1.n1_corrected_pct",
+              "x": [
+                62,
+                70,
+                76,
+                84
+              ],
+              "y": [
+                -40,
+                -18,
+                -6,
+                0
+              ]
+            }
+          },
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.1.n1_rpm",
+          "factor": 0.0002777777777777778,
+          "offset": 0
+        }
+      ],
+      "note": "Shaft-order tones of a supersonic fan; tip relative Mach 1 at ≈ 71 % N1c (1.76 m fan, 4 397 rpm)"
+    },
+    {
+      "name": "eng1_fan_inlet",
+      "generator": "fan_broadband",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -15.6,
+        -5.03,
+        2.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "fan_inlet",
+      "referenceDistance": 30,
+      "maxDistance": 12000,
+      "levelDb": 99.5,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "engines.1.n1_pct",
+          2
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.1.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.1.n1_rpm",
+          "factor": 0.00022742779167614282,
+          "offset": 0,
+          "min": 0.05
+        }
+      ],
+      "note": "Fan broadband noise radiated forward; 50·log10(N1c), spectrum with the tip speed"
+    },
+    {
+      "name": "eng1_fan_aft",
+      "generator": "fan_broadband_aft",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -19.2,
+        -5.03,
+        2.3
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "fan_aft",
+      "referenceDistance": 30,
+      "maxDistance": 12000,
+      "levelDb": 96.5,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "engines.1.n1_pct",
+          2
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.1.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.1.n1_rpm",
+          "factor": 0.00022742779167614282,
+          "offset": 0,
+          "min": 0.05
+        }
+      ],
+      "note": "Fan broadband noise radiated aft through the bypass duct"
+    },
+    {
+      "name": "eng1_jet",
+      "generator": "jet",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -25.0,
+        -5.03,
+        2.6
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "jet",
+      "referenceDistance": 30,
+      "maxDistance": 15000,
+      "levelDb": 101.5,
+      "priority": 7,
+      "when": {
+        "gt": [
+          "engines.1.n1_pct",
+          2
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "sum",
+            [
+              "product",
+              30,
+              [
+                "log10",
+                [
+                  "max",
+                  0.001,
+                  [
+                    "quotient",
+                    [
+                      "sum",
+                      "airdata.tas_mps",
+                      [
+                        "quotient",
+                        [
+                          "max",
+                          0,
+                          "engines.1.thrust_n"
+                        ],
+                        [
+                          "max",
+                          20,
+                          [
+                            "product",
+                            4.2,
+                            "engines.1.n1_corrected_pct",
+                            [
+                              "quotient",
+                              "airdata.total_pressure_pa",
+                              101325.0
+                            ],
+                            [
+                              "pow",
+                              [
+                                "quotient",
+                                288.15,
+                                [
+                                  "sum",
+                                  "airdata.tat_c",
+                                  273.15
+                                ]
+                              ],
+                              0.5
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    300
+                  ]
+                ]
+              ]
+            ],
+            [
+              "product",
+              50,
+              [
+                "log10",
+                [
+                  "max",
+                  0.001,
+                  [
+                    "quotient",
+                    [
+                      "difference",
+                      [
+                        "sum",
+                        "airdata.tas_mps",
+                        [
+                          "quotient",
+                          [
+                            "max",
+                            0,
+                            "engines.1.thrust_n"
+                          ],
+                          [
+                            "max",
+                            20,
+                            [
+                              "product",
+                              4.2,
+                              "engines.1.n1_corrected_pct",
+                              [
+                                "quotient",
+                                "airdata.total_pressure_pa",
+                                101325.0
+                              ],
+                              [
+                                "pow",
+                                [
+                                  "quotient",
+                                  288.15,
+                                  [
+                                    "sum",
+                                    "airdata.tat_c",
+                                    273.15
+                                  ]
+                                ],
+                                0.5
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      "airdata.tas_mps"
+                    ],
+                    300
+                  ]
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": [
+            "quotient",
+            [
+              "sum",
+              "airdata.tas_mps",
+              [
+                "quotient",
+                [
+                  "max",
+                  0,
+                  "engines.1.thrust_n"
+                ],
+                [
+                  "max",
+                  20,
+                  [
+                    "product",
+                    4.2,
+                    "engines.1.n1_corrected_pct",
+                    [
+                      "quotient",
+                      "airdata.total_pressure_pa",
+                      101325.0
+                    ],
+                    [
+                      "pow",
+                      [
+                        "quotient",
+                        288.15,
+                        [
+                          "sum",
+                          "airdata.tat_c",
+                          273.15
+                        ]
+                      ],
+                      0.5
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            300
+          ],
+          "offset": 0,
+          "min": 0.05
+        }
+      ],
+      "note": "Jet mixing noise: Lighthill V^8 with the flight effect of SAE ARP876 (Vj^3 (Vj-V0)^5); V_j = V0 + F/m_dot; Strouhal peak with V_j"
+    },
+    {
+      "name": "eng1_core",
+      "generator": "core",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -20.5,
+        -5.03,
+        2.4
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "fan_aft",
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 93.0,
+      "priority": 5,
+      "when": {
+        "gt": [
+          "engines.1.ff_kgph",
+          10
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.1.ff_kgph",
+                  3300.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Combustion (core) noise: 20·log10 of the fuel flow (SAE ARP876 core-noise trend); fixed spectrum"
+    },
+    {
+      "name": "eng1_compressor",
+      "generator": "compressor",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -15.6,
+        -5.03,
+        2.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "compressor",
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 105.0,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "engines.1.n2_pct",
+          5
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.1.n2_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.1.n2_pct",
+          "factor": 0.016666666666666666,
+          "offset": 0,
+          "min": 0.1
+        }
+      ],
+      "note": "The core compressor's noise radiated through the inlet: the whine of an idling engine. Heidmann's scaling (NASA TM X-71763: 20 log ΔT + 10 log m, ΔT ∝ N2², m ∝ N2) gives 50·log10(N2); the spectrum is the forward quadrant of the measured ground-idle spectra at N2 ≈ 60 % (ACRP 11-02 Task 8, Figure 32), the level calibrated against the ground-idle directivity of Figure 22 (GroundIdleNoiseTests)"
+    },
+    {
+      "name": "eng1_core_low",
+      "generator": "core_low",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -20.5,
+        -5.03,
+        2.4
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "core_low",
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 100.0,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "engines.1.n2_pct",
+          5
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.1.n2_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.1.n2_pct",
+          "factor": 0.016666666666666666,
+          "offset": 0,
+          "min": 0.1
+        }
+      ],
+      "note": "The core stream at low power (the primary jet, combustion and turbine): the broadband rumble aft of an idling engine, which the mixed-stream jet law (F/m_dot of both streams) cannot give. 50·log10(N2) like the compressor [est]; spectrum from the aft-quadrant ground-idle spectra (ACRP 11-02 Task 8, Figure 34), level calibrated against Figure 22 (GroundIdleNoiseTests); at take-off power it is masked by the jet and the fan"
+    },
+    {
+      "name": "eng1_reverse",
+      "file": "sounds/fg/reverser.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -18.5,
+        -5.03,
+        1.8
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 97.5,
+      "priority": 7,
+      "when": {
+        "gt": [
+          "engines.1.reverser_pct",
+          5
+        ]
+      },
+      "volume": [
+        {
+          "input": "engines.1.reverser_pct",
+          "factor": 0.01
+        },
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.1.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Reverser efflux turned forward through the cascades (FlightGear 737-800 recording)"
+    },
+    {
+      "name": "eng1_starter",
+      "generator": "starter",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -17.0,
+        -5.03,
+        2.6
+      ],
+      "referenceDistance": 10,
+      "maxDistance": 2000,
+      "levelDb": 84,
+      "priority": 6,
+      "when": {
+        "ge": [
+          "engines.1.starter",
+          0.5
+        ]
+      },
+      "pitch": [
+        {
+          "input": "engines.1.n2_pct",
+          "factor": 0.04,
+          "offset": 0,
+          "min": 0.15
+        }
+      ],
+      "note": "Air turbine starter whine, its turbine geared to N2 [est]"
+    },
+    {
+      "name": "eng1_lightoff",
+      "generator": "lightoff",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -19.5,
+        -5.03,
+        2.4
+      ],
+      "referenceDistance": 10,
+      "maxDistance": 2000,
+      "levelDb": 90,
+      "priority": 6,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "engines.1.ignition",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "engines.1.ff_kgph",
+              5
+            ]
+          },
+          {
+            "lt": [
+              "engines.1.n1_pct",
+              15
+            ]
+          }
+        ]
+      },
+      "note": "Light-off: the combustor lights with the igniters and fuel during the start"
+    },
+    {
+      "name": "eng2_fan_tone",
+      "generator": "fan_tone",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -15.6,
+        5.03,
+        2.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "fan_inlet",
+      "referenceDistance": 30,
+      "maxDistance": 12000,
+      "levelDb": 94.0,
+      "priority": 7,
+      "when": {
+        "gt": [
+          "engines.2.n1_pct",
+          2
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.2.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.2.n1_rpm",
+          "factor": 0.0003,
+          "offset": 0
+        }
+      ],
+      "note": "Blade-passing tone 18·N1/60 (LEAP-1B: 18 woven-composite blades) with 2 harmonics; level 50·log10(N1c) (Heidmann, NASA TM X-71763)"
+    },
+    {
+      "name": "eng2_buzzsaw",
+      "generator": "buzzsaw",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -15.6,
+        5.03,
+        2.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "buzzsaw",
+      "referenceDistance": 30,
+      "maxDistance": 12000,
+      "levelDb": 94.0,
+      "priority": 7,
+      "when": {
+        "gt": [
+          "engines.2.n1_corrected_pct",
+          62
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.2.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": {
+            "interp": {
+              "input": "engines.2.n1_corrected_pct",
+              "x": [
+                62,
+                70,
+                76,
+                84
+              ],
+              "y": [
+                -40,
+                -18,
+                -6,
+                0
+              ]
+            }
+          },
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.2.n1_rpm",
+          "factor": 0.0002777777777777778,
+          "offset": 0
+        }
+      ],
+      "note": "Shaft-order tones of a supersonic fan; tip relative Mach 1 at ≈ 71 % N1c (1.76 m fan, 4 397 rpm)"
+    },
+    {
+      "name": "eng2_fan_inlet",
+      "generator": "fan_broadband",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -15.6,
+        5.03,
+        2.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "fan_inlet",
+      "referenceDistance": 30,
+      "maxDistance": 12000,
+      "levelDb": 99.5,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "engines.2.n1_pct",
+          2
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.2.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.2.n1_rpm",
+          "factor": 0.00022742779167614282,
+          "offset": 0,
+          "min": 0.05
+        }
+      ],
+      "note": "Fan broadband noise radiated forward; 50·log10(N1c), spectrum with the tip speed"
+    },
+    {
+      "name": "eng2_fan_aft",
+      "generator": "fan_broadband_aft",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -19.2,
+        5.03,
+        2.3
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "fan_aft",
+      "referenceDistance": 30,
+      "maxDistance": 12000,
+      "levelDb": 96.5,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "engines.2.n1_pct",
+          2
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.2.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.2.n1_rpm",
+          "factor": 0.00022742779167614282,
+          "offset": 0,
+          "min": 0.05
+        }
+      ],
+      "note": "Fan broadband noise radiated aft through the bypass duct"
+    },
+    {
+      "name": "eng2_jet",
+      "generator": "jet",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -25.0,
+        5.03,
+        2.6
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "jet",
+      "referenceDistance": 30,
+      "maxDistance": 15000,
+      "levelDb": 101.5,
+      "priority": 7,
+      "when": {
+        "gt": [
+          "engines.2.n1_pct",
+          2
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "sum",
+            [
+              "product",
+              30,
+              [
+                "log10",
+                [
+                  "max",
+                  0.001,
+                  [
+                    "quotient",
+                    [
+                      "sum",
+                      "airdata.tas_mps",
+                      [
+                        "quotient",
+                        [
+                          "max",
+                          0,
+                          "engines.2.thrust_n"
+                        ],
+                        [
+                          "max",
+                          20,
+                          [
+                            "product",
+                            4.2,
+                            "engines.2.n1_corrected_pct",
+                            [
+                              "quotient",
+                              "airdata.total_pressure_pa",
+                              101325.0
+                            ],
+                            [
+                              "pow",
+                              [
+                                "quotient",
+                                288.15,
+                                [
+                                  "sum",
+                                  "airdata.tat_c",
+                                  273.15
+                                ]
+                              ],
+                              0.5
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    300
+                  ]
+                ]
+              ]
+            ],
+            [
+              "product",
+              50,
+              [
+                "log10",
+                [
+                  "max",
+                  0.001,
+                  [
+                    "quotient",
+                    [
+                      "difference",
+                      [
+                        "sum",
+                        "airdata.tas_mps",
+                        [
+                          "quotient",
+                          [
+                            "max",
+                            0,
+                            "engines.2.thrust_n"
+                          ],
+                          [
+                            "max",
+                            20,
+                            [
+                              "product",
+                              4.2,
+                              "engines.2.n1_corrected_pct",
+                              [
+                                "quotient",
+                                "airdata.total_pressure_pa",
+                                101325.0
+                              ],
+                              [
+                                "pow",
+                                [
+                                  "quotient",
+                                  288.15,
+                                  [
+                                    "sum",
+                                    "airdata.tat_c",
+                                    273.15
+                                  ]
+                                ],
+                                0.5
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      "airdata.tas_mps"
+                    ],
+                    300
+                  ]
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": [
+            "quotient",
+            [
+              "sum",
+              "airdata.tas_mps",
+              [
+                "quotient",
+                [
+                  "max",
+                  0,
+                  "engines.2.thrust_n"
+                ],
+                [
+                  "max",
+                  20,
+                  [
+                    "product",
+                    4.2,
+                    "engines.2.n1_corrected_pct",
+                    [
+                      "quotient",
+                      "airdata.total_pressure_pa",
+                      101325.0
+                    ],
+                    [
+                      "pow",
+                      [
+                        "quotient",
+                        288.15,
+                        [
+                          "sum",
+                          "airdata.tat_c",
+                          273.15
+                        ]
+                      ],
+                      0.5
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            300
+          ],
+          "offset": 0,
+          "min": 0.05
+        }
+      ],
+      "note": "Jet mixing noise: Lighthill V^8 with the flight effect of SAE ARP876 (Vj^3 (Vj-V0)^5); V_j = V0 + F/m_dot; Strouhal peak with V_j"
+    },
+    {
+      "name": "eng2_core",
+      "generator": "core",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -20.5,
+        5.03,
+        2.4
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "fan_aft",
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 93.0,
+      "priority": 5,
+      "when": {
+        "gt": [
+          "engines.2.ff_kgph",
+          10
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.2.ff_kgph",
+                  3300.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Combustion (core) noise: 20·log10 of the fuel flow (SAE ARP876 core-noise trend); fixed spectrum"
+    },
+    {
+      "name": "eng2_compressor",
+      "generator": "compressor",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -15.6,
+        5.03,
+        2.2
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "compressor",
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 105.0,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "engines.2.n2_pct",
+          5
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.2.n2_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.2.n2_pct",
+          "factor": 0.016666666666666666,
+          "offset": 0,
+          "min": 0.1
+        }
+      ],
+      "note": "The core compressor's noise radiated through the inlet: the whine of an idling engine. Heidmann's scaling (NASA TM X-71763: 20 log ΔT + 10 log m, ΔT ∝ N2², m ∝ N2) gives 50·log10(N2); the spectrum is the forward quadrant of the measured ground-idle spectra at N2 ≈ 60 % (ACRP 11-02 Task 8, Figure 32), the level calibrated against the ground-idle directivity of Figure 22 (GroundIdleNoiseTests)"
+    },
+    {
+      "name": "eng2_core_low",
+      "generator": "core_low",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -20.5,
+        5.03,
+        2.4
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "directivity": "core_low",
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 100.0,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "engines.2.n2_pct",
+          5
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.2.n2_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "engines.2.n2_pct",
+          "factor": 0.016666666666666666,
+          "offset": 0,
+          "min": 0.1
+        }
+      ],
+      "note": "The core stream at low power (the primary jet, combustion and turbine): the broadband rumble aft of an idling engine, which the mixed-stream jet law (F/m_dot of both streams) cannot give. 50·log10(N2) like the compressor [est]; spectrum from the aft-quadrant ground-idle spectra (ACRP 11-02 Task 8, Figure 34), level calibrated against Figure 22 (GroundIdleNoiseTests); at take-off power it is masked by the jet and the fan"
+    },
+    {
+      "name": "eng2_reverse",
+      "file": "sounds/fg/reverser.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -18.5,
+        5.03,
+        1.8
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 97.5,
+      "priority": 7,
+      "when": {
+        "gt": [
+          "engines.2.reverser_pct",
+          5
+        ]
+      },
+      "volume": [
+        {
+          "input": "engines.2.reverser_pct",
+          "factor": 0.01
+        },
+        {
+          "input": [
+            "product",
+            50.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "engines.2.n1_corrected_pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Reverser efflux turned forward through the cascades (FlightGear 737-800 recording)"
+    },
+    {
+      "name": "eng2_starter",
+      "generator": "starter",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -17.0,
+        5.03,
+        2.6
+      ],
+      "referenceDistance": 10,
+      "maxDistance": 2000,
+      "levelDb": 84,
+      "priority": 6,
+      "when": {
+        "ge": [
+          "engines.2.starter",
+          0.5
+        ]
+      },
+      "pitch": [
+        {
+          "input": "engines.2.n2_pct",
+          "factor": 0.04,
+          "offset": 0,
+          "min": 0.15
+        }
+      ],
+      "note": "Air turbine starter whine, its turbine geared to N2 [est]"
+    },
+    {
+      "name": "eng2_lightoff",
+      "generator": "lightoff",
+      "mode": "once",
+      "space": "exterior",
+      "category": "engines",
+      "position": [
+        -19.5,
+        5.03,
+        2.4
+      ],
+      "referenceDistance": 10,
+      "maxDistance": 2000,
+      "levelDb": 90,
+      "priority": 6,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "engines.2.ignition",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "engines.2.ff_kgph",
+              5
+            ]
+          },
+          {
+            "lt": [
+              "engines.2.n1_pct",
+              15
+            ]
+          }
+        ]
+      },
+      "note": "Light-off: the combustor lights with the igniters and fuel during the start"
+    },
+    {
+      "name": "gear_main_L",
+      "generator": "gear",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.7,
+        -2.9,
+        3.0
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 90.0,
+      "priority": 5,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "gear.position",
+              0.02
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": "gear.position"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Landing gear in the airflow: compact dipole, p² ∝ q²M² (60·log10 V at constant density; Lighthill–Curle, Fink FAA-RD-77-29), Strouhal peak with V"
+    },
+    {
+      "name": "flap_L",
+      "generator": "flap",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -21.8,
+        -7.5,
+        1.6
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 88.0,
+      "priority": 5,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "surfaces.flap.L.deg",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "surfaces.flap.L.deg",
+                  30.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Flap side-edge and trailing-edge noise: p² ∝ q²M², 10·log10 of the deflection (Fink)"
+    },
+    {
+      "name": "slat_L",
+      "generator": "slat",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -16.5,
+        -9.0,
+        1.0
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 85.0,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "surfaces.slat.L.pct",
+              1
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "surfaces.slat.L.pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Slat cove and trailing-edge noise: p² ∝ q²M (50·log10 V at constant density)"
+    },
+    {
+      "name": "wing_L",
+      "generator": "wing",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -21.0,
+        -8.0,
+        1.5
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "levelDb": 83.0,
+      "priority": 3,
+      "when": {
+        "gt": [
+          "airdata.tas_mps",
+          15
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Clean trailing-edge noise of the wing: p² ∝ q²M (Ffowcs Williams–Hall; 50·log10 V at constant density)"
+    },
+    {
+      "name": "spoiler_L",
+      "generator": "spoiler",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -20.5,
+        -6.0,
+        1.1
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "levelDb": 87.0,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "surfaces.speedbrake.deg",
+              1
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "surfaces.speedbrake.deg",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Spoiler panels in the flow: separated wake, 60·log10(V), 20·log10 of the deflection"
+    },
+    {
+      "name": "gear_main_R",
+      "generator": "gear",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.7,
+        2.9,
+        3.0
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 90.0,
+      "priority": 5,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "gear.position",
+              0.02
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": "gear.position"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Landing gear in the airflow: compact dipole, p² ∝ q²M² (60·log10 V at constant density; Lighthill–Curle, Fink FAA-RD-77-29), Strouhal peak with V"
+    },
+    {
+      "name": "flap_R",
+      "generator": "flap",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -21.8,
+        7.5,
+        1.6
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 88.0,
+      "priority": 5,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "surfaces.flap.R.deg",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "surfaces.flap.R.deg",
+                  30.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Flap side-edge and trailing-edge noise: p² ∝ q²M², 10·log10 of the deflection (Fink)"
+    },
+    {
+      "name": "slat_R",
+      "generator": "slat",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -16.5,
+        9.0,
+        1.0
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 85.0,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "surfaces.slat.R.pct",
+              1
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "surfaces.slat.R.pct",
+                  100.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Slat cove and trailing-edge noise: p² ∝ q²M (50·log10 V at constant density)"
+    },
+    {
+      "name": "wing_R",
+      "generator": "wing",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -21.0,
+        8.0,
+        1.5
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "levelDb": 83.0,
+      "priority": 3,
+      "when": {
+        "gt": [
+          "airdata.tas_mps",
+          15
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Clean trailing-edge noise of the wing: p² ∝ q²M (Ffowcs Williams–Hall; 50·log10 V at constant density)"
+    },
+    {
+      "name": "spoiler_R",
+      "generator": "spoiler",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -20.5,
+        6.0,
+        1.1
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 6000,
+      "levelDb": 87.0,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "surfaces.speedbrake.deg",
+              1
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "surfaces.speedbrake.deg",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.014285714285714285,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Spoiler panels in the flow: separated wake, 60·log10(V), 20·log10 of the deflection"
+    },
+    {
+      "name": "gear_nose",
+      "generator": "gear",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -4.1,
+        0,
+        3.0
+      ],
+      "referenceDistance": 30,
+      "maxDistance": 8000,
+      "levelDb": 86.0,
+      "priority": 5,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "gear.position",
+              0.02
+            ]
+          },
+          {
+            "gt": [
+              "airdata.tas_mps",
+              15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  3001.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.mach",
+                  0.2057
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": "gear.position"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.018571428571428572,
+          "offset": 0,
+          "min": 0.2
+        }
+      ],
+      "note": "Nose gear: smaller, 4 dB below a main gear, higher Strouhal peak"
+    },
+    {
+      "name": "cockpit_airflow",
+      "generator": "tbl",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 86.0,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "airdata.tas_mps",
+          20
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.qbar_pa",
+                  10154.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "airdata.tas_mps",
+                  230.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "airdata.tas_mps",
+          "factor": 0.004347826086956522,
+          "offset": 0,
+          "min": 0.3
+        }
+      ],
+      "note": "Turbulent boundary-layer pressure on the flight deck shell: 20·log10(q) + 10·log10(V) (= 50·log10 V at constant density), at the A320's calibration (76 dB(A) at FL350 M0.78)"
+    },
+    {
+      "name": "cockpit_buffet",
+      "generator": "buffet",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 84.0,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "aero.wing.buffet",
+          0.01
+        ]
+      },
+      "volume": [
+        {
+          "input": "aero.wing.buffet"
+        }
+      ],
+      "note": "Buffet of the separated flow on the wing, heard as a low rumble through the structure"
+    },
+    {
+      "name": "touchdown_main_L",
+      "generator": "thump",
+      "mode": "once",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.745,
+        -2.86,
+        3.98
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 112,
+      "priority": 7,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.main.L.wow",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.L.touchdown_sink_mps",
+              0.15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.1,
+                [
+                  "quotient",
+                  "gear.main.L.touchdown_sink_mps",
+                  1.5
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Touchdown: tyre and strut impact, pressure amplitude ∝ closing speed (20·log10 v_sink)"
+    },
+    {
+      "name": "roll_main_L",
+      "file": "sounds/fg/rumble.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.745,
+        -2.86,
+        3.98
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 100,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.main.L.wow",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.L.wheel_speed_mps",
+              0.5
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            35.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.main.L.wheel_speed_mps",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.main.L.wheel_speed_mps",
+          "factor": 0.012,
+          "offset": 0.55,
+          "max": 1.6
+        }
+      ],
+      "note": "Tyre–pavement rolling noise: 35·log10(V) (tyre/road noise exponent 30–40), FlightGear 737-800 recording"
+    },
+    {
+      "name": "joints_main_L",
+      "generator": "joint",
+      "mode": "repeat",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.745,
+        -2.86,
+        3.98
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 2000,
+      "levelDb": 104,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.main.L.wow",
+              0.5
+            ]
+          },
+          {
+            "eq": [
+              "gear.main.L.surface",
+              1
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.L.wheel_speed_mps",
+              1
+            ]
+          }
+        ]
+      },
+      "rate": [
+        {
+          "input": "gear.main.L.wheel_speed_mps",
+          "factor": 0.16666666666666666
+        }
+      ],
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.main.L.wheel_speed_mps",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Concrete slab joints under the wheels: one thump per joint, slabs 6 m long (FAA AC 150/5320-6: 15-25 ft) [est]"
+    },
+    {
+      "name": "squeal_main_L",
+      "generator": "squeal",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.745,
+        -2.86,
+        3.98
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 108,
+      "priority": 6,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "gear.main.L.slip_speed_mps",
+              2
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.L.load_n",
+              1000
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.main.L.slip_speed_mps",
+                  30.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.main.L.load_n",
+                  300000.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.main.L.slip_speed_mps",
+          "factor": 0.004,
+          "offset": 0.88,
+          "max": 1.2
+        }
+      ],
+      "note": "Tyre squeal while the tread slides (stick–slip of the rubber: a narrow band near 1 kHz), ∝ sliding speed and load [est]"
+    },
+    {
+      "name": "touchdown_main_R",
+      "generator": "thump",
+      "mode": "once",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.745,
+        2.86,
+        3.98
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 112,
+      "priority": 7,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.main.R.wow",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.R.touchdown_sink_mps",
+              0.15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.1,
+                [
+                  "quotient",
+                  "gear.main.R.touchdown_sink_mps",
+                  1.5
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Touchdown: tyre and strut impact, pressure amplitude ∝ closing speed (20·log10 v_sink)"
+    },
+    {
+      "name": "roll_main_R",
+      "file": "sounds/fg/rumble.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.745,
+        2.86,
+        3.98
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 100,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.main.R.wow",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.R.wheel_speed_mps",
+              0.5
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            35.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.main.R.wheel_speed_mps",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.main.R.wheel_speed_mps",
+          "factor": 0.012,
+          "offset": 0.55,
+          "max": 1.6
+        }
+      ],
+      "note": "Tyre–pavement rolling noise: 35·log10(V) (tyre/road noise exponent 30–40), FlightGear 737-800 recording"
+    },
+    {
+      "name": "joints_main_R",
+      "generator": "joint",
+      "mode": "repeat",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.745,
+        2.86,
+        3.98
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 2000,
+      "levelDb": 104,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.main.R.wow",
+              0.5
+            ]
+          },
+          {
+            "eq": [
+              "gear.main.R.surface",
+              1
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.R.wheel_speed_mps",
+              1
+            ]
+          }
+        ]
+      },
+      "rate": [
+        {
+          "input": "gear.main.R.wheel_speed_mps",
+          "factor": 0.16666666666666666
+        }
+      ],
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.main.R.wheel_speed_mps",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Concrete slab joints under the wheels: one thump per joint, slabs 6 m long (FAA AC 150/5320-6: 15-25 ft) [est]"
+    },
+    {
+      "name": "squeal_main_R",
+      "generator": "squeal",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.745,
+        2.86,
+        3.98
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 108,
+      "priority": 6,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "gear.main.R.slip_speed_mps",
+              2
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.R.load_n",
+              1000
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.main.R.slip_speed_mps",
+                  30.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.main.R.load_n",
+                  300000.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.main.R.slip_speed_mps",
+          "factor": 0.004,
+          "offset": 0.88,
+          "max": 1.2
+        }
+      ],
+      "note": "Tyre squeal while the tread slides (stick–slip of the rubber: a narrow band near 1 kHz), ∝ sliding speed and load [est]"
+    },
+    {
+      "name": "touchdown_nose",
+      "generator": "thump",
+      "mode": "once",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -4.05,
+        0,
+        3.91
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 106,
+      "priority": 7,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.nose.wow",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "gear.nose.touchdown_sink_mps",
+              0.15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.1,
+                [
+                  "quotient",
+                  "gear.nose.touchdown_sink_mps",
+                  1.5
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Touchdown: tyre and strut impact, pressure amplitude ∝ closing speed (20·log10 v_sink)"
+    },
+    {
+      "name": "roll_nose",
+      "file": "sounds/fg/rumble.flac",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -4.05,
+        0,
+        3.91
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 95,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.nose.wow",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "gear.nose.wheel_speed_mps",
+              0.5
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            35.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.nose.wheel_speed_mps",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.nose.wheel_speed_mps",
+          "factor": 0.012,
+          "offset": 0.55,
+          "max": 1.6
+        }
+      ],
+      "note": "Tyre–pavement rolling noise: 35·log10(V) (tyre/road noise exponent 30–40), FlightGear 737-800 recording"
+    },
+    {
+      "name": "joints_nose",
+      "generator": "joint",
+      "mode": "repeat",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -4.05,
+        0,
+        3.91
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 2000,
+      "levelDb": 98,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.nose.wow",
+              0.5
+            ]
+          },
+          {
+            "eq": [
+              "gear.nose.surface",
+              1
+            ]
+          },
+          {
+            "gt": [
+              "gear.nose.wheel_speed_mps",
+              1
+            ]
+          }
+        ]
+      },
+      "rate": [
+        {
+          "input": "gear.nose.wheel_speed_mps",
+          "factor": 0.16666666666666666
+        }
+      ],
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.nose.wheel_speed_mps",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Concrete slab joints under the wheels: one thump per joint, slabs 6 m long (FAA AC 150/5320-6: 15-25 ft) [est]"
+    },
+    {
+      "name": "squeal_nose",
+      "generator": "squeal",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -4.05,
+        0,
+        3.91
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 3000,
+      "levelDb": 102,
+      "priority": 6,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "gear.nose.slip_speed_mps",
+              2
+            ]
+          },
+          {
+            "gt": [
+              "gear.nose.load_n",
+              1000
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.nose.slip_speed_mps",
+                  30.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.nose.load_n",
+                  80000.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.nose.slip_speed_mps",
+          "factor": 0.004,
+          "offset": 0.88,
+          "max": 1.2
+        }
+      ],
+      "note": "Tyre squeal while the tread slides (stick–slip of the rubber: a narrow band near 1 kHz), ∝ sliding speed and load [est]"
+    },
+    {
+      "name": "brake_L",
+      "generator": "brake",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.7,
+        -2.9,
+        3.5
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 1500,
+      "levelDb": 96,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "gear.main.L.brake_pressure_psi",
+              300
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.L.wheel_speed_mps",
+              0.3
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": "gear.main.L.brake_pressure_psi",
+          "factor": 0.0003333333333333333,
+          "max": 1
+        },
+        {
+          "input": {
+            "interp": {
+              "input": "gear.main.L.wheel_speed_mps",
+              "x": [
+                0.3,
+                3,
+                10,
+                30
+              ],
+              "y": [
+                -20,
+                0,
+                -4,
+                -14
+              ]
+            }
+          },
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.main.L.wheel_speed_mps",
+          "factor": 0.004,
+          "offset": 0.95
+        }
+      ],
+      "note": "Carbon brake moan: friction-induced vibration loudest at low speed under pressure [est]"
+    },
+    {
+      "name": "brake_R",
+      "generator": "brake",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -19.7,
+        2.9,
+        3.5
+      ],
+      "referenceDistance": 15,
+      "maxDistance": 1500,
+      "levelDb": 96,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "gt": [
+              "gear.main.R.brake_pressure_psi",
+              300
+            ]
+          },
+          {
+            "gt": [
+              "gear.main.R.wheel_speed_mps",
+              0.3
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": "gear.main.R.brake_pressure_psi",
+          "factor": 0.0003333333333333333,
+          "max": 1
+        },
+        {
+          "input": {
+            "interp": {
+              "input": "gear.main.R.wheel_speed_mps",
+              "x": [
+                0.3,
+                3,
+                10,
+                30
+              ],
+              "y": [
+                -20,
+                0,
+                -4,
+                -14
+              ]
+            }
+          },
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.main.R.wheel_speed_mps",
+          "factor": 0.004,
+          "offset": 0.95
+        }
+      ],
+      "note": "Carbon brake moan: friction-induced vibration loudest at low speed under pressure [est]"
+    },
+    {
+      "name": "roll_cockpit",
+      "file": "sounds/fg/rumble.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 74,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.nose.wow",
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              "gear.nose.wheel_speed_mps",
+              0.5
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            30.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.nose.wheel_speed_mps",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "gear.nose.wheel_speed_mps",
+          "factor": 0.01,
+          "offset": 0.5,
+          "max": 1.4
+        }
+      ],
+      "note": "Structure-borne rumble of the nose gear in the flight deck"
+    },
+    {
+      "name": "joints_cockpit",
+      "generator": "joint",
+      "mode": "repeat",
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 80,
+      "priority": 4,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              "gear.nose.wow",
+              0.5
+            ]
+          },
+          {
+            "eq": [
+              "gear.nose.surface",
+              1
+            ]
+          },
+          {
+            "gt": [
+              "gear.nose.wheel_speed_mps",
+              1
+            ]
+          }
+        ]
+      },
+      "rate": [
+        {
+          "input": "gear.nose.wheel_speed_mps",
+          "factor": 0.16666666666666666
+        }
+      ],
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "gear.nose.wheel_speed_mps",
+                  40.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "The nose wheel's joint thumps through the structure into the flight deck"
+    },
+    {
+      "name": "touchdown_cockpit",
+      "generator": "thump",
+      "mode": "once",
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 88,
+      "priority": 7,
+      "when": {
+        "and": [
+          {
+            "ge": [
+              [
+                "max",
+                "gear.main.L.wow",
+                "gear.main.R.wow"
+              ],
+              0.5
+            ]
+          },
+          {
+            "gt": [
+              [
+                "max",
+                "gear.main.L.touchdown_sink_mps",
+                "gear.main.R.touchdown_sink_mps"
+              ],
+              0.15
+            ]
+          }
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            20.0,
+            [
+              "log10",
+              [
+                "max",
+                0.1,
+                [
+                  "quotient",
+                  [
+                    "max",
+                    "gear.main.L.touchdown_sink_mps",
+                    "gear.main.R.touchdown_sink_mps"
+                  ],
+                  1.5
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "The main gear's touchdown through the structure into the flight deck, ∝ closing speed"
+    },
+    {
+      "name": "gear_transit",
+      "file": "sounds/fg/gear.flac",
+      "mode": "inTransit",
+      "property": "gear.position",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -15.0,
+        0,
+        2.6
+      ],
+      "referenceDistance": 10,
+      "maxDistance": 800,
+      "levelDb": 92,
+      "priority": 5,
+      "crosses": false,
+      "note": "Gear extension and retraction while gear.position moves (FlightGear 737-800 recording)"
+    },
+    {
+      "name": "gear_transit_cockpit",
+      "file": "sounds/fg/gear.flac",
+      "mode": "inTransit",
+      "property": "gear.position",
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 68,
+      "priority": 5,
+      "note": "The same through the structure under the flight deck"
+    },
+    {
+      "name": "flap_motor",
+      "file": "sounds/fg/flaps.flac",
+      "mode": "inTransit",
+      "property": "surfaces.flap.L.deg",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -18.5,
+        0,
+        1.9
+      ],
+      "referenceDistance": 5,
+      "maxDistance": 300,
+      "levelDb": 84,
+      "priority": 4,
+      "note": "Flap drive (power drive unit and torque tubes) while the flaps move (FlightGear 737-800 recording)"
+    },
+    {
+      "name": "trim_wheel",
+      "file": "sounds/fg/trim.flac",
+      "mode": "inTransit",
+      "property": "controls.stab_trim",
+      "space": "cockpit",
+      "category": "cockpit",
+      "position": [
+        -2.9,
+        0,
+        -0.1
+      ],
+      "referenceDistance": 0.5,
+      "maxDistance": 30,
+      "levelDb": 74,
+      "priority": 4,
+      "note": "The stabiliser trim wheels on the pedestal turning (clacking) while the trim runs (FlightGear 737-800 recording)"
+    },
+    {
+      "name": "rain_windshield",
+      "generator": "rain",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 74,
+      "priority": 5,
+      "when": {
+        "gt": [
+          "weather.rain_rate_mmh",
+          0.05
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "weather.rain_rate_mmh",
+                  5.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            30.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  [
+                    "pow",
+                    [
+                      "sum",
+                      [
+                        "pow",
+                        "airdata.tas_mps",
+                        2
+                      ],
+                      [
+                        "pow",
+                        "weather.precip_fall_speed_mps",
+                        2
+                      ]
+                    ],
+                    0.5
+                  ],
+                  60.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Rain on the windshield: drops per second ∝ rate × relative speed, energy per drop ∝ v² (10·log10 R + 30·log10 v)"
+    },
+    {
+      "name": "rain_drops",
+      "generator": "drop",
+      "mode": "repeat",
+      "poisson": true,
+      "seed": 31,
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 66,
+      "priority": 4,
+      "when": {
+        "gt": [
+          "weather.rain_rate_mmh",
+          0.05
+        ]
+      },
+      "rate": [
+        {
+          "input": [
+            "product",
+            "weather.rain_rate_mmh",
+            [
+              "max",
+              1,
+              [
+                "pow",
+                [
+                  "sum",
+                  [
+                    "pow",
+                    "airdata.tas_mps",
+                    2
+                  ],
+                  [
+                    "pow",
+                    "weather.precip_fall_speed_mps",
+                    2
+                  ]
+                ],
+                0.5
+              ]
+            ],
+            0.5
+          ],
+          "max": 400
+        }
+      ],
+      "volume": [
+        {
+          "input": [
+            "product",
+            30.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  [
+                    "pow",
+                    [
+                      "sum",
+                      [
+                        "pow",
+                        "airdata.tas_mps",
+                        2
+                      ],
+                      [
+                        "pow",
+                        "weather.precip_fall_speed_mps",
+                        2
+                      ]
+                    ],
+                    0.5
+                  ],
+                  60.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Individual drops on the windshield (Poisson, rate ∝ R·v), heard over the wash at low speed"
+    },
+    {
+      "name": "rain_fuselage",
+      "generator": "rain",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "position": [
+        -17,
+        0,
+        -1.6
+      ],
+      "referenceDistance": 10,
+      "maxDistance": 300,
+      "levelDb": 78,
+      "priority": 4,
+      "when": {
+        "gt": [
+          "weather.rain_rate_mmh",
+          0.05
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            10.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "weather.rain_rate_mmh",
+                  5.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        },
+        {
+          "input": [
+            "product",
+            30.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  [
+                    "pow",
+                    [
+                      "sum",
+                      [
+                        "pow",
+                        "airdata.tas_mps",
+                        2
+                      ],
+                      [
+                        "pow",
+                        "weather.precip_fall_speed_mps",
+                        2
+                      ]
+                    ],
+                    0.5
+                  ],
+                  60.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Rain on the airframe heard outside (and through the wall)"
+    },
+    {
+      "name": "hail",
+      "generator": "hail",
+      "mode": "repeat",
+      "poisson": true,
+      "seed": 32,
+      "space": "cockpit",
+      "category": "environment",
+      "levelDb": 84,
+      "priority": 6,
+      "when": {
+        "gt": [
+          "weather.hail_rate_mmh",
+          0.05
+        ]
+      },
+      "rate": [
+        {
+          "input": [
+            "product",
+            "weather.hail_rate_mmh",
+            [
+              "max",
+              1,
+              [
+                "pow",
+                [
+                  "sum",
+                  [
+                    "pow",
+                    "airdata.tas_mps",
+                    2
+                  ],
+                  [
+                    "pow",
+                    "weather.precip_fall_speed_mps",
+                    2
+                  ]
+                ],
+                0.5
+              ]
+            ],
+            0.2
+          ],
+          "max": 400
+        }
+      ],
+      "volume": [
+        {
+          "input": [
+            "product",
+            30.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  [
+                    "pow",
+                    [
+                      "sum",
+                      [
+                        "pow",
+                        "airdata.tas_mps",
+                        2
+                      ],
+                      [
+                        "pow",
+                        "weather.precip_fall_speed_mps",
+                        2
+                      ]
+                    ],
+                    0.5
+                  ],
+                  60.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "note": "Hail stones striking the windshield and nose (Poisson, rate ∝ hail rate × relative speed)"
+    },
+    {
+      "name": "wind_ambient",
+      "generator": "wind",
+      "mode": "loop",
+      "space": "exterior",
+      "category": "environment",
+      "levelDb": 62,
+      "priority": 3,
+      "when": {
+        "gt": [
+          "weather.wind_speed_kt",
+          4
+        ]
+      },
+      "volume": [
+        {
+          "input": [
+            "product",
+            40.0,
+            [
+              "log10",
+              [
+                "max",
+                0.001,
+                [
+                  "quotient",
+                  "weather.wind_speed_kt",
+                  15.0
+                ]
+              ]
+            ]
+          ],
+          "type": "db"
+        }
+      ],
+      "pitch": [
+        {
+          "input": "weather.wind_speed_kt",
+          "factor": 0.06666666666666667,
+          "offset": 0,
+          "min": 0.4,
+          "max": 2.5
+        }
+      ],
+      "note": "Ambient wind at an outside listener (no position: at the listener), 40·log10 of the mean wind [est]"
+    },
+    {
+      "name": "stick_shaker",
+      "file": "sounds/fg/stall.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "warnings",
+      "levelDb": 84,
+      "priority": 10,
+      "when": {
+        "ge": [
+          "warnings.stall",
+          0.5
+        ]
+      },
+      "note": "Stick shaker (737 stall warning: the columns' shaker motors), FlightGear 737-800 recording"
+    },
+    {
+      "name": "takeoff_config_horn",
+      "generator": "horn",
+      "mode": "repeat",
+      "space": "cockpit",
+      "category": "warnings",
+      "levelDb": 84,
+      "priority": 10,
+      "when": {
+        "ge": [
+          "warnings.takeoff_config",
+          0.5
+        ]
+      },
+      "rate": [
+        {
+          "factor": 2.0
+        }
+      ],
+      "note": "Take-off configuration warning: the intermittent horn, 0.25 s on and off [est]"
+    },
+    {
+      "name": "fire_bell",
+      "file": "sounds/fg/fire-bell.flac",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "warnings",
+      "levelDb": 86,
+      "priority": 10,
+      "when": {
+        "ge": [
+          "warnings.fire_bell",
+          0.5
+        ]
+      },
+      "note": "Fire warning bell (FlightGear 737-800 recording); BELL CUTOUT silences it through the script"
+    }
+  ]
+}

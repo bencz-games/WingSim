@@ -12,12 +12,13 @@ namespace WingSim.Game.Menus;
 /// <summary>
 /// Settings overlay, persisted to the user's settings.json: graphics (anti-aliasing, render scale, cloud and
 /// shadow quality, VSync, display mode, resolution), controls (key/button binding editor, joystick axes with
-/// deadzone, expo, sensitivity and inversion and a live response curve), units, and the interface.
+/// deadzone, expo, sensitivity and inversion and a live response curve), units, sound (master and category volumes,
+/// compressor, sound in the pause menu) and the interface.
 /// </summary>
 internal sealed class SettingsScreen
 {
-    private static readonly string[] PageNames = ["Graphics", "Controls", "Units", "Interface"];
-    private static readonly char[] PageIcons = [Icons.Monitor, Icons.Gamepad, Icons.Straighten, Icons.DisplaySettings];
+    private static readonly string[] PageNames = ["Graphics", "Controls", "Units", "Sound", "Interface"];
+    private static readonly char[] PageIcons = [Icons.Monitor, Icons.Gamepad, Icons.Straighten, Icons.VolumeUp, Icons.DisplaySettings];
     private static readonly string[] AaNames = ["TAA", "SMAA", "FXAA", "Off"];
     private static readonly AntiAliasingMode[] AaModes = [AntiAliasingMode.Taa, AntiAliasingMode.Smaa, AntiAliasingMode.Fxaa, AntiAliasingMode.Off];
     private static readonly string[] UpscalerNames = ["Auto", "TAAU", "FSR 1"];
@@ -158,6 +159,7 @@ internal sealed class SettingsScreen
             case 0: DrawGraphics(content); break;
             case 1: DrawControls(content); break;
             case 2: DrawUnits(content); break;
+            case 3: DrawSound(content); break;
             default: DrawInterface(content); break;
         }
 
@@ -724,6 +726,88 @@ internal sealed class SettingsScreen
         if (_ui.Segmented(UiContext.Id("units.dist"), Row(x, y, w, "Distance", "Approach distance and visibility (SM with nautical miles)"), DistanceNames, ref v)) { u.Distance = (DistanceUnit)v; changed = true; }
         if (changed)
             _shell.SettingsChanged(false);
+    }
+
+    private void DrawSound(UiRect area)
+    {
+        var a = _shell.Settings.Audio;
+        var body = Header(area, "Sound", "Volumes of the simulator's sound; every source follows the simulation (engines, airflow, gear, rain, cockpit).");
+        float x = body.X, w = body.W - 12, y = body.Y;
+        bool changed = false;
+        bool enabled = a.Enabled;
+        var erow = Row(x, y, w, "Sound", "All sound on or off", 60);
+        if (_ui.Switch(UiContext.Id("snd.on"), new UiRect(erow.X - 300, erow.Y, erow.W + 300, erow.H), ref enabled))
+        {
+            a.Enabled = enabled;
+            changed = true;
+        }
+        y += 60;
+        float master = a.Master;
+        if (VolumeRow(UiContext.Id("snd.master"), x, ref y, w, "Master volume", "Everything below together", ref master))
+        {
+            a.Master = master;
+            changed = true;
+        }
+        float engines = a.Engines;
+        if (VolumeRow(UiContext.Id("snd.engines"), x, ref y, w, "Engines", "Fan, jet and core of the engines, the APU", ref engines))
+        {
+            a.Engines = engines;
+            changed = true;
+        }
+        float environment = a.Environment;
+        if (VolumeRow(UiContext.Id("snd.env"), x, ref y, w, "Environment", "Airflow, gear and flaps in the wind, rolling, touchdown, tyres, rain and hail", ref environment))
+        {
+            a.Environment = environment;
+            changed = true;
+        }
+        float cockpit = a.Cockpit;
+        if (VolumeRow(UiContext.Id("snd.cockpit"), x, ref y, w, "Cockpit", "Switches, levers, pumps, fans, air conditioning", ref cockpit))
+        {
+            a.Cockpit = cockpit;
+            changed = true;
+        }
+        float warnings = a.Warnings;
+        if (VolumeRow(UiContext.Id("snd.warn"), x, ref y, w, "Warnings", "Chimes, aural warnings and callouts", ref warnings))
+        {
+            a.Warnings = warnings;
+            changed = true;
+        }
+        float atc = a.Atc;
+        if (VolumeRow(UiContext.Id("snd.atc"), x, ref y, w, "Radio and cabin", "Radio tones and cabin announcements", ref atc))
+        {
+            a.Atc = atc;
+            changed = true;
+        }
+        bool compressor = a.Compressor;
+        var crow = Row(x, y, w, "Compress loud scenes", "Keeps a take-off beside the engines and a quiet cockpit both audible; off plays the levels as computed", 60);
+        if (_ui.Switch(UiContext.Id("snd.comp"), new UiRect(crow.X - 300, crow.Y, crow.W + 300, crow.H), ref compressor))
+        {
+            a.Compressor = compressor;
+            changed = true;
+        }
+        y += 60;
+        bool paused = a.PlayWhilePaused;
+        var prow = Row(x, y, w, "Sound in the pause menu", "Keep playing while the simulation is paused", 60);
+        if (_ui.Switch(UiContext.Id("snd.pause"), new UiRect(prow.X - 300, prow.Y, prow.W + 300, prow.H), ref paused))
+        {
+            a.PlayWhilePaused = paused;
+            changed = true;
+        }
+        if (changed)
+            _shell.SettingsChanged(false);
+    }
+
+    /// <summary>A 0–100 % volume slider row; advances <paramref name="y"/>.</summary>
+    private bool VolumeRow(int id, float x, ref float y, float w, ReadOnlySpan<char> label, ReadOnlySpan<char> hint, ref float value)
+    {
+        double v = value;
+        var row = Row(x, y, w, label, hint);
+        bool changed = _ui.Slider(id, new UiRect(row.X, row.Y, row.W - 70, row.H), ref v, 0, 1, 0.05);
+        _ui.Label(new UiRect(row.Right - 60, row.Y, 60, row.H), _ui.Text.Number(v * 100, "0", "%"), UiTheme.Body, UiTheme.Text, UiTheme.Medium, TextAlign.End);
+        if (changed)
+            value = (float)v;
+        y += 60;
+        return changed;
     }
 
     private void DrawInterface(UiRect area)

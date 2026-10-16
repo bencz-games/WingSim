@@ -2777,3 +2777,13 @@
  };
  
  enum class MGTextureType : mgint
+--- a/native/monogame/faudio/MGA_faudio.cpp
++++ b/native/monogame/faudio/MGA_faudio.cpp
+@@ -613,6 +613,7 @@
+ 
+ 			raw = r;
+ 			freeRawBuffers.erase(freeRawBuffers.begin() + i);
++			break; // WingSim fork (issue 009): take one buffer; continuing lost every earlier match
+ 		}
+ 	}
+ 

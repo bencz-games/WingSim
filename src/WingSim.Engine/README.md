@@ -2,7 +2,8 @@
 
 Everything that needs MonoGame: the frame renderer and its passes, glTF models with skinning and package
 animation, terrain/airport/city GPU data, sky, clouds, atmosphere and weather particles, lights, post-processing,
-cameras, input and bindings, user settings, and the immediate-mode UI toolkit. **Nothing below this project may
+cameras, input and bindings, user settings, the immediate-mode UI toolkit, and the audio device and session sound
+(`Audio/`, over `WingSim.Audio`). **Nothing below this project may
 reference MonoGame**; nothing here decides physics (it reads the bus and the rigid-body state).
 
 It runs on MonoGame's **Native platform with Vulkan** (`MonoGame.Framework.Native`; docs/research/12). The shaders are
@@ -44,17 +45,18 @@ from the previous `main`.
 | `Graphics/Post` | `PostProcessor`, `TemporalAntiAliasing`, `Smaa`, `HdrTargets`, `HdrResampler`, `FsrUpscaler`, `Upscaler`, `DisplayTransform`, `LensFlare`, `PostSettings` | Bloom, exposure, tonemap/white balance, TAA/SMAA/FXAA, render scale and its upscaler (TAAU or AMD FSR 1). |
 | `Cameras` | `IAircraftCamera`, `CockpitCamera`, `ChaseCamera`, `TailCamera`, `AircraftOrbitCamera`, `AircraftViewGeometry` | Views sized from the package's published dimensions. |
 | `Input` | `FlightInput`, `CockpitLayout`, `ThrustLeverLayout`, `EngineControl`, `Bindings/InputAction`, `InputBinding`, `AxisBinding`, `FlightAxis`, `FlightAxes`, `InputBindings`, `InputFrame` | Keys/buttons/axes → standard `controls.*` variables. Thrust levers per engine: engine selection (E, 1..4), per-lever actions and axes, the package's detents with capture and axis calibration, reverse interlock, start-control bindings (research 14 A1 §2). `InputFrame.UpdateScripted` drives the path headless. |
-| `Settings` | `UserSettings`, `GraphicsPresets`, `UnitSystem` | `settings.json` in the user folder, quality presets, display units. |
+| `Audio` | `AudioEngine`, `AircraftSounds`, `AudioOutput` | Sound (research 14 E2): `AudioEngine` owns the session's mixer and scene, takes the aircraft's interpolated pose, the listener (`ListenerFromCamera`: position, orientation, velocity, whether it is inside the cockpit or cabin volume, ground height and flow resistivity) and the air once per frame, and feeds either the device or an `OfflineRecorder` (`--audio-capture`); `AircraftSounds` is one aircraft's merged sound set, emitter and sample bank, built on the loader thread; `AudioOutput` is the only MonoGame point of the path (one `DynamicSoundEffectInstance`, 48 kHz stereo, fed from its own thread, 3 blocks of 10 ms queued). Volumes per category and the playback compressor come from `UserSettings.Audio`. |
+| `Settings` | `UserSettings`, `GraphicsPresets`, `UnitSystem`, `AudioSettings` | `settings.json` in the user folder, quality presets, display units, sound volumes (master, engines, environment, cockpit, warnings, ATC; compressor; play while paused). |
 | `UI` | `UiContext`, `UiBatch`, `SdfFontSet`, `UiTheme`, `FlightDataHud`, `DebugHud` | Immediate-mode UI (one shader, SDF text, zero allocation per frame) and HUDs. `UiContext` also exposes the right mouse button, the gamepad and whether a text field has the keyboard (views that take input themselves: the globe). |
 
 ## Dependencies
 
 `WingSim.Core`, `Physics`, `Environment`, `World`, `Packages` (the package format; never the FDM directly),
-`Simulation`, `Sdk`; MonoGame.Framework.Native, SharpGLTF.Core, StbImageSharp, StbTrueTypeSharp.
+`Simulation`, `Sdk`, `Audio`; MonoGame.Framework.Native, SharpGLTF.Core, StbImageSharp, StbTrueTypeSharp.
 
 ## Where to start reading
 
 `Graphics/FrameRenderer.cs` (the pass list), then `Graphics/RenderContext.cs` and the subsystem you need. Lighting
 and colour design: `docs/ARCHITECTURE.md`. Tests (render math, shaders, capture checks): `SceneLightingMathTests`,
 `TemporalAntiAliasingMathTests`, `ColorPipelineTests`, `ShaderInterpolantTests`, `EffectConstantBufferTests`,
-`GltfMaterialTests`, `InputBindingsTests`, `CockpitLayoutTests`, `UiTextTests`, `ModelPartsTests`, `A320/A320ModelTests`.
+`GltfMaterialTests`, `Audio/AudioOutputTests`, `InputBindingsTests`, `CockpitLayoutTests`, `UiTextTests`, `ModelPartsTests`, `A320/A320ModelTests`.

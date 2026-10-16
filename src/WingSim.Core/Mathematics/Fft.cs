@@ -1,11 +1,15 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace WingSim.Core.Mathematics;
 
 /// <summary>
 /// In-place radix-2 complex FFT (iterative Cooley–Tukey with bit reversal) on split real/imaginary spans, and
 /// the 2-D transform of a square grid by rows and columns. Allocation-free after construction: twiddles and
-/// the bit-reversal table are precomputed for one size. Used for the ocean wave field (Tessendorf 2001).
+/// the bit-reversal table are precomputed for one size, the twiddles stage by stage in order, and the butterflies run
+/// <see cref="Vector{T}"/> lanes at a time (AVX2, NEON) with the scalar loop's arithmetic, so both give the same bits.
+/// Used for the ocean wave field (Tessendorf 2001) and the audio path filters (overlap-save convolution).
 /// <para>Sign convention: <see cref="Inverse"/> computes x[n] = Σ_k X[k] e^{+2πi kn/N} without the 1/N factor
 /// (a sum of modes with given amplitudes); <see cref="Forward"/> uses e^{−2πi kn/N}.</para>
 /// </summary>
@@ -13,7 +17,10 @@ public sealed class Fft
 {
     private readonly int _n;
     private readonly int[] _reverse;
-    private readonly double[] _cos, _sin;
+    // Twiddles stage by stage, contiguous: stage of size s (half h = s/2) at offset h − 1, entries k = 0 … h − 1 hold
+    // cos(2πk/s) and ±sin(2πk/s) (the same values as cos/sin(2π·k·(N/s)/N)), so a butterfly loop reads them in order and
+    // the vector loop loads them as vectors. Forward and inverse keep their own sine table (a sign flip is exact).
+    private readonly double[] _cos, _sinForward, _sinInverse;
     private readonly double[] _columnRe, _columnIm;
 
     /// <summary>Precomputes twiddles and the bit-reversal table for transforms of size <paramref name="n"/> (a power of two).</summary>
@@ -26,12 +33,25 @@ public sealed class Fft
         _reverse = new int[n];
         for (int i = 0; i < n; i++)
             _reverse[i] = (int)(ReverseBits((uint)i) >> (32 - bits));
-        _cos = new double[n / 2];
-        _sin = new double[n / 2];
+        var cos = new double[n / 2];
+        var sin = new double[n / 2];
         for (int k = 0; k < n / 2; k++)
         {
-            _cos[k] = Math.Cos(2 * Math.PI * k / n);
-            _sin[k] = Math.Sin(2 * Math.PI * k / n);
+            cos[k] = Math.Cos(2 * Math.PI * k / n);
+            sin[k] = Math.Sin(2 * Math.PI * k / n);
+        }
+        _cos = new double[n - 1];
+        _sinForward = new double[n - 1];
+        _sinInverse = new double[n - 1];
+        for (int size = 2; size <= n; size <<= 1)
+        {
+            int half = size >> 1, step = n / size;
+            for (int k = 0; k < half; k++)
+            {
+                _cos[half - 1 + k] = cos[k * step];
+                _sinForward[half - 1 + k] = -sin[k * step];
+                _sinInverse[half - 1 + k] = sin[k * step];
+            }
         }
         _columnRe = new double[n];
         _columnIm = new double[n];
@@ -70,30 +90,65 @@ public sealed class Fft
     private void Transform(Span<double> re, Span<double> im, int sign)
     {
         int n = _n;
+        if (re.Length < n || im.Length < n)
+            throw new ArgumentException($"The transform needs {n} samples.");
+        ref double r = ref MemoryMarshal.GetReference(re);
+        ref double m = ref MemoryMarshal.GetReference(im);
+        ref int rev = ref MemoryMarshal.GetArrayDataReference(_reverse);
         for (int i = 0; i < n; i++)
         {
-            int j = _reverse[i];
+            int j = Unsafe.Add(ref rev, i);
             if (j > i)
             {
-                (re[i], re[j]) = (re[j], re[i]);
-                (im[i], im[j]) = (im[j], im[i]);
+                (Unsafe.Add(ref r, i), Unsafe.Add(ref r, j)) = (Unsafe.Add(ref r, j), Unsafe.Add(ref r, i));
+                (Unsafe.Add(ref m, i), Unsafe.Add(ref m, j)) = (Unsafe.Add(ref m, j), Unsafe.Add(ref m, i));
             }
         }
+        ref double cos = ref MemoryMarshal.GetArrayDataReference(_cos);
+        ref double sin = ref MemoryMarshal.GetArrayDataReference(sign < 0 ? _sinForward : _sinInverse);
+        int lanes = Vector<double>.Count;
         for (int size = 2; size <= n; size <<= 1)
         {
-            int half = size >> 1, step = n / size;
+            int half = size >> 1;
+            ref double wc = ref Unsafe.Add(ref cos, half - 1);
+            ref double ws = ref Unsafe.Add(ref sin, half - 1);
+            // The same operations in the same order lane by lane, so the vector path gives the scalar path's bits.
+            bool vector = Vector.IsHardwareAccelerated && half >= lanes;
             for (int start = 0; start < n; start += size)
             {
-                for (int k = 0; k < half; k++)
+                ref double ra = ref Unsafe.Add(ref r, start);
+                ref double ia = ref Unsafe.Add(ref m, start);
+                ref double rb = ref Unsafe.Add(ref ra, half);
+                ref double ib = ref Unsafe.Add(ref ia, half);
+                int k = 0;
+                if (vector)
                 {
-                    double wr = _cos[k * step], wi = sign * _sin[k * step];
-                    int a = start + k, b = a + half;
-                    double tr = re[b] * wr - im[b] * wi;
-                    double ti = re[b] * wi + im[b] * wr;
-                    re[b] = re[a] - tr;
-                    im[b] = im[a] - ti;
-                    re[a] += tr;
-                    im[a] += ti;
+                    for (; k <= half - lanes; k += lanes)
+                    {
+                        var wr = Vector.LoadUnsafe(ref wc, (nuint)k);
+                        var wi = Vector.LoadUnsafe(ref ws, (nuint)k);
+                        var br = Vector.LoadUnsafe(ref rb, (nuint)k);
+                        var bi = Vector.LoadUnsafe(ref ib, (nuint)k);
+                        var ar = Vector.LoadUnsafe(ref ra, (nuint)k);
+                        var ai = Vector.LoadUnsafe(ref ia, (nuint)k);
+                        var tr = br * wr - bi * wi;
+                        var ti = br * wi + bi * wr;
+                        (ar - tr).StoreUnsafe(ref rb, (nuint)k);
+                        (ai - ti).StoreUnsafe(ref ib, (nuint)k);
+                        (ar + tr).StoreUnsafe(ref ra, (nuint)k);
+                        (ai + ti).StoreUnsafe(ref ia, (nuint)k);
+                    }
+                }
+                for (; k < half; k++)
+                {
+                    double wr = Unsafe.Add(ref wc, k), wi = Unsafe.Add(ref ws, k);
+                    double br = Unsafe.Add(ref rb, k), bi = Unsafe.Add(ref ib, k);
+                    double tr = br * wr - bi * wi;
+                    double ti = br * wi + bi * wr;
+                    Unsafe.Add(ref rb, k) = Unsafe.Add(ref ra, k) - tr;
+                    Unsafe.Add(ref ib, k) = Unsafe.Add(ref ia, k) - ti;
+                    Unsafe.Add(ref ra, k) += tr;
+                    Unsafe.Add(ref ia, k) += ti;
                 }
             }
         }

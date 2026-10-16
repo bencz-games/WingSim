@@ -25,6 +25,8 @@ public sealed class ArchitectureTests
         // Data-defined systems (JSBSim/FlightGear import, research 14 A2): the bus and the maths, nothing else.
         ["WingSim.Systems"] = ["WingSim.Core", "WingSim.Sdk"],
         ["WingSim.Packages"] = ["WingSim.Core", "WingSim.Environment"],
+        // The audio engine without MonoGame (research 14 E2): the bus, the systems' condition grammar, the package format.
+        ["WingSim.Audio"] = ["WingSim.Core", "WingSim.Sdk", "WingSim.Systems", "WingSim.Packages"],
         ["WingSim.FlightDynamics"] = ["WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.Sdk", "WingSim.Packages"],
         ["WingSim.Simulation"] =
         [
@@ -36,7 +38,7 @@ public sealed class ArchitectureTests
         ["WingSim.Engine"] =
         [
             "WingSim.Core", "WingSim.Physics", "WingSim.Environment", "WingSim.World", "WingSim.Packages",
-            "WingSim.Simulation", "WingSim.Sdk", MonoGameFramework,
+            "WingSim.Simulation", "WingSim.Sdk", "WingSim.Audio", MonoGameFramework,
         ],
         // The game also builds the fork's effect processor before its content (Content.mgcb loads it; no assembly reference).
         ["WingSim.Game"] = ["WingSim.Engine", MonoGameFramework, "MonoGame.Effect.Processor"],

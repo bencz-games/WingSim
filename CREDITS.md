@@ -79,10 +79,15 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   `tests/WingSim.Tests/Data/A320Systems/` (research 14 A2), and its 3D model (airframe, four engine types, flight deck,
   textures with the SWISS HB-JLS livery, animations and cockpit) converted by `tools/blender/fgconvert` into
   `data/aircraft/a320-214/model/`, `animations.json` and `cockpit.json` (research 14 E1; modified: re-framed, merged by
-  material, PBR, wing rig, light IDs, pick volumes). Airline marks in the liveries belong to their owners. The derived
+  material, PBR, wing rig, light IDs, pick volumes), and its sound XML and 32 recordings imported by `tools/fgimport sounds`
+into `data/aircraft/a320-214/sounds/fg/` (research 14 E2; FLAC, lossless). Airline marks in the liveries belong to their owners. The derived
   files keep GPL-2.0-only: sharing a build that includes them would require offering them (and their sources) under
   GPL-2.0. See
   `data/aircraft/a320-214/CREDITS.md`.
+- **FlightGear Boeing 737-800** (FGAddon `Boeing-737-800`; David Culp, Syd Adams, Innis Cunningham, Michael Soitanen),
+  GNU GPL version 2 (its `LICENSE`): seven sound recordings (fire bell, flaps, gear, reverser, rumble, stall, trim)
+  converted to FLAC by `tools/fgimport convert` into `data/aircraft/b737-max8/sounds/fg/` (research 14 E2). They keep
+  the GPL; see `data/aircraft/b737-max8/CREDITS.md`.
 - **JSBSim** (JSBSim-Team, LGPL-2.1, https://github.com/JSBSim-Team/jsbsim): the reference for the flight model and
   the systems runtime. Its algorithms are re-implemented, never copied (`docs/research/06-jsbsim-referencia.md` §6);
   the PyPI package (1.3.2) is run offline by `tools/validation/jsbsim/` to record reference responses for tests
@@ -91,7 +96,9 @@ Third-party assets used by WingSim. Every asset folder keeps its own `CREDITS.md
   converter's test script is written for (its gear contacts name `gear/unit[i]`).
 - **FlightGear and SimGear** sources (GPL-2.0-or-later; `src/Autopilot`, `simgear/props/condition.cxx`,
   `simgear/structure/SGExpression.cxx`, `simgear/misc/inputvalue.cxx`): read for the semantics of the property rules
-  that `WingSim.Systems` re-implements — algorithms only, no code.
+  that `WingSim.Systems` re-implements — algorithms only, no code. Since 2026-10-16 the owner keeps the full
+  `flightgear`, `simgear` (LGPL-2.0) and `terragear` (GPL-2.0) trees in `references/FlightGear` (git-ignored) as a
+  reference for rendering, world generation, environment, avionics, traffic and sound: studied and cited, never copied.
 
 ## World data (downloaded at run time, never committed; see docs/WORLD_DATA.md §6 and §8)
 
