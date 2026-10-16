@@ -166,7 +166,11 @@ Todos opcionais; sem eles o comportamento é o anterior (737 inalterado).
 `performance.json` (seção 11) ganhou, para pacotes com THS em graus: `lemac`/`mac` (a página mostra o CG em % MAC),
 `trimRange` (limites do compensador de decolagem nas unidades do pacote; A320 [−4, 13,5]: 4° DN a 13,5° UP) e, por
 flap, `trim` + `trimPerMetre` em graus de THS no CG `trimReferenceCg`; `trimUnit: "deg"` faz a página mostrar o THS em
-graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidades do compensador da Boeing).
+graus UP/DN, como a página PERF TAKE OFF do MCDU (padrão `"units"`, as unidades do compensador da Boeing). `trimByCg`
+(`[[CG % MAC, trim], …]`) é o ajuste só pelo CG, o mesmo em toda configuração, como a Airbus faz (FCOM PER-TOF): um
+ajuste de rotação, não o compensador da subida inicial; quando existe, substitui o `trim` dos flaps (A320: 0,5° UP a
+28 % MAC, −0,277° por % MAC; `A320TakeoffRotationTests` voa a rotação de 3°/s com ele em CONF 1+F/2/3, 20/28/35 %
+MAC, 55 e 77 t).
 
 ### 2.3 Sensores (pesquisa 14 A4)
 

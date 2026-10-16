@@ -72,6 +72,14 @@ public sealed class TakeoffPerformanceDefinition
     /// <summary>Body x of the CG the flaps' take-off trim (<see cref="TakeoffFlapDefinition.Trim"/>) is given for, m.</summary>
     public double TrimReferenceCg { get; set; }
 
+    /// <summary>
+    /// A take-off trim set by the CG alone, the same for every flap setting: [[CG % MAC, trim], …] (cockpit units). The
+    /// Airbus practice (FCOM PER-TOF, the MCDU PERF TAKE OFF THS): a rotation setting, which gives the standard
+    /// rotation with the standard stick input at any CONF, not the trim of the initial climb (the fly-by-wire trims
+    /// itself after lift-off). Replaces the flaps' <see cref="TakeoffFlapDefinition.Trim"/> when given.
+    /// </summary>
+    public List<double[]>? TrimByCg { get; set; }
+
     /// <summary>Take-off flap settings, in increasing deflection.</summary>
     public List<TakeoffFlapDefinition> Flaps { get; set; } = [];
 }

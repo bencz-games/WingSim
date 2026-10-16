@@ -100,7 +100,8 @@ components with lagged states settled; coefficients `AeroCoefficients` and stabi
 inputs of a linearisation).
 
 **Performance** (`Performance/`): `TakeoffPerformanceModel` (FAR 25 take-off calculator consistent with the engine model; the
-V1/VR/V2 of the thrust actually set (the rotation spread read at the thrust-to-weight ratio), FLEX in whole degrees;
+V1/VR/V2 of the thrust actually set (the rotation spread read at the thrust-to-weight ratio), FLEX in whole degrees, the
+take-off trim per flap or, with `trimByCg`, by the CG alone (the Airbus rotation setting);
 its data document `PerformanceDocument` is in `WingSim.Packages`). The package format itself (manifest, lights,
 animations) is the `WingSim.Packages` project.
 
