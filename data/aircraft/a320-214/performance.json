@@ -4,7 +4,8 @@
 // (tests/WingSim.Tests/Performance/TakeoffHarness.cs with the A320 profile, tests/WingSim.Tests/A320/A320Takeoff.cs:
 // balanced V1, one engine out at V_EF, 35 ft screen, accelerate-stop without reverse credit, CG 28 % MAC) over 10
 // conditions per CONF (SL–8 000 ft, ISA to ISA+25, 60–78 t), which agree with the Airbus AC take-off charts §3-3-1/§3-3-2
-// within ±5 % (A320TakeoffFieldLengthTests; research 14 FECHA 1.1). Re-flown with WINGSIM_A320_PERFORMANCE=1 and checked by A320PerformanceTests (every
+// within ±5 % (A320TakeoffFieldLengthTests; research 14 FECHA 1.1; 74 t ISA+15 against the ISA chart × the measured hot
+// factor, FECHA 1.2). Re-flown after FECHA 1.8 with WINGSIM_A320_PERFORMANCE=1 and checked by A320PerformanceTests (every
 // harness point within ±5 %; the calculator against the AC charts).
 // Speeds: VSR = VS1g of the CONF (the FCOM-derived table of A320FlightTests, at 60 t, ∝ √W) at the reference mass,
 // V2 = 1.13 VS1g (CS 25.107, the 1g stall of a fly-by-wire Airbus), VR = V2 − 7 kt at 50 t to 4 kt at 78 t [est],
@@ -12,10 +13,11 @@
 // VMCA checked by A320EngineOutTests].
 // Take-off THS (degrees nose up, the A320's trim wheel): set by the CG alone for every CONF, as Airbus does (FCOM PER-TOF,
 // the MCDU PERF TAKE OFF THS): a rotation setting, not the trim of the initial climb (the fly-by-wire trims itself after
-// lift-off). trimByCg [cal]: 0.5° UP at 28 % MAC (the setting the take-off charts of A320TakeoffFieldLengthTests were
-// flown and matched with), changing 0.277° per % MAC, the climb trim's own change with the CG (the TrimSolver at V2 + 15
-// kt, A320PerformanceTests.TakeoffTrimPerConfFromTheTrimSolver: 1+F 0.09°, 2 −0.95°, 3 −1.76° UP at 28 %). The rotation
-// it gives with the standard sidestick input: A320TakeoffRotationTests.
+// lift-off). trimByCg [pub + est] (research 14 FECHA 1.8): anchored at the published setting of an A320 loaded at
+// 37.6 % MAC, 1.7° DN (NTSB CHI01FA104, Northwest 985; the Lufthansa A320 of April 2000, "aft CG", 2.0° DN, falls on the
+// same line at ≈ 38.7 %), with the slope of the airplane's own climb trim, −0.27° per % MAC (the TrimSolver at V2 + 15 kt,
+// A320PerformanceTests.TakeoffTrimPerConfFromTheTrimSolver). No other published point was found (FCOM PER-TOF is not
+// public; a forum anecdote gives ≈ 0.3° DN at ≈ 30 %, 0.6° below this line, not used).
 // Wet runway factor [est]: the 737's harness factor (×1.12–1.15), not flown for the A320.
 {
   "source": "WingSim CS 25 take-off harness, A320 profile, fitted 2026-10-16",
@@ -38,13 +40,13 @@
     "trimUnit": "deg",                // shown as UP/DN degrees
     "trimReferenceCg": -16.398,       // 28 % MAC
     // THS by CG only, every CONF (the Airbus rotation setting; see the header).
-    "trimByCg": [[10, 5.5], [20, 2.7], [28, 0.5], [35, -1.4], [41, -3.1]],
+    "trimByCg": [[10, 5.75], [20, 3.05], [28, 0.89], [35, -1.0], [41, -2.62]],
     "flaps": [
-      { "name": "1+F", "vsr": 134.5, "fieldLengthK": 1910.3, "fieldLengthC": 222.3, "climbA": 0.4715, "climbB": 0.1158, "v1BelowVr": 2,
+      { "name": "1+F", "vsr": 134.5, "fieldLengthK": 1961.3, "fieldLengthC": 117.4, "climbA": 0.4612, "climbB": 0.1149, "v1BelowVr": 2,
         "state": { "controls.flaps.lever": 1, "surfaces.flap.L.deg": 10, "surfaces.flap.R.deg": 10, "surfaces.slat.L.deg": 18, "surfaces.slat.R.deg": 18 } },
-      { "name": "2", "vsr": 126.5, "fieldLengthK": 1743.3, "fieldLengthC": 228.1, "climbA": 0.4793, "climbB": 0.1278, "v1BelowVr": 2,
+      { "name": "2", "vsr": 126.5, "fieldLengthK": 1809.6, "fieldLengthC": 125.9, "climbA": 0.4652, "climbB": 0.1271, "v1BelowVr": 2,
         "state": { "controls.flaps.lever": 2, "surfaces.flap.L.deg": 15, "surfaces.flap.R.deg": 15, "surfaces.slat.L.deg": 22, "surfaces.slat.R.deg": 22 } },
-      { "name": "3", "vsr": 124.4, "fieldLengthK": 1716.9, "fieldLengthC": 168.6, "climbA": 0.4651, "climbB": 0.1309, "v1BelowVr": 2,
+      { "name": "3", "vsr": 124.4, "fieldLengthK": 1800.4, "fieldLengthC": 84.2, "climbA": 0.4607, "climbB": 0.1335, "v1BelowVr": 2,
         "state": { "controls.flaps.lever": 3, "surfaces.flap.L.deg": 20, "surfaces.flap.R.deg": 20, "surfaces.slat.L.deg": 22, "surfaces.slat.R.deg": 22 } }
     ]
   }

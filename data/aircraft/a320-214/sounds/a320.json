@@ -998,6 +998,48 @@
         ]
       ]
     },
+    "avionics_fans": {
+      "kind": "noise",
+      "seed": 33,
+      "spectrum": [
+        [
+          63,
+          -20
+        ],
+        [
+          125,
+          -12
+        ],
+        [
+          250,
+          -6
+        ],
+        [
+          500,
+          -2
+        ],
+        [
+          1000,
+          0
+        ],
+        [
+          2000,
+          -2
+        ],
+        [
+          4000,
+          -7
+        ],
+        [
+          8000,
+          -14
+        ],
+        [
+          16000,
+          -24
+        ]
+      ]
+    },
     "ecs": {
       "kind": "noise",
       "seed": 30,
@@ -1169,9 +1211,9 @@
         0
       ],
       "directivity": "fan_inlet",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 12000,
-      "levelDb": 103.0,
+      "levelDb": 123.0,
       "priority": 7,
       "when": {
         "gt": [
@@ -1226,9 +1268,9 @@
         0
       ],
       "directivity": "buzzsaw",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 12000,
-      "levelDb": 101.0,
+      "levelDb": 121.0,
       "priority": 7,
       "when": {
         "gt": [
@@ -1303,9 +1345,9 @@
         0
       ],
       "directivity": "fan_inlet",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 12000,
-      "levelDb": 105.0,
+      "levelDb": 125.0,
       "priority": 6,
       "when": {
         "gt": [
@@ -1361,9 +1403,9 @@
         0
       ],
       "directivity": "fan_aft",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 12000,
-      "levelDb": 103.0,
+      "levelDb": 123.0,
       "priority": 6,
       "when": {
         "gt": [
@@ -1419,9 +1461,9 @@
         0
       ],
       "directivity": "jet",
-      "referenceDistance": 30,
+      "referenceDistance": 10.0,
       "maxDistance": 15000,
-      "levelDb": 109.0,
+      "levelDb": 118.54,
       "priority": 7,
       "when": {
         "gt": [
@@ -1617,9 +1659,9 @@
         0
       ],
       "directivity": "fan_aft",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 95.0,
+      "levelDb": 115.0,
       "priority": 5,
       "when": {
         "gt": [
@@ -1667,9 +1709,9 @@
         0
       ],
       "directivity": "compressor",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 105.0,
+      "levelDb": 125.0,
       "priority": 6,
       "when": {
         "gt": [
@@ -1725,9 +1767,9 @@
         0
       ],
       "directivity": "core_low",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 100.0,
+      "levelDb": 120.0,
       "priority": 6,
       "when": {
         "gt": [
@@ -1777,9 +1819,9 @@
         -5.75,
         1.6
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 5.0,
       "maxDistance": 8000,
-      "levelDb": 105.0,
+      "levelDb": 120.56,
       "priority": 7,
       "when": {
         "gt": [
@@ -2036,9 +2078,9 @@
         0
       ],
       "directivity": "fan_inlet",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 12000,
-      "levelDb": 103.0,
+      "levelDb": 123.0,
       "priority": 7,
       "when": {
         "gt": [
@@ -2093,9 +2135,9 @@
         0
       ],
       "directivity": "buzzsaw",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 12000,
-      "levelDb": 101.0,
+      "levelDb": 121.0,
       "priority": 7,
       "when": {
         "gt": [
@@ -2170,9 +2212,9 @@
         0
       ],
       "directivity": "fan_inlet",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 12000,
-      "levelDb": 105.0,
+      "levelDb": 125.0,
       "priority": 6,
       "when": {
         "gt": [
@@ -2228,9 +2270,9 @@
         0
       ],
       "directivity": "fan_aft",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 12000,
-      "levelDb": 103.0,
+      "levelDb": 123.0,
       "priority": 6,
       "when": {
         "gt": [
@@ -2286,9 +2328,9 @@
         0
       ],
       "directivity": "jet",
-      "referenceDistance": 30,
+      "referenceDistance": 10.0,
       "maxDistance": 15000,
-      "levelDb": 109.0,
+      "levelDb": 118.54,
       "priority": 7,
       "when": {
         "gt": [
@@ -2484,9 +2526,9 @@
         0
       ],
       "directivity": "fan_aft",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 95.0,
+      "levelDb": 115.0,
       "priority": 5,
       "when": {
         "gt": [
@@ -2534,9 +2576,9 @@
         0
       ],
       "directivity": "compressor",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 105.0,
+      "levelDb": 125.0,
       "priority": 6,
       "when": {
         "gt": [
@@ -2592,9 +2634,9 @@
         0
       ],
       "directivity": "core_low",
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 100.0,
+      "levelDb": 120.0,
       "priority": 6,
       "when": {
         "gt": [
@@ -2644,9 +2686,9 @@
         5.75,
         1.6
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 5.0,
       "maxDistance": 8000,
-      "levelDb": 105.0,
+      "levelDb": 120.56,
       "priority": 7,
       "when": {
         "gt": [
@@ -2897,9 +2939,9 @@
         -3.8,
         3.0
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 91.0,
+      "levelDb": 111.0,
       "priority": 5,
       "when": {
         "and": [
@@ -2981,9 +3023,9 @@
         -7.5,
         1.5
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 8.0,
       "maxDistance": 8000,
-      "levelDb": 89.0,
+      "levelDb": 100.48,
       "priority": 5,
       "when": {
         "and": [
@@ -3081,9 +3123,9 @@
         -9.0,
         0.9
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 8.0,
       "maxDistance": 8000,
-      "levelDb": 86.0,
+      "levelDb": 97.48,
       "priority": 4,
       "when": {
         "and": [
@@ -3181,9 +3223,9 @@
         -8.0,
         1.4
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 8.0,
       "maxDistance": 6000,
-      "levelDb": 83.0,
+      "levelDb": 94.48,
       "priority": 3,
       "when": {
         "gt": [
@@ -3252,9 +3294,9 @@
         -6.0,
         1.0
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 6.0,
       "maxDistance": 6000,
-      "levelDb": 87.0,
+      "levelDb": 100.98,
       "priority": 4,
       "when": {
         "and": [
@@ -3352,9 +3394,9 @@
         3.8,
         3.0
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 91.0,
+      "levelDb": 111.0,
       "priority": 5,
       "when": {
         "and": [
@@ -3436,9 +3478,9 @@
         7.5,
         1.5
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 8.0,
       "maxDistance": 8000,
-      "levelDb": 89.0,
+      "levelDb": 100.48,
       "priority": 5,
       "when": {
         "and": [
@@ -3536,9 +3578,9 @@
         9.0,
         0.9
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 8.0,
       "maxDistance": 8000,
-      "levelDb": 86.0,
+      "levelDb": 97.48,
       "priority": 4,
       "when": {
         "and": [
@@ -3636,9 +3678,9 @@
         8.0,
         1.4
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 8.0,
       "maxDistance": 6000,
-      "levelDb": 83.0,
+      "levelDb": 94.48,
       "priority": 3,
       "when": {
         "gt": [
@@ -3707,9 +3749,9 @@
         6.0,
         1.0
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 6.0,
       "maxDistance": 6000,
-      "levelDb": 87.0,
+      "levelDb": 100.98,
       "priority": 4,
       "when": {
         "and": [
@@ -3807,9 +3849,9 @@
         0,
         3.2
       ],
-      "referenceDistance": 30,
+      "referenceDistance": 3.0,
       "maxDistance": 8000,
-      "levelDb": 87.0,
+      "levelDb": 107.0,
       "priority": 5,
       "when": {
         "and": [
@@ -3988,6 +4030,26 @@
         }
       ],
       "note": "Conditioned air from the flight-deck outlets: broadband, ∝ the packs' flow (flow noise ∝ v⁶ at the outlets, flow ∝ v: 20·log10 of the flow is a lower bound) [est]"
+    },
+    {
+      "name": "avionics_ventilation",
+      "generator": "avionics_fans",
+      "mode": "loop",
+      "space": "cockpit",
+      "category": "cockpit",
+      "levelDb": 57,
+      "priority": 4,
+      "when": {
+        "ge": [
+          [
+            "max",
+            "systems.electrical.bus.ac_1",
+            "systems.electrical.bus.ac_2"
+          ],
+          100
+        ]
+      },
+      "note": "Avionics ventilation (FCOM DSC-21-40: the blower fan draws air through the panels and the extract fan out of the avionics bay under the flight deck; both run with AC power, the bus of each [verificar]): the steady fan floor of a powered flight deck. No published level of the fans alone; 57 dB(A) on the flight deck [est], inside the measured floor of a powered aircraft before take-off with its packs running, 60-65 dB(A) (Ozcan & Nemlioglu, Canadian Acoustics 34(4), 2006), which the packs complete (ATA 21)"
     },
     {
       "name": "cockpit_buffet",

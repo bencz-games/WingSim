@@ -339,7 +339,10 @@ public static class AirfoilModel
         double cmFlap = -0.5 * Math.Sin(theta) * (1 - Math.Cos(theta)) * viscousEff * dev.FlapEffectiveness * dev.Flap;
         // Transonic aft shift of the aerodynamic centre from ~M_crit to M_dd: the nose-down "tuck".
         double tuck = foil.MachTuck * MathUtil.SmoothStep(mdd - 0.2, mdd + 0.02, mach);
-        double cmAttached = foil.Cm0 + cmFlap - 0.06 * dev.FowlerExtension * clFoil / cos2 + 0.2 * clSpoiled - tuck * (clAttached - clSpoiled);
+        // Fowler motion: the extended section's lift acts at the quarter of the extended chord, (c' − c)/4 behind the
+        // original quarter chord the moment is taken about, so Δcm = −cl·(c'/c − 1)/4 (cl on the original chord). The
+        // former 0.06 had no derivation and left the flapped wing a quarter of its nose-down moment (research 14 FECHA 1.8).
+        double cmAttached = foil.Cm0 + cmFlap - 0.25 * dev.FowlerExtension * clFoil / cos2 + 0.2 * clSpoiled - tuck * (clAttached - clSpoiled);
         double cm = MathUtil.Lerp(cmAttached, cmPlate, sep);
 
         return new SectionCoefficients(cl, cd, cm, sep > 0.5, alphaStallPos, alphaStallNeg);

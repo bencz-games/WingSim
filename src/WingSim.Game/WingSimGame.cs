@@ -193,7 +193,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             if (_options.AudioCapturePath is not null)
             {
                 // The sound of a scripted flight, rendered on the simulation clock (research 14 E2): no window frames.
-                CreateCameras(_options.Orbit is not null ? "orbit" : _options.Camera);
+                CreateCameras(_options.Orbit is not null || _options.AudioSweep is not null ? "orbit" : _options.Camera);
                 UpdatePose();
                 RunAudioCapture();
                 _exitAfterAudioCapture = true;
@@ -326,6 +326,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         // draw passes rebind what they use (these steps change render targets and bindings behind the passes' backs).
         _uploadsThisFrame = _mainThread.Process(_mode == Mode.Loading ? 12 : 6);
         UpdateGlitchCheck();
+        UpdateAudioDeviceCheck();
         ProcessMenuCommands();
         PollBackgroundWork();
         PollWorldTask();

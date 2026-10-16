@@ -50,8 +50,8 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers (a device's own profile drag by its published position, `DeviceDefinition.ProfileDrag`), ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction; `aero.<surface>.buffet` = separated share × q·S/W (`BuffetIntensity`, zero at rest). |
-| `AirfoilModel` (+ `AirfoilDefinition`, `SectionCoefficients`, `DeviceState`) | Section Cl/Cd/Cm with devices, compressibility, stall and separation. |
+| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers (a device's own profile drag by its published position, `DeviceDefinition.ProfileDrag`; a flap's CLmax share per position, `DeviceDefinition.ClMaxRatioSchedule`), ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction; `aero.<surface>.buffet` = separated share × q·S/W (`BuffetIntensity`, zero at rest). |
+| `AirfoilModel` (+ `AirfoilDefinition`, `SectionCoefficients`, `DeviceState`) | Section Cl/Cd/Cm with devices, compressibility, stall and separation. A Fowler flap's moment includes its chord growth, Δcm = −cl·(c'/c − 1)/4 (the extended section's lift at its own quarter chord). |
 | `AeroBodyComponent` | Fuselage and nacelles: axial drag, crossflow drag, Munk moment, normal force. |
 
 **Propulsion** (`Propulsion/`)

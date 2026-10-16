@@ -748,6 +748,15 @@ internal sealed class SettingsScreen
             a.Master = master;
             changed = true;
         }
+        double listening = a.ListeningLevelDb;
+        var lrow = Row(x, y, w, "Listening level", "0 dB: the cockpit in cruise plays at −20 LUFS; raise it for quiet speakers");
+        if (_ui.Slider(UiContext.Id("snd.listen"), new UiRect(lrow.X, lrow.Y, lrow.W - 70, lrow.H), ref listening, -20, 20, 1))
+        {
+            a.ListeningLevelDb = (float)listening;
+            changed = true;
+        }
+        _ui.Label(new UiRect(lrow.Right - 60, lrow.Y, 60, lrow.H), _ui.Text.Number(listening, "+0;-0;0", " dB"), UiTheme.Body, UiTheme.Text, UiTheme.Medium, TextAlign.End);
+        y += 60;
         float engines = a.Engines;
         if (VolumeRow(UiContext.Id("snd.engines"), x, ref y, w, "Engines", "Fan, jet and core of the engines, the APU", ref engines))
         {

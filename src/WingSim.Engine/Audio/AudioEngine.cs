@@ -21,8 +21,6 @@ public sealed class AudioEngine : IDisposable
     private AudioOutput? _output;
     private OfflineRecorder? _recorder;
     private AircraftSounds? _sounds;
-    private Vec3d _lastListener;
-    private double _lastListenerTime = double.NaN;
     private readonly System.Diagnostics.Stopwatch _clock = new();
 
     /// <summary>Creates a silent engine (no device yet).</summary>
@@ -40,6 +38,13 @@ public sealed class AudioEngine : IDisposable
 
     /// <summary>The scene.</summary>
     public SoundScene Scene { get; }
+
+    /// <summary>
+    /// The playback gain at the default listening level, dB: it puts the A320's flight deck in cruise (≈ 76 dB(A) in
+    /// the simulation, −45 dBFS against the 110 dB SPL of full scale) at −20 LUFS (EBU R 128's −23 LUFS programme loudness plus 3 LU, as games play louder than broadcast),
+    /// measured through the playback chain by <c>PlaybackLoudnessTests</c>. Presentation only (<see cref="SoundScene.PlaybackGainDb"/>).
+    /// </summary>
+    public const float CalibrationGainDb = 9.3f;
 
     /// <summary>The device output, if one is open.</summary>
     public AudioOutput? Output => _output;
@@ -97,14 +102,12 @@ public sealed class AudioEngine : IDisposable
         _sounds = sounds;
         if (sounds is not null)
             Scene.Add(sounds.Emitter);
-        _lastListenerTime = double.NaN;
     }
 
     /// <summary>A new flight (a placement): the history and the sound states start again.</summary>
     public void ResetFlight()
     {
         _sounds?.Emitter.Reset();
-        _lastListenerTime = double.NaN;
     }
 
     /// <summary>Applies the user's settings (volumes, compressor).</summary>
@@ -113,6 +116,7 @@ public sealed class AudioEngine : IDisposable
     {
         ArgumentNullException.ThrowIfNull(settings);
         Scene.MasterVolume = settings.Enabled ? settings.Master : 0;
+        Scene.PlaybackGainDb = CalibrationGainDb + settings.ListeningLevelDb;
         Scene.CategoryVolume[(int)SoundCategory.Engines] = settings.Engines;
         Scene.CategoryVolume[(int)SoundCategory.Environment] = settings.Environment;
         Scene.CategoryVolume[(int)SoundCategory.Cockpit] = settings.Cockpit;
@@ -138,21 +142,6 @@ public sealed class AudioEngine : IDisposable
         Scene.Muted = muted;
         _sounds?.Emitter.Update(time, dt, in pose);
         var l = listener;
-        // The listener's velocity (Doppler of a moving camera), from its positions; a jump is a camera cut, not a speed.
-        if (!double.IsNaN(_lastListenerTime) && time > _lastListenerTime)
-        {
-            var v = (l.Position - _lastListener) / (time - _lastListenerTime);
-            l.Velocity = v.Length < 400 ? v : Vec3d.Zero;
-        }
-        else if (!double.IsNaN(_lastListenerTime))
-        {
-            l.Velocity = Listener.Velocity;
-        }
-        if (dt > 0 || double.IsNaN(_lastListenerTime))
-        {
-            _lastListener = l.Position;
-            _lastListenerTime = time;
-        }
         Listener = l;
         Scene.Update(time, in l, in air);
         LastUpdateMilliseconds = _clock.Elapsed.TotalMilliseconds;

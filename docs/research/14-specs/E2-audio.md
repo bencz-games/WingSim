@@ -25,6 +25,33 @@ O que entrou (detalhes no `src/WingSim.Audio/README.md`, no `docs/CODEMAP.md` "S
   aviões CFM56 taxiando (ACRP 11-02 Task 8, Fig. 22): A320 média +0,4 dB, pior ângulo 1,7 dB; cabine em cruzeiro
   FL350 M0,78: A320 75,9 dB(A) (74–80 publicado), 737 76,7 dB(A) (737-300: 77,3); modelo de som e cena 0,065 ms por
   quadro no A320 (meta 0,1).
+- **Dispositivo real (2026-10-16, depois do relato do dono: o jogo caía ao abrir o som):** as verificações anteriores eram
+  todas *offline*; o caminho do dispositivo nunca tinha rodado. Causas e correções no `monogame/issues/010`: o backend
+  ALSA do SDL2 escrevia o nome do dispositivo padrão por um ponteiro nulo que o FAudio passa (patch em
+  `monogame/runtime/patches/sdl2`), o SDL2 era compilado só com ALSA (o `build.sh` agora exige e lista PipeWire,
+  PulseAudio e ALSA) e o runtime não era religado. `--check-audio-device`: 10 s no driver padrão, PipeWire, PulseAudio e
+  ALSA, 1000–1001 blocos, 0 *underruns*; 3 min em PipeWire e em ALSA, 18 001 blocos cada (100,0 % do tempo real),
+  0 *underruns*, mixagem 0,21 ms por bloco em média (máximo 4,2 e 8,3 ms), quadro 17,1–17,2 ms em média. Quadros de
+  ≈ 1 s com a janela visível (relato do coordenador, ALSA) não vinham do som: com PipeWire também (1 037,8 ms), a
+  *thread* principal parada em `vkAcquireNextImageKHR` (`drmSyncobjTimelineWait`), a janela em estado normal mas sem
+  foco, coberta por outras: o XWayland apresenta a 1 Hz uma janela que o compositor não desenha; com a janela à vista,
+  17,0 ms. O `--check-audio-device` agora esconde a janela (salvo `--show-window`), mede o tempo em `Present` e falha
+  acima de 50 ms por quadro, dizendo se a espera é na apresentação ou no jogo.
+- **Volume de escuta:** a física fica igual (EPNL e dB(A) medidos sem ganho); a reprodução aplica um ganho de
+  apresentação que põe a cabine do A320 em cruzeiro em −20 LUFS (ITU-R BS.1770-4, `Audio/Analysis/Loudness`, conferido
+  com a EBU Tech 3341): cruzeiro −20,3 LUFS, marcha lenta na pista −34,8, decolagem em TOGA −19,0, fora a 120 m da pista
+  −28,4 LUFS com pico −8,9 dBFS (sem clipar); antes, sem ganho, a cabine tocava entre −45 e −60 dBFS. Ajuste
+  "Listening level" em Configurações → Som. Piso da cabine: a ventilação dos aviônicos (57 dB(A) [est], dentro do piso
+  medido de 60–65 dB(A) de um avião energizado com os *packs*, Özcan & Nemlioğlu 2006) com as barras AC.
+- **Zoom e órbita perto dos motores:** a velocidade do ouvinte vinha da diferença de posição da câmera; um passo da roda
+  do mouse (10 % da distância num quadro: 6 m a 60 m) virava 360 m/s e dobrava o *pitch* de todo som por um quadro. Agora
+  a câmera anda com o avião (sem Doppler de zoom ou órbita). A distância de referência de 30 m (o padrão do FlightGear)
+  travava o nível perto dos motores: agora é o tamanho da fonte (entrada e bocais 3 m, jato 10 m, trem 3 m, flapes 8 m),
+  com o nível recalculado por espalhamento esférico (igual além de 30 m: EPNL e cabine inalterados). Varredura de zoom
+  300 → 15 m: inclinação 15–30 m −0,2 → −30 dB por década; 15 m: 90,0 → 100,7 dB(A). Um novo projeto do filtro de
+  caminho entra num *crossfade* de um bloco (`PathFilterGlidesBetweenDesigns`: a troca seca dava 2,3× o salto de inclinação
+  do *crossfade*). O degrau entre blocos de 10 ms fica em 1,9 dB de mediana parado ou em movimento: é a flutuação
+  estatística do ruído de banda larga em 10 ms (BT ≈ 20), não um defeito; o critério de 0,5 dB só vale para tons.
 - Pendente (backlog 08 §1): os avisos da FWC do A320 (CRC, *C-chord*, RETARD, *callouts*), o GPWS e as chamadas de
   cabine esperam a A6 e o Nasal reescrito (o mecanismo `DefineSound`/`sound.<name>.*` está pronto); a APU espera a
   P1.1; o ruído do ar-condicionado espera os *packs* do A320 (válvulas fechadas no grafo importado); a descorrelação

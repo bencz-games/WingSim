@@ -43,7 +43,7 @@ evidence per file and the delivery plan, is `docs/research/16-auditoria-do-rende
 | `tools/worldgen` (+ `tools/worldgen/airports/WingSim.AirportTool`) | | Offline scenery generation into `data/world` (terrain, imagery, surface, city, base map; airport data). |
 | `tools/blender` | | Reproducible aircraft model pipeline (`tools/blender/README.md`): the 737 MAX 8 from source art (`b737max/`), and the FlightGear model converter (`fgconvert/`: AC3D + model XML → glTF parts, animations, `cockpit.json`; `a320/` drives it for the A320 family). |
 | `tools/fgimport` | | `fgimport sounds` (a FlightGear aircraft's sound XML → `sounds/fg/*.json` in the `wingsim.sounds/1` format, WAV → FLAC, `SOUNDS-IMPORT.md`, credits) and `fgimport convert` (single recordings); `fgimport script`: a JSBSim script → a `*.scenario.json` with what has no equivalent listed (`ScriptConverter`); `fgimport systems`: a FlightGear aircraft's JSBSim systems and property rules → `data/aircraft/<id>/systems/*.json`, `interface.json` (map to WingSim, pending inputs, node types from the `-set.xml`, the map's string enumerations) and `IMPORT.md` (coverage, what is not translated, the Nasal-only inputs by file and workstream); `tools/fgimport/README.md`. |
-| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`), `jsbsim/a320_sanity.py` (the FlightGear JSBSim A320 trimmed at the A320 tests' conditions: a sanity comparison, never a data source), `weather/make_fixtures.py` (GFS subsets, packing variants with ecCodes reference values, IGRA soundings with the GFS crops: `tests/WingSim.Tests/Fixtures/Weather`). |
+| `tools/validation` | | Offline reduction of published validation data into test references: `nasa_eom/make_envelope.py` (NASA TM-2015-218675 check cases → `tests/WingSim.Tests/Data/NasaEom2015`), `jsbsim/asymmetric_thrust.py` (JSBSim's 737 free response to asymmetric thrust, the reference of `B737EngineOutTests`), `jsbsim/systems/run_jsbsim.py` (JSBSim running the A320's own system files on a stimulus: the traces of `A320ImportValidationTests` in `tests/WingSim.Tests/Data/A320Systems`), `jsbsim/a320_sanity.py` (the FlightGear JSBSim A320 trimmed at the A320 tests' conditions: a sanity comparison, never a data source), `jsbsim/takeoff_roll.py` (the nose-gear load and the lift coefficient against speed on a take-off roll in JSBSim's 737 and the FlightGear A320: the sanity shape of research 14 FECHA 1.8), `weather/make_fixtures.py` (GFS subsets, packing variants with ecCodes reference values, IGRA soundings with the GFS crops: `tests/WingSim.Tests/Fixtures/Weather`). |
 | `.github/workflows` | | CI: `mgruntime.yml` (the MonoGame fork from source: the runtime for Windows and a portable Linux build on Ubuntu 22.04 / glibc 2.35, then on both the whole solution with that runtime (framework, effect processor, the game's shaders through it, the effect and architecture tests, the compute repro's build), on every change under `monogame/` or to the shaders, on demand, and the runtime jobs from releases; the macOS job is disabled for now) and `release.yml` (on a published GitHub release tagged `vX.Y.Z`: self-contained `WingSim-<tag>-win-x64.zip` and `-linux-x64.zip` with the versioned `data/`, attached to the release; the Game's `WingSimForkedRuntimePublish` target puts the runtime fork in the publish root). |
 | `tools/fgaddon` | | FlightGear's FGAddon repository as an art source: `inventory.py` (ratings, FDM type, status of all 676 aircraft → `docs/research/data/fgaddon-inventory.csv`, summarised in research 15) and `fetch.sh` (resumable per-aircraft `svn export` into the git-ignored `assets/aircraft/FlightGear`, never overwriting the owner's copies). |
 | `tools/starcatalog` | | `convert_bsc5.py`: the Yale Bright Star Catalogue (BSC5, CDS V/50) → the compact table embedded in `Environment/Celestial/BrightStarData.cs` (J2000 position, V, B−V); credits in its `CREDITS.md`. |
@@ -105,7 +105,7 @@ The step order is `Simulation/AircraftEntity.Step`:
    every `FlightComponent.AddLoads` adds body-axis force/moment about the CG:
    - aerodynamics: `FlightDynamics/Aerodynamics/AeroSurfaceComponent` (strips: local velocity incl. rotation, wind,
      downwash, body sidewash, slipstream; `AirfoilModel` polars; flaps/slats/spoilers, each device's profile drag by
-     its published position; ground effect; Mach;
+     its published position and a flap's CLmax share per position (`ClMaxRatioSchedule`); ground effect; Mach;
      Goman–Khrabrov stall), `AeroBodyComponent` (fuselage, nacelles);
    - propulsion: `FlightDynamics/Propulsion/TurbofanComponent` (corrected thrust law F/δ = f(N1c, M), EEC ratings by
      pressure altitude), `TurboshaftComponent`, `PistonComponent`,
@@ -320,7 +320,11 @@ interpolated, listener from the camera with its space: cockpit, cabin or outside
 (retarded time, spreading, directivity, Doppler, the wall from inside, the ground reflection outside, categories, voice
 pool) → `MixerParameters` → `Audio/Mixing/Mixer.Render` on `Engine/Audio/AudioOutput`'s thread (the device, 48 kHz
 stereo through the runtime fork's FAudio) or on the simulation clock in `Audio/Mixing/OfflineRecorder`
-(`--audio-capture`). Aural warnings and callouts: package scripts drive `sound.<name>.*` (`Sdk/Audio/ISoundControl`).
+(`--audio-capture`). The device output (`AudioOutput`) counts blocks and underruns and survives a device lost while playing;
+playback applies `SoundScene.PlaybackGainDb` (`AudioEngine.CalibrationGainDb` + the listening level of `UserSettings.Audio`: the
+A320 cockpit in cruise at −20 LUFS, `Audio/Analysis/Loudness`, ITU-R BS.1770) before the compressor and limiter;
+measurements render without it. A camera listener moves with the aircraft (no Doppler from zooming or orbiting); the
+runtime's SDL2 carries the PipeWire, PulseAudio and ALSA backends (`monogame/issues/010`). Aural warnings and callouts: package scripts drive `sound.<name>.*` (`Sdk/Audio/ISoundControl`).
 Validation: `tests/WingSim.Tests/Audio` (certification EPNL of both packages against their TCDS, cockpit cruise level,
 propagation, mixer, codecs, package checks).
 
@@ -466,7 +470,10 @@ energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gp
 `--head` (cockpit camera pose for captures), `--hidden-window`/`--show-window`, `--cold-and-dark` and `--set-at T:VAR=VALUE,…`
 (an engine start scripted on the bus), `--audio-capture PATH` with `--audio-listener camera|ground:ALONG,SIDE,HEIGHT`
 (the sound on the simulation clock into a float WAV, the LAeq/LZeq of each second with the loudest sounds (`SoundScene.Playing`) and the sound model's CPU printed;
-`Game/WingSimGame.Audio.cs`), `--sound` (the device in an automation run)…),
+`Game/WingSimGame.Audio.cs`), `--audio-sweep zoom|orbit:X,Y,Z` with `--audio-sweep-tone LO,HI` (a scripted orbit camera during the
+capture, reported every 100 ms by `Audio/Analysis/WindowMeter`: level, centroid, tone, block steps), `--sound` (the device in an
+automation run), `--check-audio-device [S]` (the real device path: S seconds streamed in normal play with the window hidden, blocks, underruns,
+mix time, frame time and the share spent presenting, exit code 6 on a failure or a mean frame above 50 ms)…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, LampStabilityCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
@@ -533,7 +540,8 @@ manufacturers' documents). Engines without a package in the repository stay vali
 offline at microphones; `CertificationNoiseTests`: the Annex 16 lateral, flyover (with the cutback) and approach EPNL of
 both packages against their EASA noise TCDS; `GroundIdleNoiseTests`: the engines at ground idle around the parked aircraft against the taxiway measurements of ACRP 11-02 Task 8; `CockpitNoiseTests`: the A320 flight deck in cruise against measured
 levels; `PropagationTests`, `SpaceTests`, `GeneratorTests`, `EpnlTests`, `MixerTests` (with the CPU budget per block),
-`CodecTests`, `SoundModelTests`, `PackageSoundTests`, `FgSoundImportTests`, `AudioOutputTests`). The simulator's neutrality: `ArchitectureTests` (the project graph) and
+`CodecTests`, `SoundModelTests`, `PackageSoundTests`, `FgSoundImportTests`, `AudioOutputTests`, `LoudnessTests` (EBU Tech 3341),
+`PlaybackLoudnessTests` (cockpit and runway loudness through the playback chain)). The simulator's neutrality: `ArchitectureTests` (the project graph) and
 `AircraftNeutralityTests.NoAircraftNamesInEngineCode` (no package id, aircraft type or manufacturer name in the code or
 the strings of `src/`; comments excepted; an allow-list with a reason per entry). The documentation rule's structural half: `DocumentationTests` (projects, folders, tools, shaders, package scripts and
 specifications must be documented and indexed). The default aircraft is not in the

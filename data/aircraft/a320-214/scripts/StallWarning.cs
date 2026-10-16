@@ -13,9 +13,10 @@ namespace A320;
 public sealed class StallWarning : AircraftScript
 {
     // Flap surface angle (deg) → warning onset AoA (deg), with the slats: clean, CONF 1 (slats only) is handled by the
-    // slat column below.
+    // slat column below. Recalibrated in research 14 FECHA 1.8 after the high-lift lift curves moved the stall angles
+    // (16.5–17.5° from 18–18.5°): the flown stalls warn 5.6–8.0 % above the stall speed in every CONF.
     private static readonly double[] FlapDeg = [0, 10, 15, 20, 35];
-    private static readonly double[] OnsetSlatsOutDeg = [15.0, 14.3, 14.0, 13.7, 13.9];
+    private static readonly double[] OnsetSlatsOutDeg = [15.0, 12.5, 12.1, 12.1, 12.7];
     private const double OnsetCleanDeg = 10.2;
     private const double Hysteresis = 0.4;
 

@@ -111,8 +111,9 @@ public sealed class TakeoffPerformanceCalculatorTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Take-off trim from the CG: the default load (CG 24 % MAC) gets ≈ 3.6 u with flaps 5; a forward CG more nose-up
-    /// trim, an aft CG less (≈ 2.9 u per 10 % MAC; the 737 FCOM tables run ≈ 8.5 → 2.5 u from 9 to 33 % MAC).
+    /// Take-off trim from the CG: the default load (CG 24 % MAC) gets ≈ 4.0 u with flaps 5 (3.6 u before the derived Fowler
+    /// flap moment of research 14 FECHA 1.8; the 737 FCOM tables, ≈ 8.5 → 2.5 u from 9 to 33 % MAC, give ≈ 4.8 u at 24 %);
+    /// a forward CG more nose-up trim, an aft CG less (≈ 2.9 u per 10 % MAC, the FCOM's ≈ 2.5).
     /// </summary>
     [Fact]
     public void TakeoffTrimFollowsTheCg()
@@ -122,7 +123,7 @@ public sealed class TakeoffPerformanceCalculatorTests(ITestOutputHelper output)
         var aft = Model.Compute(Sdu(60000) with { CgX = -18.80 }, "5");
         output.WriteLine($"flaps 5: CG {mid.CgPercentMac:0.0} % MAC → {mid.Selected.StabTrim:0.00} u; {fwd.CgPercentMac:0.0} % → {fwd.Selected.StabTrim:0.00} u; {aft.CgPercentMac:0.0} % → {aft.Selected.StabTrim:0.00} u");
         Assert.InRange(mid.CgPercentMac, 22, 26);
-        Assert.InRange(mid.Selected.StabTrim, 3.2, 4.0);
+        Assert.InRange(mid.Selected.StabTrim, 3.5, 5.0);
         Assert.True(fwd.Selected.StabTrim > mid.Selected.StabTrim && mid.Selected.StabTrim > aft.Selected.StabTrim);
         double perTenPercent = (fwd.Selected.StabTrim - aft.Selected.StabTrim) / ((aft.CgPercentMac - fwd.CgPercentMac) / 10);
         Assert.InRange(perTenPercent, 2.0, 3.5);
