@@ -84,6 +84,7 @@ os ganhos da lei normal são projetados sobre este modelo de voo e estes sistema
 | 6.2 | Tempo de GPU das cenas de *dump* de quadros (`lamps`, `cumulus-still`) dependente do *clock* da GPU (14,3 a 49,2 ms entre execuções) | o `compare.py` só compara tempos medidos no mesmo *clock* (registrado no log da cena), ou a cena aquece a GPU antes de medir |
 | 6.3 | Gramática TPG do MGFX editada à mão | gramática regenerada pelo TinyPG, código gerado idêntico ao versionado |
 | 6.4 | CI do Windows (`solution`) nunca executado | ✅ 2026-10-16: o run #13 do `mgruntime` (push de 59fe749) passou em 7 min 32 s, contra ~3 min antes do job novo; conferido pelo dono na aba Actions |
+| 6.5 | Janela coberta por outras janelas: o jogo cai a ≈ 1 quadro por segundo (medido 2026-10-16 pelo agente E2 com `--check-audio-device --show-window`: 1 030–1 038 ms por quadro em ALSA e PipeWire) e a simulação anda no limite de passos por quadro | o laço principal fica bloqueado em `MGG_GraphicsDevice_Present` → `MGVK_TryAcquireSwap` → `drmSyncobjTimelineWait` (NVIDIA): sob XWayland (GNOME Wayland) uma janela mapeada que o compositor não desenha apresenta a 1 Hz | o jogo não pode depender da visibilidade da janela: detectar que a janela não está sendo apresentada (aquisição da *swapchain* sem progresso, foco, estado da janela) e não bloquear o laço (apresentação sem espera ou pular o *present* enquanto oculta; simulação e som no tempo real); medida: com a janela coberta, quadro do laço ≤ 20 ms e o som contínuo |
 
 ## 7. O que a revisão mandou para outras frentes
 

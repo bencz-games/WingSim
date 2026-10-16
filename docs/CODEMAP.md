@@ -449,8 +449,8 @@ energy in the HDR image frame to frame, `FrameRenderer.CaptureLampLayer`), `--gp
 (the sound on the simulation clock into a float WAV, the LAeq/LZeq of each second with the loudest sounds (`SoundScene.Playing`) and the sound model's CPU printed;
 `Game/WingSimGame.Audio.cs`), `--audio-sweep zoom|orbit:X,Y,Z` with `--audio-sweep-tone LO,HI` (a scripted orbit camera during the
 capture, reported every 100 ms by `Audio/Analysis/WindowMeter`: level, centroid, tone, block steps), `--sound` (the device in an
-automation run), `--check-audio-device [S]` (the real device path: S seconds streamed in normal play, blocks, underruns,
-mix and frame time, exit code 6 on a failure)…),
+automation run), `--check-audio-device [S]` (the real device path: S seconds streamed in normal play with the window hidden, blocks, underruns,
+mix time, frame time and the share spent presenting, exit code 6 on a failure or a mean frame above 50 ms)…),
 `Game/FlightTrace`,
 `Engine/Graphics/{TemporalStability, GhostTrailCheck, HazeVeilCheck, NightColourCheck, LampStabilityCheck, GpuProfiler}`; capture runs also print
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);

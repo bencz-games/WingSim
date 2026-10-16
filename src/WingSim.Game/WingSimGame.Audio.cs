@@ -80,7 +80,7 @@ public sealed partial class WingSimGame
 
     private readonly System.Diagnostics.Stopwatch _audioCheckClock = new();
     private int _audioCheckStage; // 0 waiting for the flight, 1 warming up, 2 measuring, 3 done
-    private double _audioCheckFrameSum, _audioCheckFrameMax;
+    private double _audioCheckFrameSum, _audioCheckFrameMax, _audioCheckPresentSum;
     private int _audioCheckFrames;
     private long _audioCheckLastTicks;
 
@@ -121,6 +121,7 @@ public sealed partial class WingSimGame
         _audioCheckLastTicks = now;
         _audioCheckFrameSum += frameMs;
         _audioCheckFrameMax = Math.Max(_audioCheckFrameMax, frameMs);
+        _audioCheckPresentSum += _presentMs;
         _audioCheckFrames++;
         double elapsed = _audioCheckClock.Elapsed.TotalSeconds;
         if (elapsed < seconds && output.Failure is null)
@@ -128,12 +129,21 @@ public sealed partial class WingSimGame
         var (mixMean, mixMax, peak) = output.Statistics();
         long blocks = output.BlocksSubmitted, underruns = output.Underruns;
         double expected = elapsed / AudioFormat.BlockSeconds;
-        bool played = output.Failure is null && blocks >= 0.98 * expected && underruns == 0 && peak > 1e-4;
+        double frameMean = _audioCheckFrameSum / Math.Max(1, _audioCheckFrames);
+        double presentMean = _audioCheckPresentSum / Math.Max(1, _audioCheckFrames);
+        bool smooth = frameMean <= 50;
+        bool played = output.Failure is null && blocks >= 0.98 * expected && underruns == 0 && peak > 1e-4 && smooth;
         Console.WriteLine(
             FormattableString.Invariant($"Audio device check {(played ? "passed" : "FAILED")}: {elapsed:0.0} s streamed, {blocks} blocks of 10 ms ({blocks / expected * 100:0.0} % of real time), ") +
             FormattableString.Invariant($"{underruns} underruns, mix {mixMean:0.000} ms mean / {mixMax:0.000} ms max per block, peak {20 * Math.Log10(Math.Max(peak, 1e-9)):0.0} dBFS, ") +
-            FormattableString.Invariant($"frame {_audioCheckFrameSum / Math.Max(1, _audioCheckFrames):0.0} ms mean / {_audioCheckFrameMax:0.0} ms max, {_audio!.Scene.VoicesInUse} voices") +
+            FormattableString.Invariant($"frame {frameMean:0.0} ms mean / {_audioCheckFrameMax:0.0} ms max ({presentMean:0.0} ms of it presenting), {_audio!.Scene.VoicesInUse} voices") +
             (output.Failure is { } failure ? $"; the stream stopped: {failure}" : ""));
+        if (!smooth)
+        {
+            Console.WriteLine(presentMean > 0.5 * frameMean
+                ? "Audio device check: the frames wait in Present (the swapchain): the compositor is not showing the window (under XWayland a covered window presents at 1 Hz), not the sound."
+                : "Audio device check: the frames are slow outside Present: the game's update or draw.");
+        }
         FinishAudioDeviceCheck(played ? 0 : 6);
     }
 
