@@ -143,6 +143,27 @@ public sealed class CommandLineOptions
     /// <summary><c>--sound</c>: play the sound on the audio device during an automation run (off by default: captures are silent).</summary>
     public bool Sound { get; private set; }
 
+    /// <summary>
+    /// <c>--check-audio-device [S]</c> (research 14 E2): flies from the command line with the audio device open (as a
+    /// normal session does, not offline), streams the simulator's sound for S seconds of wall-clock time (default 10)
+    /// and reports the blocks played, the underruns, the mix time, the peak level and the frame time; exit code 0 when
+    /// the device opened and played every block without running dry, 6 otherwise.
+    /// </summary>
+    public double CheckAudioDevice { get; private set; }
+
+    /// <summary>
+    /// <c>--audio-sweep zoom|orbit:X,Y,Z</c> (research 14 E2): during <c>--audio-capture</c> the orbit camera moves on a
+    /// script and the capture reports every 100 ms the level, the spectral centroid, the frequency of the strongest
+    /// peak in the tone band (<see cref="AudioSweepTone"/>) and the largest level step between 10 ms blocks. <c>zoom</c>:
+    /// 45° off the nose, the distance from 300 m to 15 m in 20 s and back (geometric). <c>orbit:X,Y,Z</c>: around the
+    /// point X,Y,Z (body axes from the package datum, m: an engine) at 20 m, from 80° left of straight ahead to 80° right
+    /// in 30 s and back.
+    /// </summary>
+    public string? AudioSweep { get; private set; }
+
+    /// <summary><c>--audio-sweep-tone LO,HI</c>: the band, Hz, in which a sweep reports the strongest peak (default 300,3000).</summary>
+    public (double Low, double High) AudioSweepTone { get; private set; } = (300, 3000);
+
     public (float YawDeg, float PitchDeg, float Distance)? Orbit { get; private set; }
 
     /// <summary>
@@ -576,6 +597,23 @@ public sealed class CommandLineOptions
                         throw new ArgumentException($"--audio-listener expects camera or ground:ALONG,SIDE,HEIGHT, got '{o.AudioListener}'.");
                     break;
                 case "--sound": o.Sound = true; break;
+                case "--audio-sweep":
+                    o.AudioSweep = Next();
+                    if (o.AudioSweep != "zoom" && !o.AudioSweep.StartsWith("orbit:", StringComparison.Ordinal))
+                        throw new ArgumentException($"--audio-sweep expects zoom or orbit:X,Y,Z, got '{o.AudioSweep}'.");
+                    break;
+                case "--audio-sweep-tone":
+                {
+                    var band = Next().Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+                    o.AudioSweepTone = (band[0], band[1]);
+                    break;
+                }
+                case "--check-audio-device":
+                    o.CheckAudioDevice = i + 1 < args.Length && double.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out _)
+                        ? Math.Max(1, double.Parse(Next(), CultureInfo.InvariantCulture)) : 10;
+                    o.Fly = true;
+                    o.Sound = true;
+                    break;
                 case "--orbit-rate": o.OrbitRate = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--orbit-shake": o.OrbitShake = float.Parse(Next(), CultureInfo.InvariantCulture); break;
                 case "--lamp-test": o.LampTest = true; break;

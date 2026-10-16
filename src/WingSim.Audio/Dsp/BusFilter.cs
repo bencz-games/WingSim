@@ -32,6 +32,14 @@ internal sealed class BusFilter
     private readonly Fft _fft = new(FftSize);
     private readonly double[] _hRe = new double[FftSize], _hIm = new double[FftSize];
     private readonly double[] _wRe = new double[FftSize], _wIm = new double[FftSize];
+    // The previous design and the spectrum of the block it filters while the new design fades in: a redesign (the path
+    // grew 0.2 %, the ground comb moved) is crossfaded over the next block instead of swapped, so the spectrum glides.
+    private readonly double[] _oldHRe = new double[FftSize], _oldHIm = new double[FftSize];
+    private readonly double[] _xRe = new double[FftSize], _xIm = new double[FftSize];
+    private bool _designed, _fade;
+
+    /// <summary>Crossfade a new design in over a block (true) or swap it at the block's start (the tests' reference).</summary>
+    internal bool Crossfade { get; set; } = true;
     private readonly double[] _histL = new double[FftSize], _histR = new double[FftSize];
     private readonly double[] _window = new double[Taps];
     private readonly double[] _target = new double[Bins];                         // amplitude per bin
@@ -86,6 +94,13 @@ internal sealed class BusFilter
     /// <param name="speedOfSound">Speed of sound along the paths, m/s.</param>
     public void Design(double distance, FuselageTransmission? wall, GroundReflection? ground = null, double speedOfSound = 340.294)
     {
+        if (_designed && Crossfade)
+        {
+            Array.Copy(_hRe, _oldHRe, FftSize);
+            Array.Copy(_hIm, _oldHIm, FftSize);
+            _fade = true;
+        }
+        _designed = true;
         Distance = distance;
         Transmission = wall;
         Ground = ground;
@@ -222,18 +237,41 @@ internal sealed class BusFilter
         Array.Copy(_histL, _wRe, FftSize);
         Array.Copy(_histR, _wIm, FftSize);
         _fft.Forward(_wRe, _wIm);
-        for (int k = 0; k < FftSize; k++)
+        bool fade = _fade;
+        _fade = false;
+        if (fade)
         {
-            double xr = _wRe[k], xi = _wIm[k], hr = _hRe[k], hi = _hIm[k];
-            _wRe[k] = xr * hr - xi * hi;
-            _wIm[k] = xr * hi + xi * hr;
+            Array.Copy(_wRe, _xRe, FftSize);
+            Array.Copy(_wIm, _xIm, FftSize);
+            Multiply(_xRe, _xIm, _oldHRe, _oldHIm);
+            _fft.Inverse(_xRe, _xIm);
         }
+        Multiply(_wRe, _wIm, _hRe, _hIm);
         _fft.Inverse(_wRe, _wIm);
         const double scale = 1.0 / FftSize;
         for (int i = 0; i < frames; i++)
         {
-            block[2 * i] = (float)(_wRe[FftSize - frames + i] * scale);
-            block[2 * i + 1] = (float)(_wIm[FftSize - frames + i] * scale);
+            double l = _wRe[FftSize - frames + i], r = _wIm[FftSize - frames + i];
+            if (fade)
+            {
+                // Linear crossfade across the block: equal-gain, the two designs filter the same, correlated signal.
+                double w = (i + 1.0) / frames;
+                l = w * l + (1 - w) * _xRe[FftSize - frames + i];
+                r = w * r + (1 - w) * _xIm[FftSize - frames + i];
+            }
+            block[2 * i] = (float)(l * scale);
+            block[2 * i + 1] = (float)(r * scale);
+        }
+    }
+
+    /// <summary>x ← x·h, bin by bin.</summary>
+    private static void Multiply(double[] re, double[] im, double[] hRe, double[] hIm)
+    {
+        for (int k = 0; k < FftSize; k++)
+        {
+            double xr = re[k], xi = im[k], hr = hRe[k], hi = hIm[k];
+            re[k] = xr * hr - xi * hi;
+            im[k] = xr * hi + xi * hr;
         }
     }
 

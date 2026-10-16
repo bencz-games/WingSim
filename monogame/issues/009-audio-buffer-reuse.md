@@ -27,4 +27,8 @@ the next append, which an audio thread that sleeps a few milliseconds between ap
 ## Test
 
 - By reading: with the `break`, the buffer removed from the list is the one submitted, and `OnBufferEnd` returns it.
-- The game streams its sound for minutes on the rebuilt runtime (the E2 flight checks, `docs/research/14-specs/E2-audio.md`).
+- Correction (2026-10-16): this section said the game streamed its sound for minutes on the rebuilt runtime. That was
+  wrong: every E2 check then was offline (`--audio-capture` renders on the simulation clock, no device), and the real
+  device path crashed on ALSA (issue 010). Measured since, with the device open (`--check-audio-device`, issue 010):
+  10 s on SDL's default driver, PipeWire, PulseAudio and ALSA, 1000–1001 blocks of 10 ms each, 0 underruns, and three
+  minutes on PipeWire and on ALSA (`docs/research/14-specs/E2-audio.md`).

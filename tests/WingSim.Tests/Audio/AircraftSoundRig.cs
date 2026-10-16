@@ -39,14 +39,18 @@ internal sealed class AircraftSoundRig : IDisposable
     /// <summary>The first listener's emitter (diagnostics).</summary>
     public SoundEmitter? FirstEmitter => _channels.Count > 0 ? _channels[0].Emitter : null;
 
-    /// <summary>Adds a listener, rendered from now on; returns its index.</summary>
-    public int AddListener(Func<EmitterPose, ListenerState> listener, PropagationAir air)
+    /// <summary>
+    /// Adds a listener, rendered from now on; returns its index. By default the levels as computed (measurement); with
+    /// <see cref="MasterDynamics.Playback"/> what the speakers get: the playback gain, the compressor and the limiter.
+    /// </summary>
+    public int AddListener(Func<EmitterPose, ListenerState> listener, PropagationAir air,
+        MasterDynamics dynamics = MasterDynamics.Measurement, float playbackGainDb = 0)
     {
         var emitter = new SoundEmitter(_set, _sim.Aircraft.Instance.Variables, _bank, _sim.Aircraft.Package.FlightDeck);
         for (int i = 0; i < _bank.Count; i++)
             _bank.LoadNow(i);
         var mixer = new Mixer();
-        var scene = new SoundScene(mixer) { Dynamics = MasterDynamics.Measurement };
+        var scene = new SoundScene(mixer) { Dynamics = dynamics, PlaybackGainDb = playbackGainDb };
         scene.Add(emitter);
         var recorder = new OfflineRecorder(mixer, _sim.Aircraft.Time, null, keepInMemory: true);
         _channels.Add(new Channel(emitter, scene, mixer, recorder, listener, air));

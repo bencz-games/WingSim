@@ -1,10 +1,12 @@
 using System.Globalization;
 using WingSim.Audio;
+using WingSim.Audio.Analysis;
 using WingSim.Audio.Dsp;
 using WingSim.Audio.Model;
 using WingSim.Core.Geodesy;
 using WingSim.Core.Mathematics;
 using WingSim.Engine.Audio;
+using WingSim.Engine.Cameras;
 using WingSim.Engine.Graphics;
 
 namespace WingSim.Game;
@@ -64,13 +66,82 @@ public sealed partial class WingSimGame
         else
         {
             ActiveCamera.Apply(_audioCamera);
-            listener = _audio.ListenerFromCamera(_audioCamera, _space, in pose, _gameWorld.Ground);
+            // Every camera rides with the aircraft (cockpit, chase, tail, orbit): its listener moves with the aircraft, a
+            // chase plane in formation. Zooming and orbiting move a virtual microphone, not an observer through the air,
+            // so they add no Doppler (a position-difference velocity made a zoom shift every pitch by up to 13 %).
+            listener = _audio.ListenerFromCamera(_audioCamera, _space, in pose, _gameWorld.Ground) with { Velocity = pose.Velocity };
         }
         var air = AudioAir(listener.Position);
         _audio.Update(time, dt, in pose, in listener, in air, muted);
         _audioUpdateMsSum += _audio.LastUpdateMilliseconds;
         _audioUpdateMsMax = Math.Max(_audioUpdateMsMax, _audio.LastUpdateMilliseconds);
         _audioFrames++;
+    }
+
+    private readonly System.Diagnostics.Stopwatch _audioCheckClock = new();
+    private int _audioCheckStage; // 0 waiting for the flight, 1 warming up, 2 measuring, 3 done
+    private double _audioCheckFrameSum, _audioCheckFrameMax;
+    private int _audioCheckFrames;
+    private long _audioCheckLastTicks;
+
+    /// <summary>
+    /// <c>--check-audio-device</c>: once flying, 2 s for the device and the scene to settle, then the stream measured for
+    /// the requested wall-clock seconds while the game runs as in normal play: blocks played against the 100 per second
+    /// the device needs, underruns, mix time, peak level and frame time. Exit code 0 when it played, 6 when it did not.
+    /// </summary>
+    private void UpdateAudioDeviceCheck()
+    {
+        double seconds = _options.CheckAudioDevice;
+        if (seconds <= 0 || _audioCheckStage == 3 || _mode != Mode.Flying)
+            return;
+        var output = _audio?.Output;
+        if (output is null)
+        {
+            Console.WriteLine("Audio device check FAILED: no output device opened (see the AUDIO line above).");
+            FinishAudioDeviceCheck(6);
+            return;
+        }
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        switch (_audioCheckStage)
+        {
+            case 0:
+                _audioCheckClock.Restart();
+                _audioCheckStage = 1;
+                return;
+            case 1:
+                if (_audioCheckClock.Elapsed.TotalSeconds < 2)
+                    return;
+                output.ResetStatistics();
+                _audioCheckClock.Restart();
+                _audioCheckLastTicks = now;
+                _audioCheckStage = 2;
+                return;
+        }
+        double frameMs = (now - _audioCheckLastTicks) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        _audioCheckLastTicks = now;
+        _audioCheckFrameSum += frameMs;
+        _audioCheckFrameMax = Math.Max(_audioCheckFrameMax, frameMs);
+        _audioCheckFrames++;
+        double elapsed = _audioCheckClock.Elapsed.TotalSeconds;
+        if (elapsed < seconds && output.Failure is null)
+            return;
+        var (mixMean, mixMax, peak) = output.Statistics();
+        long blocks = output.BlocksSubmitted, underruns = output.Underruns;
+        double expected = elapsed / AudioFormat.BlockSeconds;
+        bool played = output.Failure is null && blocks >= 0.98 * expected && underruns == 0 && peak > 1e-4;
+        Console.WriteLine(
+            FormattableString.Invariant($"Audio device check {(played ? "passed" : "FAILED")}: {elapsed:0.0} s streamed, {blocks} blocks of 10 ms ({blocks / expected * 100:0.0} % of real time), ") +
+            FormattableString.Invariant($"{underruns} underruns, mix {mixMean:0.000} ms mean / {mixMax:0.000} ms max per block, peak {20 * Math.Log10(Math.Max(peak, 1e-9)):0.0} dBFS, ") +
+            FormattableString.Invariant($"frame {_audioCheckFrameSum / Math.Max(1, _audioCheckFrames):0.0} ms mean / {_audioCheckFrameMax:0.0} ms max, {_audio!.Scene.VoicesInUse} voices") +
+            (output.Failure is { } failure ? $"; the stream stopped: {failure}" : ""));
+        FinishAudioDeviceCheck(played ? 0 : 6);
+    }
+
+    private void FinishAudioDeviceCheck(int exitCode)
+    {
+        _audioCheckStage = 3;
+        System.Environment.ExitCode = exitCode;
+        Exit();
     }
 
     /// <summary>The aircraft between its last two physics states, as the renderer draws it, and that instant.</summary>
@@ -159,8 +230,16 @@ public sealed partial class WingSimGame
         double start = aircraft.Time;
         var window = new List<float>(AudioFormat.SampleRate * 2 * 2);
         int reported = 0;
+        var meter = _options.AudioSweep is null ? null : new WindowMeter(_options.AudioSweepTone.Low, _options.AudioSweepTone.High);
+        double sweepTime = 0;
         recorder.Monitor = block =>
         {
+            if (meter is not null && meter.Add(block, out var w))
+            {
+                var (distance, angle) = SweepAt(sweepTime);
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"SWEEP t {sweepTime,6:0.0} s  distance {distance,6:0.0} m  angle {angle,5:0}°  LAeq {w.LaeqDbfs + fullScale + 3.01,6:0.0} dB(A)  centroid {w.CentroidHz,6:0} Hz  tone {w.ToneHz,7:0.0} Hz  step {w.MaxStepDb,5:0.00} dB"));
+            }
             foreach (float x in block)
                 window.Add(x);
             if (window.Count >= AudioFormat.SampleRate * 2)
@@ -188,12 +267,49 @@ public sealed partial class WingSimGame
             aircraft.Frame(frameDt);
             UpdateAnchor();
             UpdatePose();
+            sweepTime = t;
+            ApplyAudioSweep(t);
             ActiveCamera.Update(_pose, frameDt);
             UpdateAudio(frameDt);
         }
         _audio.StopRecording();
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
             $"AUDIO capture done: {recorder.Blocks} blocks ({recorder.Blocks * AudioFormat.BlockSeconds:0.0} s), sound model {_audioUpdateMsSum / Math.Max(1, _audioFrames):0.000} ms mean, {_audioUpdateMsMax:0.000} ms max per frame"));
+    }
+
+    /// <summary>The scripted camera of <c>--audio-sweep</c> at time <paramref name="t"/>: distance (m) and angle from straight ahead (deg).</summary>
+    private (double Distance, double AngleDeg) SweepAt(double t)
+    {
+        if (_options.AudioSweep == "zoom")
+        {
+            double u = t < 20 ? t / 20 : t < 40 ? 1 - (t - 20) / 20 : 0;
+            return (300 * Math.Pow(15.0 / 300, Math.Clamp(u, 0, 1)), 45);
+        }
+        double v = t < 30 ? t / 30 : t < 60 ? 1 - (t - 30) / 30 : 0;
+        return (20, -80 + 160 * Math.Clamp(v, 0, 1));
+    }
+
+    /// <summary>Puts the orbit camera where the sweep is at <paramref name="t"/> (nose-relative, so the aircraft's heading does not matter).</summary>
+    private void ApplyAudioSweep(double t)
+    {
+        if (_options.AudioSweep is not { } sweep || ActiveCamera is not AircraftOrbitCamera orbit)
+            return;
+        var (distance, angleDeg) = SweepAt(t);
+        var target = Vec3d.Zero;
+        if (sweep.StartsWith("orbit:", StringComparison.Ordinal))
+        {
+            var xyz = sweep["orbit:".Length..].Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            target = _pose.PointRender(new Vec3d(xyz[0], xyz[1], xyz[2])) - _pose.CgRender;
+        }
+        orbit.TargetOffset = target;
+        // The direction from the target to the camera: the nose, turned by the angle about the vertical (left negative).
+        var nose = _pose.Forward;
+        double heading = Math.Atan2(nose.X, -nose.Z);
+        double a = heading + angleDeg * Math.PI / 180;
+        // The camera looks back along that direction: yaw of its forward vector (OrbitCamera: forward(yaw) = (sin, ·, −cos)).
+        orbit.Orbit.Yaw = (float)MathUtil.WrapPi(a + Math.PI);
+        orbit.Orbit.Pitch = 0.05f;
+        orbit.Orbit.Distance = (float)distance;
     }
 
     /// <summary>One line per second of an audio capture: the flight state and the level at the listener.</summary>

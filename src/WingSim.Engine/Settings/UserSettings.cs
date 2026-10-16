@@ -125,6 +125,13 @@ public sealed class AudioSettings
     /// <summary>Master volume, 0–1.</summary>
     public float Master { get; set; } = 0.8f;
 
+    /// <summary>
+    /// Listening level, dB relative to the calibration (−20 … +20): at 0 the A320 flight deck in cruise (≈ 76 dB(A) in
+    /// the simulation) plays at −20 LUFS (EBU R 128's −23 LUFS programme loudness plus 3 LU, the louder end games use), a comfortable level at a normal system volume. A presentation
+    /// gain only: the physical levels the tests measure do not change.
+    /// </summary>
+    public float ListeningLevelDb { get; set; }
+
     /// <summary>Engines and APU, 0–1.</summary>
     public float Engines { get; set; } = 1f;
 
@@ -266,6 +273,7 @@ public sealed class UserSettings
         s.Audio ??= new();
         s.LastFlight ??= new();
         s.Audio.Master = Math.Clamp(s.Audio.Master, 0f, 1f);
+        s.Audio.ListeningLevelDb = Math.Clamp(s.Audio.ListeningLevelDb, -20f, 20f);
         s.Audio.Engines = Math.Clamp(s.Audio.Engines, 0f, 1f);
         s.Audio.Environment = Math.Clamp(s.Audio.Environment, 0f, 1f);
         s.Audio.Cockpit = Math.Clamp(s.Audio.Cockpit, 0f, 1f);

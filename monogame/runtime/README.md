@@ -20,7 +20,8 @@ Background and measurements: `docs/research/12-monogame-backend.md` §8 and §12
 | `externals.txt` | Every dependency pinned by commit (the commits of MonoGame v3.8.6's submodules), with its licence and whether it is vendored or fetched. |
 | `monogame-v3.8.6.patch` | The record of what `src/` changes against upstream (unified diff of `premake5.lua`, `vulkan/MGG_Vulkan.cpp`, `sdl/MGP_sdl.cpp`, `include/api_enums.h` and `faudio/MGA_faudio.cpp`), rewritten by `regenpatch.sh` after a change to `src/`. |
 | `bin/<rid>/` | Built libraries, **git-ignored: never committed** (owner's rule). `build.sh` writes the one of the host (Linux, macOS). For Windows, take the `mgruntime-win-x64` artifact of the CI workflow (`.github/workflows/mgruntime.yml`, on every push under `monogame/`, on demand, and for each release). `WingSim.Game` copies the one for its platform next to its executable and fails to build without it. |
-| `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS) into `bin/<rid>/`. |
+| `build.sh` | Builds the runtime for this machine (Linux x64/arm64, macOS) into `bin/<rid>/`: fetches SDL2 and FAudio, applies `patches/`, builds them (again when their patches or configuration change), always relinks the runtime, and prints SDL2's audio backends. On Linux SDL2 has the ALSA, PulseAudio and PipeWire backends (loaded at run time); the build stops with the install command when their headers are missing. |
+| `patches/<name>/*.patch` | WingSim's fixes to a fetched dependency, applied after the checkout, one issue document each: `sdl2/0001-alsa-default-info-null-name.patch` (`../issues/010`: the ALSA backend wrote the default device's name through FAudio's NULL pointer). |
 | `repro/` | WingSim-written verification programs, built with the repository's C# settings (`repro/Directory.Build.props`). `StateCacheRepro`: a stress test of the state caches (change 6) and of render-target read-back (change 7) that checks every pixel against the blend equation, plus a banded target (change 8), 80 000 draws before one `Present` (change 9) and draws that change only a pixel-shader constant (change 11, `Content/PixelConstants.fx`); it runs on the fork (the framework of `../framework` and this runtime) or, with the property `WingSimFork=false`, on the official MonoGame packages. `ComputeRepro`: the compute path of change 21 (`../issues/005`–`008`), one check per extension: a storage image written by a dispatch and sampled by a draw, a mip of a storage texture, RW structured and raw buffers, indirect dispatch, uploads and dispatches in frame order, an upload from another thread, dispatch constants across frames in flight, and the refusal of SM 6.5 ray queries; its effects (`Content/Compute.fx`, `Content/RayQuery.fx`) are built by the fork's processor (`../pipeline`). Neither is part of the solution. |
 | `../upstream/*.md` | One note per change: the problem and the fix, as material for an issue the owner files himself. `05-effect-array-elements.md` is about MonoGame's C# (worked around in WingSim, not part of the patch). MonoGame accepts no contributions written with generative AI (its CONTRIBUTING.md), so these changes are not sent as pull requests. |
 | `../LICENSE-MonoGame.txt`, `CREDITS.md` | MonoGame's licence (MS-PL) and the credits of the vendored and fetched code. |
@@ -136,6 +137,11 @@ From R2.0 (the fork with its C# half, `../README.md`) each change has a document
 22. **Streaming audio buffers reused one at a time** (`faudio/MGA_faudio.cpp`, `../issues/009-audio-buffer-reuse.md`,
     `upstream/18-audio-buffer-reuse.md`): `MGA_Voice_AppendBuffer` used one free copy buffer and lost every earlier
     match when three or more fitted (a native leak under WingSim's streaming mixer).
+23. **SDL2: the ALSA default-device crash and the missing sound servers** (`patches/sdl2`, `build.sh`,
+    `../issues/010-sdl2-alsa-default-device.md`, `upstream/19-sdl2-alsa-default-device.md`): `ALSA_GetDefaultAudioInfo`
+    wrote `*name` although `SDL_GetDefaultAudioInfo` allows NULL, which FAudio passes, so opening the device on ALSA
+    segfaulted; SDL2 was configured without PipeWire and PulseAudio when their headers were missing, and the runtime
+    was not relinked after SDL2 changed.
 
 The runtime also prints the swapchain image count and present mode, an early submission when the uniform buffer is
 full, and a warning when two resources of one shader share a binding.
@@ -151,7 +157,9 @@ monogame/runtime/build.sh          # ≈ 1–2 min at JOBS=2 (fetches SDL2/FAudi
 `Directory.Build.props` in this folder stops MSBuild from importing the repository's C# settings (warnings as
 errors at level 9999, analyzers) into the C++ project premake generates for Windows.
 
-Linux needs cmake, make, a C++17 compiler, premake5 and git. macOS needs Xcode and the Vulkan SDK (MoltenVK), with
+Linux needs cmake, make, a C++17 compiler, premake5, pkg-config and the development headers of the three sound
+servers SDL2 is built for (Fedora: `alsa-lib-devel pulseaudio-libs-devel pipewire-devel`; Debian/Ubuntu:
+`libasound2-dev libpulse-dev libpipewire-0.3-dev`), plus the version-control client that fetches SDL2 and FAudio. macOS needs Xcode and the Vulkan SDK (MoltenVK), with
 `VULKAN_SDK` set. Windows builds in CI (premake `vs2022`, msbuild).
 
 A local build needs the glibc of the machine that built it (the owner's Fedora 44: 2.43). CI builds a portable Linux
