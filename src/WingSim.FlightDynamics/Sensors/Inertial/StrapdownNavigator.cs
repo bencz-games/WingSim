@@ -20,10 +20,12 @@ public sealed class StrapdownNavigator
 {
     private Quatd _bodyToInertial = Quatd.Identity;
     private Vec3d _position, _velocity;
-    private double _time, _verticalBias;
+    // The inertial frame is the one that coincided with ECEF when the solution started (any inertial frame serves): its
+    // angle is the time since then, so the solution does not depend on the session clock's absolute value.
+    private double _epoch, _time, _verticalBias;
 
     /// <summary>Simulation time of the solution, s.</summary>
-    public double Time => _time;
+    public double Time => _epoch + _time;
 
     /// <summary>Attitude body → inertial.</summary>
     public Quatd BodyToInertial => _bodyToInertial;
@@ -55,8 +57,9 @@ public sealed class StrapdownNavigator
     /// <param name="bodyToEcef">Attitude body → ECEF.</param>
     public void Initialise(double time, Vec3d positionEcef, Vec3d velocityEcef, Quatd bodyToEcef)
     {
-        _time = time;
-        var e = InertialMath.EcefToInertial(time);
+        _epoch = time;
+        _time = 0;
+        var e = Quatd.Identity;
         _position = e.Rotate(positionEcef);
         _velocity = e.Rotate(velocityEcef + Vec3d.Cross(Wgs84.EarthRotationEcef, positionEcef));
         _bodyToInertial = (e * bodyToEcef).Normalized();

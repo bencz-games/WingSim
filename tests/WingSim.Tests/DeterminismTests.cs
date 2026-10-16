@@ -64,16 +64,16 @@ public sealed class DeterminismTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Placing an aircraft that has already run (a minute parked at idle) on the ground again, the game's reset, and
-    /// flying the scenario against a new aircraft (research 14 A0 §5.2, test 3). The spec's goal is the same trace bit
-    /// for bit; today the placement resets the engines' spool and timers and the landing gear (strut, wheels, brakes,
-    /// anti-skid, touchdown timers), but not the lag states of the aerodynamic surfaces (separation, α history, device
-    /// and downwash lags), the flexible wing's modes, the wind coupling's filters and counters, the mass model's
-    /// rebuild point nor the package scripts' actuators (no reset hook): backlog 08 §10. The test pins the gap that
-    /// remains so it can only shrink: bit-identical outputs are not required yet, the trace must stay within 0.05 m and
-    /// 0.01 kt of the new aircraft through the take-off roll, rotation and climb (measured 0.003 m and &lt; 0.001 kt;
-    /// 6.3 m and 0.39 kt before the engines and the gear were reset). Calm air: the weather is a function of
-    /// the session's simulation time, which a reset does not rewind (the world goes on).
+    /// Placing an aircraft that has already run (a minute parked at idle, flaps out) on the ground again, the game's reset,
+    /// and flying the scenario against a new aircraft (research 14 A0 §5.2, test 3; FECHA 1.6): bit for bit. The placement
+    /// puts every component back where a new flight model has it (<c>FlightComponent.Reset</c>: engine spool and timers,
+    /// gear, the surfaces' lags and separation, the flexible wing's modal basis and state, the sensors; the components'
+    /// bus outputs to their registered values), the wind coupling's filters, the mass model's rebuild point and the
+    /// scripts' actuators (<c>OnReset</c>). Every variable is identical after the placement and the rigid-body state
+    /// at every step of the take-off roll, rotation and climb (before: 0.003 m and &lt; 0.001 kt apart). Calm air: the
+    /// weather is a function of the session's simulation time, which a reset does not rewind (the world goes on); the
+    /// inertial units, which integrate in an inertial frame, take its epoch at their own start, so they do not depend
+    /// on the session clock either.
     /// </summary>
     [Fact]
     public void ReplacingTheAircraftReproducesAFreshFlight()
@@ -81,14 +81,14 @@ public sealed class DeterminismTests(ITestOutputHelper output)
         const double seconds = 60;
         using var reused = new ScriptedFlight(turbulent: false);
         reused.Sim["controls.parking_brake"] = 1;
-        reused.Sim["controls.flaps.lever"] = 0; // the scripts' flap actuator back where a new aircraft has it
+        reused.Sim["controls.flaps.lever"] = 5; // the flap actuators away from where a new aircraft has them
         reused.Sim.Run(seconds);
         reused.Restart();
         using var fresh = new ScriptedFlight(turbulent: false);
 
         var afterPlacement = Differences(fresh, reused);
         output.WriteLine($"After the placement {afterPlacement.Count} of {fresh.Sim.Aircraft.Instance.Variables.Count} variables differ, e.g. " +
-                         string.Join("; ", afterPlacement.Take(6)));
+                         string.Join("; ", afterPlacement.Take(80)));
         var ignored = new List<ulong>();
         int steps = (int)Math.Round(seconds / SimHarness.Dt), firstDivergence = -1;
         double maxPosition = 0, maxIas = 0;
@@ -103,8 +103,67 @@ public sealed class DeterminismTests(ITestOutputHelper output)
         }
         output.WriteLine($"Over {seconds} s (roll, rotation, climb to {fresh.Sim["airdata.altitude_msl_m"]:0} m): the states part at step " +
                          $"{firstDivergence}; largest gap {maxPosition:0.000} m in position, {maxIas:0.000} kt in IAS");
-        Assert.True(maxPosition < 0.05, $"position gap {maxPosition:0.000} m");
-        Assert.True(maxIas < 0.01, $"airspeed gap {maxIas:0.000} kt");
+        Assert.Empty(afterPlacement);
+        Assert.Equal(-1, firstDivergence);
+        Assert.True(fresh.Sim["airdata.altitude_msl_m"] > 100, "the flight must have left the ground");
+        AssertBitIdentical(fresh, reused);
+    }
+
+    /// <summary>
+    /// The A320 (FECHA 1.6): its imported systems graph, its ATA scripts and its flight model reset with the placement. A
+    /// minute parked in CONF 1+F with the parking brake, placed again, then a TOGA take-off roll and rotation against a
+    /// new aircraft: every variable identical after the placement and the rigid-body state identical at every step.
+    /// </summary>
+    [Fact]
+    public void ReplacingTheA320ReproducesAFreshFlight()
+    {
+        static SimHarness Load()
+        {
+            var sim = A320.A320Harness.Create();
+            A320.A320Harness.Load(sim, 66000, 28);
+            return sim;
+        }
+        using var fresh = Load();
+        using var reused = Load();
+        var bus = fresh.Aircraft.Instance.Variables;
+        var start = bus.Variables.Select((v, i) => (v.Name, i))
+            .Where(p => p.Name.StartsWith("controls.", StringComparison.Ordinal) || p.Name.StartsWith("fuel.", StringComparison.Ordinal)
+                        || p.Name.StartsWith("payload.", StringComparison.Ordinal) || p.Name.StartsWith("surfaces.", StringComparison.Ordinal))
+            .Select(p => (p.Name, Value: bus.Values[p.i])).ToList();
+        reused.Aircraft.PlaceOnGround(reused.Origin, Math.PI / 2);
+        reused["controls.flaps.lever"] = 1;
+        reused["controls.parking_brake"] = 1;
+        reused.Run(60);
+        foreach (var (name, value) in start)
+            reused[name] = value;
+        fresh.Aircraft.PlaceOnGround(fresh.Origin, Math.PI / 2);
+        reused.Aircraft.PlaceOnGround(reused.Origin, Math.PI / 2);
+        var a = fresh.Aircraft.Instance.Variables.Values;
+        var b = reused.Aircraft.Instance.Variables.Values;
+        var differing = new List<string>();
+        for (int i = 0; i < a.Length; i++)
+        {
+            if (BitConverter.DoubleToInt64Bits(a[i]) != BitConverter.DoubleToInt64Bits(b[i]))
+                differing.Add($"{bus.Variables[i].Name} {a[i]:R} vs {b[i]:R}");
+        }
+        output.WriteLine($"After the placement {differing.Count} of {a.Length} variables differ: {string.Join("; ", differing.Take(40))}");
+        int firstDivergence = -1;
+        for (int step = 0; step < 50 * 240; step++)
+        {
+            foreach (var sim in new[] { fresh, reused })
+            {
+                sim["controls.parking_brake"] = 0;
+                sim["controls.throttle.1"] = sim["controls.throttle.2"] = 1;
+                sim["controls.pitch"] = sim["airdata.ias_kt"] > 140 ? 0.6 : 0;
+                sim.Aircraft.Step(SimHarness.Dt);
+            }
+            if (firstDivergence < 0 && StateHash(fresh.Aircraft.State, 0) != StateHash(reused.Aircraft.State, 0))
+                firstDivergence = step;
+        }
+        output.WriteLine($"50 s TOGA: {fresh["airdata.ias_kt"]:0} kt, {fresh["airdata.altitude_msl_m"]:0} m; the states part at step {firstDivergence}");
+        Assert.Empty(differing);
+        Assert.Equal(-1, firstDivergence);
+        Assert.True(fresh["airdata.altitude_msl_m"] > 30, "the take-off must have left the ground");
     }
 
     private static List<string> Differences(ScriptedFlight a, ScriptedFlight b)
@@ -218,7 +277,7 @@ public sealed class DeterminismTests(ITestOutputHelper output)
             {
                 string name = bus.Variables[i].Name;
                 if (name.StartsWith("controls.", StringComparison.Ordinal) || name.StartsWith("fuel.", StringComparison.Ordinal)
-                    || name.StartsWith("payload.", StringComparison.Ordinal))
+                    || name.StartsWith("payload.", StringComparison.Ordinal) || name.StartsWith("surfaces.", StringComparison.Ordinal))
                     _startInputs.Add((i, name, values[i]));
             }
             Restart();

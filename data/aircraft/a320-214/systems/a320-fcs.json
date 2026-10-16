@@ -995,7 +995,7 @@
         {
           "op": "switch",
           "name": "/controls/gear/lever",
-          "out": ["controls.gear.gear_down","controls.gear.lever"],
+          "out": ["controls.gear.gear_down","fg.controls.gear.lever"],
           "default": 1,
           "tests": [
             {
@@ -1058,7 +1058,7 @@
           "op": "actuator",
           "name": "/systems/gear/unit[0]/pos-actuator",
           "out": ["fdm.gear.unit.1.pos_norm","systems.gear.unit.1.pos_actuator"],
-          "in": ["controls.gear.lever"],
+          "in": ["fg.controls.gear.lever"],
           "rateUp": "systems.gear.unit.1.rate_incr",
           "rateDown": "systems.gear.unit.1.rate_decr"
         }
@@ -1116,7 +1116,7 @@
           "op": "actuator",
           "name": "/systems/gear/unit[1]/pos-actuator",
           "out": ["fdm.gear.unit.2.pos_norm","systems.gear.unit.2.pos_actuator"],
-          "in": ["controls.gear.lever"],
+          "in": ["fg.controls.gear.lever"],
           "rateUp": "systems.gear.unit.2.rate_incr",
           "rateDown": "systems.gear.unit.2.rate_decr"
         }
@@ -1174,7 +1174,7 @@
           "op": "actuator",
           "name": "/systems/gear/unit[2]/pos-actuator",
           "out": ["fdm.gear.unit.3.pos_norm","systems.gear.unit.3.pos_actuator"],
-          "in": ["controls.gear.lever"],
+          "in": ["fg.controls.gear.lever"],
           "rateUp": "systems.gear.unit.3.rate_incr",
           "rateDown": "systems.gear.unit.3.rate_decr"
         }
@@ -1391,7 +1391,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["fdm.position.wow eq 1","systems.fcs.tiller.elec_pwr eq 1","systems.hydraulic.yellow_psi ge 1500","sim.model.autopush.connected eq 0","controls.gear.nws_switch eq 1",{"or":["engines.1.state eq 3","engines.2.state eq 3"]}]}
+              "condition": {"and":["fdm.position.wow eq 1","systems.fcs.tiller.elec_pwr eq 1","systems.hydraulic.yellow_psi ge 1500","sim.model.autopush.connected eq 0","controls.gear.nws_switch eq 1",{"or":["fg.engines.1.state eq 3","fg.engines.2.state eq 3"]}]}
             }
           ]
         },

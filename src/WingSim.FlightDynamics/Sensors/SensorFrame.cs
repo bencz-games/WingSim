@@ -94,6 +94,19 @@ public sealed class SensorFrame
     /// </summary>
     public double DecimalYear { get; set; } = 2026.5;
 
+    /// <summary>A new flight: the frame as a just-created one holds it (no step measured yet); the date is kept.</summary>
+    public void Reset()
+    {
+        PreviousState = State = default;
+        Time = Dt = AltitudeMsl = 0;
+        Geodetic = default;
+        NedToEcef = BodyToNed = default;
+        AirVelocityBody = AngularRateBody = AngularAccelerationBody = SpecificForceBody = Cg = Vec3d.Zero;
+        StaticPressure = StaticTemperature = Density = Viscosity = SpeedOfSound = TrueAirspeed = Mach = ImpactPressure = 0;
+        DynamicPressure = Alpha = Beta = 0;
+        Air = default;
+    }
+
     /// <summary>Fills the frame for the state at the end of a step.</summary>
     /// <param name="previous">State at the start of the step.</param>
     /// <param name="state">State at the end of the step.</param>

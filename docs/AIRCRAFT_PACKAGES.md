@@ -94,15 +94,23 @@ moderno faz. Os pacotes antigos continuam funcionando sem mudança.
 Com `"rating": { … }` (todos os campos são opcionais; `"rating": {}` já liga o modelo), o motor passa a ser
 descrito em **parâmetros corrigidos** e a FADEC/EEC calcula o N1 como na aeronave real:
 
-- tração = `ratedThrust` · δ · f(N1c) · (1 − `machLinear`·M + `machQuadratic`·M²), com N1c = N1/√θ_t2 e
-  θ_t2 calculado com a temperatura virtual (a umidade reduz um pouco o N1 corrigido e a tração);
+- tração = `ratedThrust` · δ · f(N1c/`thrustCorrectedN1`) · (1 − `machLinear`·M + `machQuadratic`·M² − `machCubic`·M³),
+  f(n) = n^k + `idleThrustTerm`·n·(1 − n), k = `thrustExponent` + `thrustExponentMach`·M², com N1c = N1/√θ_t2 e
+  θ_t2 calculado com a temperatura virtual (a umidade reduz um pouco o N1 corrigido e a tração).
+  `thrustCorrectedN1` (padrão 100) é o N1c em que o motor dá `ratedThrust` estático ao nível do mar: um fan cujo
+  *rating* de decolagem fica abaixo de 100 % (CFM56-5B4: 89,2 %) declara o seu, e o N1 da cabine é o do motor.
+  `thrustExponentMach` faz a tração líquida crescer mais depressa com o N1 em cruzeiro (tração bruta menos o arrasto
+  de admissão: ≈ 5 % por % de N1 em M0,78 contra ≈ 3 % parado);
 - manete toda à frente = tração de decolagem plena para as condições. O N1 corrigido de cada *rating* é
   constante até o *corner point* ISA + `flatRatedIsaDeviation` (tração "plana"); acima dele a tração cai
   `hotDayThrustLapse` por kelvin (limite de EGT). O N1 corrigido sobe `correctedN1PerKft` % por 1 000 ft de
   altitude-pressão (isso define o lapso de decolagem com δ) e é limitado a `maxCorrectedN1`; o N1 físico é
   limitado a `maxN1` (a *red line* do TCDS);
 - `takeoffCorrectedN1`, `continuousCorrectedN1` e `climbCorrectedN1` são os N1 corrigidos dos *ratings* TO,
-  CON (MCT) e CLB ao nível do mar; com 100 em TO, `ratedThrust` é a tração estática certificada;
+  CON (MCT) e CLB ao nível do mar; com `thrustCorrectedN1` em TO, `ratedThrust` é a tração estática certificada;
+  `takeoffCorrectedN1Altitude`, `continuousCorrectedN1Altitude` e `climbCorrectedN1Altitude` (`[[ft, %], …]`,
+  opcionais) trocam a subida linear de um *rating* pela tabela da FADEC por altitude-pressão (A320: a TOGA da
+  tabela da FADEC do A320 do FlightGear; a CLB calibrada pelo teto de 66 t);
 - entradas opcionais no barramento: `ratingModeVar` (0 TO, 1 CLB, 2 CON, 3 GA; vazio = TO no solo, CLB no
   ar), `assumedTemperatureVar` (°C, método da temperatura assumida, redução limitada a
   `maxAssumedTemperatureReduction`, 25 % pela AC 25-13) e `derateVar` (fração de *derate* fixo);
@@ -150,6 +158,7 @@ Todos opcionais; sem eles o comportamento é o anterior (737 inalterado).
 | turbofan `leverDetents: { climb, flexContinuous, capture }` | manete Airbus: a posição da manete **seleciona o rating** em vez de ir da marcha lenta à tração plena. No detente CL (0,5) = CLB, em FLX/MCT (0,778) = FLX (com `assumedTemperatureVar`) ou MCT, em 1 = TOGA, com interpolação linear entre eles (contínua e monotônica, para o *trim solver* e o *autothrust*: a captura mecânica dos detentes é da camada de entrada, `cockpit.thrustLevers`). `TurbofanComponent.ThrottleForN1` é a inversa. `capture` (0,02) é a janela do detente FLX/MCT para a trava do FLX (armada no solo com temperatura assumida acima da OAT, solta em CL ou TOGA, como a FADEC). Sem o bloco: manete à Boeing |
 | turbofan `tsfcThrustSlope` | TSFC em potência parcial: × (1 + slope·(F/(δ·T₀) − 1)). O A320 usa 0,10, o ajuste dos 4 pontos LTO do ICAO EEDB (0,336 → 0,310 lb/(lbf·h) de 100 % a 30 %). 0 = TSFC constante |
 | `aero.surface` device `deflectionSchedule` num **slat** | mapeia o valor publicado (ângulo do slat em graus: 0/18/22/27) para a abertura efetiva 0..1, no lugar de `scale`: a primeira posição dá a maior parte do ganho de CLmax |
+| device `profileDrag` | Δcd de perfil da seção pelo valor publicado do dispositivo (`[[posição, Δcd], …]`, graus de flap ou de slat; base corrente livre, como o cd0): substitui a estimativa interna do flap (Young/Torenbeek sobre a deflexão equivalente, que veria poucos graus onde o flap real está a 10–35°) e dá ao slat o seu arrasto (sem a tabela ele não tem nenhum). A320: o flap a 0,9·(c_f/c)^1,38·sin²δ do ângulo real, CONF 3 calibrada pelos gráficos de decolagem do AC |
 | device flap `clMaxRatio` | parcela do ΔCL do flap que também sobe o CLmax da seção (0,6 padrão, DATCOM 6.1.4.3). Calibrada junto com a deflexão equivalente (`deflectionSchedule`) contra VS1g e a atitude de aproximação |
 | device `effectiveness` (plain) | multiplica o Δα₀ de placa fina do flap simples; só como calibração explícita ([cal], ex.: leme do A320 contra VMCA) |
 | `mass.mac: { lemac, length }` | LEMAC (x de corpo, m) e MAC do *load sheet*: o `MassModel` publica `mass.cg_pct_mac`, o CG em % MAC como os documentos do fabricante |
@@ -230,7 +239,9 @@ alinhamento real naquela atitude. A latência das palavras (taxa do rótulo ARIN
   ```
 - Ciclo de vida (`WingSim.Sdk/Scripting/AircraftScript.cs`): `OnLoad` (registrar e resolver variáveis),
   `OnStart` (barramento congelado), `OnReset` (o avião vai ser recolocado para um novo voo: estados internos de volta aos
-  de um avião recém-carregado, para que um reset repita um voo novo bit a bit), `OnPlaced` (a colocação terminou e o FDM
+  de um avião recém-carregado, para que um reset repita um voo novo bit a bit; `VarRef.Reset()` volta uma variável ao
+  valor inicial declarado; o que o hospedeiro põe como estado de partida — flapes, slats, comandos — não se reinicia; o
+  FDM já foi reiniciado antes, `FlightDynamicsModel.Reset`, e `DeterminismTests.ReplacingThe*` confere), `OnPlaced` (a colocação terminou e o FDM
   publicou o estado de partida: o que segue uma medição — filtro, enlace de aviônica, integrador de uma lei, ajuste
   escolhido pela condição de voo — parte dele, e não do que a acomodação dos sistemas na colocação deixou, quando o FDM
   não avançava), `OnSimulate(dt)` (passo fixo, antes da física) e `OnFrame(dt)` (taxa de render: só efeitos visuais). Não há `OnEvent`: botões e comandos chegam como
@@ -864,8 +875,15 @@ dotnet run --project tools/fgimport -- systems assets/aircraft/FlightGear/A320-f
 ```
 
 - `import/fg-property-map.json` (`wingsim.fg-property-map/1`): `inputs` (`fg = wingSim · scale + offset`), `outputs`
-  (`wingSim = fg · scale + offset`), `constants`, `physicsPrefixes`. Um bloco que escreve uma propriedade que o mapa
-  calcula a partir do WingSim é erro de importação.
+  (`wingSim = fg · scale + offset`), `constants`, `physicsPrefixes`, `renames` e `enumerations`. Um bloco que escreve uma
+  propriedade que o mapa calcula a partir do WingSim é erro de importação, e também um bloco cujo nome no barramento é
+  uma variável que o mapa dá como do WingSim (o FlightGear usa `/engines/engine[0]/state` para o seu motor e o WingSim
+  `engines.1.state` para o turbofan): `renames` dá à propriedade do FlightGear um nome próprio (`fg.engines.1.state`).
+  Cada variável do barramento tem um só produtor: `SystemGraph.Register` recusa no carregamento uma saída do grafo sobre
+  a variável de um componente ou script. `enumerations` leva uma propriedade *string* do FlightGear (o modo vertical do
+  FMGC) como códigos declarados: comparações de igualdade com o texto viram comparações com o código. Os tipos dos nós
+  (`type="int"|"long"|"bool"` no `-set.xml`) vão para `interface.json` `types`, e uma escrita converte como o SimGear
+  (`int(x)` em direção a zero).
 - `systems/IMPORT.md`: componentes e construções importados, o que não foi traduzido, a interface e a lista do que o
   Nasal produzia, por arquivo e frente (A3, A5, A6, E3…).
 - Validação: `tools/validation/jsbsim/systems/run_jsbsim.py` roda os mesmos XML no JSBSim (PyPI) e grava traços;

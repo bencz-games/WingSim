@@ -44,6 +44,14 @@ public sealed class LandingGear : AircraftScript
         _inhibited = Context.DefineVar("gear.retraction_inhibited", "bool", 0, "LGCIU ground logic: a main shock absorber compressed, gear UP refused");
     }
 
+    /// <summary>A new flight: gear down and locked, doors closed, as on a new aircraft (the placement then sets the gear it needs).</summary>
+    public override void OnReset()
+    {
+        _published = 1;
+        foreach (var v in new[] { _overall, _nose, _mainL, _mainR, _doorNose, _doorL, _doorR, _inhibited })
+            v.Reset();
+    }
+
     public override void OnSimulate(double dt)
     {
         if (Math.Abs(_overall.Value - _published) > 1e-9)

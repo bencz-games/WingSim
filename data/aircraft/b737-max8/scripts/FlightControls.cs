@@ -135,6 +135,25 @@ public sealed class FlightControls : AircraftScript
         }
     }
 
+    /// <summary>
+    /// A new flight: the feel unit, the column, the yaw damper washout and the surfaces as on a new aircraft, but the
+    /// flaps, slats and Kruegers, which the start state (written before the reset) sets.
+    /// </summary>
+    public override void OnReset()
+    {
+        _efs = 1;
+        _columnVel = 0;
+        _autoDeployed = false;
+        _yawRateWashout = 0;
+        foreach (var v in new[] { _speedbrakeDeg, _speedbrakeBuffet, _shaker, _column, _trimForce, _ailL, _ailR, _elevL, _elevR, _rudder, _stab })
+            v.Reset();
+        for (int i = 0; i < 6; i++)
+        {
+            _spoilerL[i].Reset();
+            _spoilerR[i].Reset();
+        }
+    }
+
     public override void OnSimulate(double dt)
     {
         double pitch = Math.Clamp(_pitch.Value, -1, 1);

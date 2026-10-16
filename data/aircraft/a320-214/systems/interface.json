@@ -259,6 +259,126 @@
       "source": "/fdm/jsbsim/gear/unit[2]/WOW"
     },
     {
+      "var": "fdm.inertia.cg_x_in",
+      "wingSim": "mass.cg_x_m",
+      "scale": -39.37007874015748,
+      "offset": -742.2303149606299,
+      "unit": "in",
+      "source": "/fdm/jsbsim/inertia/cg-x-in"
+    },
+    {
+      "var": "fdm.inertia.empty_weight_lbs",
+      "wingSim": "mass.empty_kg",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "lb",
+      "source": "/fdm/jsbsim/inertia/empty-weight-lbs"
+    },
+    {
+      "var": "fdm.inertia.empty_weight_x_in",
+      "wingSim": "mass.empty_cg_x_m",
+      "scale": -39.37007874015748,
+      "offset": -742.2303149606299,
+      "unit": "in",
+      "source": "/fdm/jsbsim/inertia/empty-weight-x-in"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.1",
+      "wingSim": "payload.cabin_fwd.x_m",
+      "scale": -39.37007874015748,
+      "offset": -742.2303149606299,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.2",
+      "wingSim": "payload.cabin_mid.x_m",
+      "scale": -39.37007874015748,
+      "offset": -742.2303149606299,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[1]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.3",
+      "wingSim": "payload.cabin_aft.x_m",
+      "scale": -39.37007874015748,
+      "offset": -742.2303149606299,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[2]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.4",
+      "wingSim": "payload.cargo_fwd.x_m",
+      "scale": -39.37007874015748,
+      "offset": -742.2303149606299,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[3]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.5",
+      "wingSim": "payload.cargo_aft.x_m",
+      "scale": -39.37007874015748,
+      "offset": -742.2303149606299,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[4]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_location_x_inches.6",
+      "wingSim": "payload.cargo_bulk.x_m",
+      "scale": -39.37007874015748,
+      "offset": -742.2303149606299,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[5]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.1",
+      "wingSim": "payload.cabin_fwd.kg",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs"
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.2",
+      "wingSim": "payload.cabin_mid.kg",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[1]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.3",
+      "wingSim": "payload.cabin_aft.kg",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[2]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.4",
+      "wingSim": "payload.cargo_fwd.kg",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[3]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.5",
+      "wingSim": "payload.cargo_aft.kg",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[4]"
+    },
+    {
+      "var": "fdm.inertia.pointmass_weight_lbs.6",
+      "wingSim": "payload.cargo_bulk.kg",
+      "scale": 2.2046226218487757,
+      "offset": 0,
+      "unit": "",
+      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[5]"
+    },
+    {
       "var": "fdm.inertia.weight_lbs",
       "wingSim": "mass.total_kg",
       "scale": 2.2046226218487757,
@@ -3192,114 +3312,6 @@
       "source": "/fdm/jsbsim/forces/fwx-aero-lbs"
     },
     {
-      "var": "fdm.inertia.cg_x_in",
-      "initial": 0,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/cg-x-in"
-    },
-    {
-      "var": "fdm.inertia.empty_weight_lbs",
-      "initial": 0,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/empty-weight-lbs"
-    },
-    {
-      "var": "fdm.inertia.empty_weight_x_in",
-      "initial": -95.807087,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/empty-weight-x-in"
-    },
-    {
-      "var": "fdm.inertia.pointmass_location_x_inches.1",
-      "initial": 0,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches"
-    },
-    {
-      "var": "fdm.inertia.pointmass_location_x_inches.2",
-      "initial": 0,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[1]"
-    },
-    {
-      "var": "fdm.inertia.pointmass_location_x_inches.3",
-      "initial": 0,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[2]"
-    },
-    {
-      "var": "fdm.inertia.pointmass_location_x_inches.4",
-      "initial": 0,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[3]"
-    },
-    {
-      "var": "fdm.inertia.pointmass_location_x_inches.5",
-      "initial": 0,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[4]"
-    },
-    {
-      "var": "fdm.inertia.pointmass_location_x_inches.6",
-      "initial": 0,
-      "writer": "fg-core",
-      "source": "/fdm/jsbsim/inertia/pointmass-location-X-inches[5]"
-    },
-    {
-      "var": "fdm.inertia.pointmass_weight_lbs.1",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs",
-      "files": [
-        "A320-main.xml"
-      ]
-    },
-    {
-      "var": "fdm.inertia.pointmass_weight_lbs.2",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[1]",
-      "files": [
-        "A320-main.xml"
-      ]
-    },
-    {
-      "var": "fdm.inertia.pointmass_weight_lbs.3",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[2]",
-      "files": [
-        "A320-main.xml"
-      ]
-    },
-    {
-      "var": "fdm.inertia.pointmass_weight_lbs.4",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[3]",
-      "files": [
-        "A320-main.xml"
-      ]
-    },
-    {
-      "var": "fdm.inertia.pointmass_weight_lbs.5",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[4]",
-      "files": [
-        "A320-main.xml"
-      ]
-    },
-    {
-      "var": "fdm.inertia.pointmass_weight_lbs.6",
-      "initial": 0,
-      "writer": "nasal",
-      "source": "/fdm/jsbsim/inertia/pointmass-weight-lbs[5]",
-      "files": [
-        "A320-main.xml"
-      ]
-    },
-    {
       "var": "fdm.propulsion.engine.1.fuel_used_lbs",
       "initial": 0,
       "writer": "nasal",
@@ -4540,18 +4552,6 @@
       ]
     },
     {
-      "var": "it_autoflight.internal.flch_kts_error_cmd",
-      "initial": 0,
-      "writer": "none",
-      "source": "/it-autoflight/internal/flch-kts-error-cmd"
-    },
-    {
-      "var": "it_autoflight.internal.flch_rate_cmd_raw",
-      "initial": 0,
-      "writer": "none",
-      "source": "/it-autoflight/internal/flch-rate-cmd-raw"
-    },
-    {
       "var": "it_autoflight.internal.kts_rate",
       "initial": 0,
       "writer": "none",
@@ -4704,8 +4704,17 @@
       ]
     },
     {
-      "var": "it_autoflight.text.vert",
+      "var": "it_autoflight.settings.toga_spd",
       "initial": 0,
+      "writer": "nasal",
+      "source": "/it-autoflight/settings/toga-spd",
+      "files": [
+        "Nasal/FMGC/FMGC.nas"
+      ]
+    },
+    {
+      "var": "it_autoflight.text.vert",
+      "initial": 1,
       "writer": "nasal",
       "source": "/it-autoflight/text/vert",
       "files": [
@@ -6508,6 +6517,357 @@
       "files": [
         "Nasal/Displays/traffic.nas"
       ]
+    }
+  ],
+  "types": [
+    {
+      "var": "controls.cvr.power",
+      "type": "bool",
+      "source": "/controls/CVR/power"
+    },
+    {
+      "var": "controls.engines.1.cutoff",
+      "type": "bool",
+      "source": "/controls/engines/engine/cutoff"
+    },
+    {
+      "var": "controls.engines.1.cutoff_switch",
+      "type": "bool",
+      "source": "/controls/engines/engine/cutoff-switch"
+    },
+    {
+      "var": "controls.engines.1.start_switch",
+      "type": "bool",
+      "source": "/controls/engines/engine/start-switch"
+    },
+    {
+      "var": "controls.engines.1.starter",
+      "type": "bool",
+      "source": "/controls/engines/engine/starter"
+    },
+    {
+      "var": "controls.engines.2.cutoff",
+      "type": "bool",
+      "source": "/controls/engines/engine[1]/cutoff"
+    },
+    {
+      "var": "controls.engines.2.cutoff_switch",
+      "type": "bool",
+      "source": "/controls/engines/engine[1]/cutoff-switch"
+    },
+    {
+      "var": "controls.engines.2.start_switch",
+      "type": "bool",
+      "source": "/controls/engines/engine[1]/start-switch"
+    },
+    {
+      "var": "controls.engines.2.starter",
+      "type": "bool",
+      "source": "/controls/engines/engine[1]/starter"
+    },
+    {
+      "var": "controls.flight.flaps_input_out",
+      "type": "int",
+      "source": "/controls/flight/flaps-input-out"
+    },
+    {
+      "var": "controls.flight.speedbrake_arm",
+      "type": "bool",
+      "source": "/controls/flight/speedbrake-arm"
+    },
+    {
+      "var": "controls.gear.brake_parking",
+      "type": "bool",
+      "source": "/controls/gear/brake-parking"
+    },
+    {
+      "var": "controls.gear.lever_cockpit",
+      "type": "int",
+      "source": "/controls/gear/lever-cockpit"
+    },
+    {
+      "var": "controls.ice_protection.lengfault",
+      "type": "bool",
+      "source": "/controls/ice-protection/lengfault"
+    },
+    {
+      "var": "controls.ice_protection.rengfault",
+      "type": "bool",
+      "source": "/controls/ice-protection/rengfault"
+    },
+    {
+      "var": "controls.ice_protection.windowprobeheat_output",
+      "type": "bool",
+      "source": "/controls/ice-protection/windowprobeheat-output"
+    },
+    {
+      "var": "controls.ice_protection.wingfault",
+      "type": "bool",
+      "source": "/controls/ice-protection/wingfault"
+    },
+    {
+      "var": "controls.lighting.beacon",
+      "type": "bool",
+      "source": "/controls/lighting/beacon"
+    },
+    {
+      "var": "controls.lighting.leftturnoff",
+      "type": "bool",
+      "source": "/controls/lighting/leftturnoff"
+    },
+    {
+      "var": "controls.lighting.no_smoking_sign",
+      "type": "bool",
+      "source": "/controls/lighting/no-smoking-sign"
+    },
+    {
+      "var": "controls.lighting.rightturnoff",
+      "type": "bool",
+      "source": "/controls/lighting/rightturnoff"
+    },
+    {
+      "var": "controls.lighting.seatbelt_sign",
+      "type": "bool",
+      "source": "/controls/lighting/seatbelt-sign"
+    },
+    {
+      "var": "controls.lighting.strobe",
+      "type": "bool",
+      "source": "/controls/lighting/strobe"
+    },
+    {
+      "var": "engines.ready",
+      "type": "bool",
+      "source": "/engines/ready"
+    },
+    {
+      "var": "fg.engines.1.state",
+      "type": "int",
+      "source": "/engines/engine/state"
+    },
+    {
+      "var": "fg.engines.2.state",
+      "type": "int",
+      "source": "/engines/engine[1]/state"
+    },
+    {
+      "var": "fmgc.internal.to_state",
+      "type": "bool",
+      "source": "/FMGC/internal/to-state"
+    },
+    {
+      "var": "instrumentation.iesi.display.show_mach",
+      "type": "bool",
+      "source": "/instrumentation/iesi/display/show-mach"
+    },
+    {
+      "var": "instrumentation.pfd.minimums",
+      "type": "int",
+      "source": "/instrumentation/pfd/minimums"
+    },
+    {
+      "var": "it_autoflight.input.kts",
+      "type": "int",
+      "source": "/it-autoflight/input/kts"
+    },
+    {
+      "var": "systems.air_conditioning.warnings.pack_1_disagree",
+      "type": "bool",
+      "source": "/systems/air-conditioning/warnings/pack-1-disagree"
+    },
+    {
+      "var": "systems.air_conditioning.warnings.pack_1_fault_light",
+      "type": "bool",
+      "source": "/systems/air-conditioning/warnings/pack-1-fault-light"
+    },
+    {
+      "var": "systems.air_conditioning.warnings.pack_1_ovht",
+      "type": "bool",
+      "source": "/systems/air-conditioning/warnings/pack-1-ovht"
+    },
+    {
+      "var": "systems.air_conditioning.warnings.pack_2_disagree",
+      "type": "bool",
+      "source": "/systems/air-conditioning/warnings/pack-2-disagree"
+    },
+    {
+      "var": "systems.air_conditioning.warnings.pack_2_fault_light",
+      "type": "bool",
+      "source": "/systems/air-conditioning/warnings/pack-2-fault-light"
+    },
+    {
+      "var": "systems.air_conditioning.warnings.pack_2_ovht",
+      "type": "bool",
+      "source": "/systems/air-conditioning/warnings/pack-2-ovht"
+    },
+    {
+      "var": "systems.electrical.relay.ess_tr_contactor.contact_pos",
+      "type": "int",
+      "source": "/systems/electrical/relay/ess-tr-contactor/contact-pos"
+    },
+    {
+      "var": "systems.electrical.some_electric_thingie.emer_elec_config",
+      "type": "bool",
+      "source": "/systems/electrical/some-electric-thingie/emer-elec-config"
+    },
+    {
+      "var": "systems.electrical.some_electric_thingie.emer_gen_operate",
+      "type": "bool",
+      "source": "/systems/electrical/some-electric-thingie/emer-gen-operate"
+    },
+    {
+      "var": "systems.elt.light_on",
+      "type": "bool",
+      "source": "/systems/elt/light-on"
+    },
+    {
+      "var": "systems.fadec.alpha_floor",
+      "type": "bool",
+      "source": "/systems/fadec/alpha-floor"
+    },
+    {
+      "var": "systems.fadec.limit.active_mode_int",
+      "type": "int",
+      "source": "/systems/fadec/limit/active-mode-int"
+    },
+    {
+      "var": "systems.fadec.reverse_1.position_cmd_out",
+      "type": "bool",
+      "source": "/systems/fadec/reverse-1/position-cmd-out"
+    },
+    {
+      "var": "systems.fadec.reverse_2.position_cmd_out",
+      "type": "bool",
+      "source": "/systems/fadec/reverse-2/position-cmd-out"
+    },
+    {
+      "var": "systems.fadec.toga_lk",
+      "type": "bool",
+      "source": "/systems/fadec/toga-lk"
+    },
+    {
+      "var": "systems.fctl.elac1",
+      "type": "bool",
+      "source": "/systems/fctl/elac1"
+    },
+    {
+      "var": "systems.fctl.elac2",
+      "type": "bool",
+      "source": "/systems/fctl/elac2"
+    },
+    {
+      "var": "systems.fctl.fac1",
+      "type": "bool",
+      "source": "/systems/fctl/fac1"
+    },
+    {
+      "var": "systems.fctl.fac2",
+      "type": "bool",
+      "source": "/systems/fctl/fac2"
+    },
+    {
+      "var": "systems.fctl.sec1",
+      "type": "bool",
+      "source": "/systems/fctl/sec1"
+    },
+    {
+      "var": "systems.fctl.sec2",
+      "type": "bool",
+      "source": "/systems/fctl/sec2"
+    },
+    {
+      "var": "systems.fctl.sec3",
+      "type": "bool",
+      "source": "/systems/fctl/sec3"
+    },
+    {
+      "var": "systems.fctl.yawdamper_active",
+      "type": "bool",
+      "source": "/systems/fctl/yawdamper-active"
+    },
+    {
+      "var": "systems.fuel.mode_fault",
+      "type": "bool",
+      "source": "/systems/fuel/mode-fault"
+    },
+    {
+      "var": "systems.pneumatics.indicating.bmc1_working",
+      "type": "bool",
+      "source": "/systems/pneumatics/indicating/bmc1-working"
+    },
+    {
+      "var": "systems.pneumatics.indicating.bmc2_working",
+      "type": "bool",
+      "source": "/systems/pneumatics/indicating/bmc2-working"
+    },
+    {
+      "var": "systems.pneumatics.valves.engine_1_prv_valve_disag",
+      "type": "bool",
+      "source": "/systems/pneumatics/valves/engine-1-prv-valve-disag"
+    },
+    {
+      "var": "systems.pneumatics.valves.engine_2_prv_valve_disag",
+      "type": "bool",
+      "source": "/systems/pneumatics/valves/engine-2-prv-valve-disag"
+    },
+    {
+      "var": "systems.pneumatics.valves.starter_valve_1",
+      "type": "bool",
+      "source": "/systems/pneumatics/valves/starter-valve-1"
+    },
+    {
+      "var": "systems.pneumatics.valves.starter_valve_2",
+      "type": "bool",
+      "source": "/systems/pneumatics/valves/starter-valve-2"
+    },
+    {
+      "var": "systems.pneumatics.warnings.apu_bleed_not_on_cmd",
+      "type": "bool",
+      "source": "/systems/pneumatics/warnings/apu-bleed-not-on-cmd"
+    },
+    {
+      "var": "systems.pneumatics.warnings.bleed1_fault",
+      "type": "bool",
+      "source": "/systems/pneumatics/warnings/bleed1-fault"
+    },
+    {
+      "var": "systems.pneumatics.warnings.bleed2_fault",
+      "type": "bool",
+      "source": "/systems/pneumatics/warnings/bleed2-fault"
+    },
+    {
+      "var": "systems.pneumatics.warnings.crossbleed_disag",
+      "type": "bool",
+      "source": "/systems/pneumatics/warnings/crossbleed-disag"
+    },
+    {
+      "var": "systems.pneumatics.warnings.crossbleed_disag_open",
+      "type": "bool",
+      "source": "/systems/pneumatics/warnings/crossbleed-disag-open"
+    }
+  ],
+  "enumerations": [
+    {
+      "var": "it_autoflight.text.vert",
+      "values": {
+        "": 0,
+        "T/O CLB": 1,
+        "G/A CLB": 2,
+        "SPD CLB": 3,
+        "SPD DES": 4,
+        "CLB": 5,
+        "DES": 6,
+        "ALT CAP": 7,
+        "ALT HLD": 8,
+        "V/S": 9,
+        "FPA": 10,
+        "G/S": 11,
+        "LAND": 12,
+        "FLARE": 13,
+        "ROLLOUT": 14
+      },
+      "source": "/it-autoflight/text/vert",
+      "note": "the strings Nasal/FMGC/FMGC-b.nas writes (initNode and every updateVertText call)"
     }
   ]
 }

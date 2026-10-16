@@ -29,6 +29,13 @@ public sealed class StallWarning : AircraftScript
         _margin = Context.DefineVar("warnings.stall_margin_deg", "deg", 0, "Shaker onset AoA minus current AoA");
     }
 
+    /// <summary>A new flight: the shaker (whose hysteresis reads its own state) off.</summary>
+    public override void OnReset()
+    {
+        _shaker.Reset();
+        _margin.Reset();
+    }
+
     public override void OnSimulate(double dt)
     {
         double onset = Onset(_flap.Value);

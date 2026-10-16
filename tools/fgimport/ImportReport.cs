@@ -173,6 +173,16 @@ public static class ImportReport
                 L($"| `{e.Source}` | `{e.Var}` | `{e.WingSim}` | {e.Scale.ToString("R", CultureInfo.InvariantCulture)} | {e.Offset.ToString("R", CultureInfo.InvariantCulture)} |");
             L();
         }
+        if (r.Renames.Count > 0)
+        {
+            L("Renamed (the mechanical bus name is a variable of another WingSim producer, which the graph would overwrite):");
+            L();
+            L("| Property | Bus variable | Why |");
+            L("|---|---|---|");
+            foreach (var n in r.Renames)
+                L($"| `{n.Fg}` | `{n.Var}` | {Escape(n.Note ?? "")} |");
+            L();
+        }
         if (r.PhysicsWrites.Count > 0)
         {
             L("Graph writes into JSBSim's physics subtrees (in FlightGear the FDM reads them; in WingSim the graph keeps them as");

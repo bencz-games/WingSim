@@ -8,10 +8,13 @@ Substitui a antiga A2 ("sistemas do 737"), depois da decisão do dono de 2026-10
 Esta frente define como a lógica de sistemas escrita em XML do JSBSim e do FlightGear entra no WingSim sem rodar
 JSBSim nem Nasal, e como provar que o resultado é o mesmo.
 
-**Situação (2026-10-14): implementada, com as pendências abaixo.** Revisão de 2026-10-16: a colisão de nomes com
-variáveis dos componentes (`engines.N.state`), as propriedades *string* e `int`, as divisões por zero e o custo de
-4,8 ms por segundo simulado estão na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) §2; as 729 entradas pendentes
-do texto abaixo são 710 hoje (`systems/IMPORT.md`), produzidas pela A3, P1.1–P1.2, A5 e A6. Resultados medidos:
+**Situação (2026-10-14): implementada, com as pendências abaixo.** Os defeitos achados na revisão de 2026-10-16 foram
+fechados na [FECHA](FECHA-defeitos-das-frentes-concluidas.md) §2 (2026-10-16): uma saída do grafo nunca cai numa
+variável de outro produtor (`SystemGraph.Register` recusa; o mapa renomeia, `fg.engines.N.state`); as propriedades
+*string* viram enumerações declaradas (as 4 regras do FMGC importadas) e as escritas em nós `int`/`long`/`bool` convertem
+como o SimGear; o CG e as massas do grafo vêm do `MassModel` (nenhuma saída não finita); o custo caiu de 4,8 para
+0,86–0,89 ms por segundo simulado (avaliação por eventos). As 729 entradas pendentes do texto abaixo são 694 hoje
+(`systems/IMPORT.md`), produzidas pela A3, P1.1–P1.2, A5 e A6. Resultados medidos:
 - **Runtime** (`src/WingSim.Systems`, `Runtime/SystemGraph`): todo componente do `FGFCS` (switch, fcs_function, as
   três formas de ganho, summer, deadband, os quatro filtros, pid/integrator, actuator, sensor, accelerometer, gyro,
   magnetometer, kinematic, angle, distributor, waypoint_heading/distance, linear_actuator) e toda regra do FlightGear
@@ -69,11 +72,12 @@ Pendências:
 - produtores C# das 729 entradas pendentes (o Nasal, por arquivo e frente, em `systems/IMPORT.md`; a A3 começa pelos
   painéis e pela lógica de `electrical.nas`, `hydraulics.nas`, `pneumatics.nas`, `fbw.nas`, `fuel.nas`, `fire.nas`,
   `APU.nas`, `brakesystem.nas`, `fadec-*.nas` e `AircraftConfig/acconfig.nas`; a A5 pelo `FMGC/*`; a A6 pelo `ECAM/*`);
-- propriedades *string* do FG (modos do FMGC): as 4 regras de fora, e o que o Nasal guarda como texto;
-- tipos `int`/`bool` do FG: aplicados às comparações; uma escrita num nó `int` do FG trunca e aqui não;
+- propriedades *string* do FG: o modo vertical do FMGC é uma enumeração do mapa (FECHA 2.2); os outros textos que o Nasal
+  guarda entram como enumerações quando um bloco os comparar;
 - as 28 escritas em subárvores de física (tanques, reverso, `inertia/*`): mapear com a A3;
-- execução opcional a 240 Hz (`execrate` convertido em segundos) e o custo de ~5 ms/s (um compilador para delegates
-  ou IL pode trazê-lo para perto de 1 ms/s se for preciso);
+- execução opcional a 240 Hz (`execrate` convertido em segundos); o custo (0,86–0,89 ms/s com a avaliação por eventos,
+  FECHA 2.4) depende de quantas entradas mudam por passo: num voo com tudo variando, um compilador para IL ainda pode
+  ser preciso;
 - funções nomeadas, tabelas nomeadas e `<property apply=…>`/`#` (não usados pelo A320) não são publicados.
 
 ## 0. Decisões

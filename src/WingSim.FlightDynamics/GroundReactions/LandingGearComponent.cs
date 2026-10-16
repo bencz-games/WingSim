@@ -242,6 +242,25 @@ public sealed class LandingGearComponent : FlightComponent
     /// <summary>The package data of the leg (read-only use: structural limits, geometry).</summary>
     public LandingGearDefinition Definition => _def;
 
+    /// <inheritdoc/>
+    public override void Reset()
+    {
+        _carriedDamping = 0;
+        _s = _sDot = _prevNormalVelocity = 0;
+        _hasPrevNormalVelocity = false;
+        _steering = _gearDown = _brakeCommand = 0;
+        _parkingSet = _antiSkidEnabled = false;
+        _collapsed = _thermalInitialised = false;
+        _airborneTime = _groundTime = 0;
+        _touchdownProtection = false;
+        _forceBody = _momentBody = Vec3d.Zero;
+        _load = _strutForce = _meanDeflection = _sideForce = _longForce = _touchdownSink = 0;
+        _wow = false;
+        Array.Clear(_wheels);
+        for (int i = 0; i < _wheels.Length; i++)
+            BrakeModel.Reset(ref _wheels[i].Brake, 288.15);
+    }
+
     public override void Repair()
     {
         _collapsed = false;

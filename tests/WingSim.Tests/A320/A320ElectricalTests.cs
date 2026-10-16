@@ -394,10 +394,20 @@ public sealed class A320ElectricalTests(A320NormalFlight flight, ITestOutputHelp
         sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
         foreach (var (name, value) in sim.Aircraft.Package.Manifest.StartStates["cruise"])
             sim[name] = value;   // the game's cruise start state over the ground one
-        // The trim itself does not converge after a ground placement (the same at 0662eb0, before this work; backlog
-        // 08 §14): this test is about the electrical state, which the placement's system settling has reached either way.
         var trim = A320Harness.Trim(sim, 3048, TrimSpeed.Kcas(250), alphaGuessRad: 0.04, throttleGuess: 0.6);
         output.WriteLine($"{trim}; battery 1 {sim["systems.electrical.sources.bat_1.percent"]:0.0} %, {sim["systems.electrical.sources.bat_1.volt"]:0.00} V");
+        // The game's path (a preview on the ground, then a start in the air) trims as a direct air start does: the
+        // placement starts a new flight bit for bit (FlightDynamicsModel.Reset; research 14 FECHA 1.5, which did not
+        // converge before, "no further progress" at 0.86 m/s²).
+        using var direct = A320Harness.Create();
+        A320Harness.Load(direct, 64000, 28);
+        foreach (var (name, value) in direct.Aircraft.Package.Manifest.StartStates["cruise"])
+            direct[name] = value;
+        var reference = A320Harness.Trim(direct, 3048, TrimSpeed.Kcas(250), alphaGuessRad: 0.04, throttleGuess: 0.6);
+        output.WriteLine($"direct: {reference}");
+        Assert.True(trim.Converged, trim.ToString());
+        Assert.True(reference.Converged, reference.ToString());
+        Assert.Equal(reference.AlphaRad, trim.AlphaRad, 4);
         var bad = sim.Aircraft.Instance.Variables.Variables.Where(v => v.Name.StartsWith("systems.electrical.", StringComparison.Ordinal)
                                                                         && !double.IsFinite(sim[v.Name])).Select(v => v.Name).ToList();
         Assert.True(bad.Count == 0, "non-finite: " + string.Join(", ", bad));

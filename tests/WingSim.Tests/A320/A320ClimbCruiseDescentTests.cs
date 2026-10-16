@@ -48,6 +48,29 @@ public sealed class A320ClimbCruiseDescentTests(ITestOutputHelper output)
     }
 
     /// <summary>
+    /// The N1 of the cruise and of the climb rating at the cruise level (research 14 FECHA 1.3): FL350, M0.78, 64 t, ISA,
+    /// cruise N1 83–85 % (the CFM56-5B4 at that point; FlightGear's A320 with its own FADEC deck: 83.2 %); the CL rating
+    /// a few per cent above the cruise N1 and below the take-off N1 at altitude (it was 98.9 % when the take-off rating sat
+    /// at 100 % N1). The take-off N1 at sea level, 15 °C: 89.2 % (FlightGear's FADEC TOGA table).
+    /// </summary>
+    [Fact]
+    public void CruiseAndClimbN1()
+    {
+        using var sim = A320Harness.Create();
+        A320Harness.Load(sim, 64000, 30);
+        A320Harness.SetConf(sim, "0");
+        var trim = A320Harness.Trim(sim, 35000 * Units.FeetToMeters, TrimSpeed.FromMach(0.78), alphaGuessRad: 0.03, throttleGuess: 0.45);
+        Assert.True(trim.Converged, trim.ToString());
+        double cruise = sim["engines.1.n1_pct"];
+        A320Harness.SetLevers(sim, A320Harness.LeverClimb);
+        sim.Run(15, () => sim.HoldPitch(sim["attitude.pitch_deg"]));
+        double climb = sim["engines.1.n1_pct"];
+        output.WriteLine($"FL350 M0.78 64 t ISA: cruise N1 {cruise:0.0} %, CL N1 {climb:0.0} % (limit {sim["engines.1.n1_limit_pct"]:0.0} %)");
+        Assert.InRange(cruise, 83, 85);
+        Assert.InRange(climb, cruise + 1, 92);
+    }
+
+    /// <summary>
     /// Climb at 250 KCAS through FL100 at 70 t with the levers in the CL detent: 2 000–3 500 ft/min [est: A320 FCOM climb
     /// charts give ≈ 2 500 ft/min there]; at FL370 and M0.78, 66 t, the CL thrust still gives ≥ 300 ft/min (the residual
     /// rate of climb that defines the A320's maximum altitude; FL370–FL380 at that weight in the FCOM).

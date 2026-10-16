@@ -12,7 +12,7 @@ input binding talks through, and the base class of package scripts. Keep it smal
 | `VarHandle`, `VariableInfo` | `Variables/VariableBus.cs` | Resolved index; metadata. The frozen storage is visible to `WingSim.Systems` only (`InternalsVisibleTo`), whose graph indexes it directly. |
 | `AircraftScript` | `Scripting/AircraftScript.cs` | Base class: `OnLoad` (declare/resolve, before freeze), `OnStart`, `OnReset` (placed for a new flight: internal states back to a fresh aircraft's), `OnPlaced` (the placement is complete and its start state published: filters, avionics links and law integrators that follow measurements start from it, not from what the placement's settling left), `OnSimulate(dt)` (240 Hz, deterministic, no allocation), `OnFrame(dt)` (render rate, visual only). |
 | `IAircraftContext` | `Scripting/AircraftScript.cs` | What a script gets: `PackageId`, `Variables`, `DefineVar`, `GetVar`, `Log`. |
-| `VarRef` | `Scripting/AircraftScript.cs` | Resolved variable for scripts: `.Value`, `.AsBool`. |
+| `VarRef` | `Scripting/AircraftScript.cs` | Resolved variable for scripts: `.Value`, `.AsBool`, `.Reset()` (back to its declared initial value, for `OnReset`). |
 | `ExteriorLightSwitches`, `LightingPhase` | `Variables/ExteriorLightSwitches.cs` | Standard exterior-light switch names (`lights.*`) shared by input, start-up presets and packages, with per-phase defaults. |
 
 **Control blocks** (`Control/`, the equivalents of JSBSim's FCS components, for package scripts and future

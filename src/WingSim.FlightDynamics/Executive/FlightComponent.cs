@@ -125,6 +125,15 @@ public abstract class FlightComponent
     {
     }
 
+    /// <summary>
+    /// A new flight (JSBSim's <c>InitModel</c> on a reset): every internal dynamic state (lags, filters, separation, modal
+    /// states, spool, histories) back to what it was right after <see cref="Bind"/>, so a placed aircraft is bit for bit an
+    /// aircraft that was just created. Bus outputs are rewritten by the next step.
+    /// </summary>
+    public virtual void Reset()
+    {
+    }
+
     /// <summary>Spinning parts (fans, rotors) for gyroscopic coupling, body axes.</summary>
     public virtual Vec3d AngularMomentumBody => Vec3d.Zero;
 

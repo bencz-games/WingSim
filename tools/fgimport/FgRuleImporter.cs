@@ -441,6 +441,7 @@ public sealed class FgRuleImporter(ImportContext ctx, PropertyListReader? initia
             throw new UnsupportedException("comparison", "comparison without two or three children");
         var cmp = new FgCondition { Kind = kind };
         string? leftType = null;
+        PropertyEnumeration? leftEnum = null;
         for (int i = 0; i < kids.Count; i++)
         {
             var k = kids[i];
@@ -455,14 +456,28 @@ public sealed class FgRuleImporter(ImportContext ctx, PropertyListReader? initia
                     string path = k.Value.Trim();
                     operand = Expr.Variable(ctx.Var(path, RefRole.Read));
                     if (i == 0)
+                    {
                         leftType = DeclaredType(path);
+                        ctx.Enumerations.TryGetValue(WingSim.Systems.Naming.FgPropertyPath.Parse(path, false).Canonical, out leftEnum);
+                    }
                     break;
                 }
                 case "value":
                 {
                     string text = k.Value.Trim();
                     if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
-                        throw new UnsupportedException("comparison/string", $"comparison with the string '{text}'");
+                    {
+                        // A string: the code of the left property's enumeration (equality only, as strings compare).
+                        if (leftEnum is null)
+                            throw new UnsupportedException("comparison/string", $"comparison with the string '{text}'");
+                        if (kind is not ("eq" or "ne"))
+                            throw new UnsupportedException("comparison/string-order", $"ordering comparison with the string '{text}'");
+                        if (!leftEnum.Values.TryGetValue(text, out d))
+                            throw new InvalidDataException($"{ctx.File} {ctx.Where}: '{text}' is not in the enumeration of {leftEnum.Fg}.");
+                        ctx.CountConstruct("fg:enum-comparison");
+                        operand = Expr.Const(d);
+                        break;
+                    }
                     if (i == 0)
                         ctx.Issue("comparison/value-left", "comparison with a <value> on the left: FlightGear compares strings, numbers here");
                     operand = Expr.Const(d);

@@ -63,6 +63,9 @@ public sealed class ImportResult
     /// <summary>Graph writes onto properties the map computes from WingSim variables (an error).</summary>
     public List<PropertyUse> ConflictingWrites { get; } = [];
 
+    /// <summary>The map's renames (properties named apart from the mechanical rule).</summary>
+    public List<PropertyRename> Renames { get; } = [];
+
     /// <summary>Errors that make the import fail.</summary>
     public List<string> Errors { get; } = [];
 
@@ -111,6 +114,11 @@ public static class AircraftImporter
         var result = new ImportResult();
         var ctx = new ImportContext();
         result.Context = ctx;
+        foreach (var rename in map.Renames)
+            ctx.Renames[PropertyMapDocument.Canonical(rename.Fg)] = rename.Var;
+        result.Renames.AddRange(map.Renames);
+        foreach (var e in map.Enumerations)
+            ctx.Enumerations[PropertyMapDocument.Canonical(e.Fg)] = e;
 
         // The JSBSim systems, in the FDM file's order (FGFDMExec loads them in order into one FCS).
         var fdm = XDocument.Load(Path.Combine(aircraft, options.FdmFile)).Root ?? throw new InvalidDataException("Empty FDM file.");
@@ -252,7 +260,14 @@ public static class AircraftImporter
             if (written || !read)
                 continue;
             var pending = new PendingInput { Var = use.BusName, Source = Display(use.Path) };
-            if (constants.TryGetValue(canonical, out var constant))
+            if (ctx.Enumerations.TryGetValue(canonical, out var enumerated))
+            {
+                (pending.Writer, pending.Files) = scan.Classify(use.Path, props, CoreRoots);
+                pending.Initial = enumerated.Initial is { } s ? enumerated.Values[s] : 0;
+                if (pending.Files is { Count: 0 })
+                    pending.Files = null;
+            }
+            else if (constants.TryGetValue(canonical, out var constant))
             {
                 pending.Writer = "constant";
                 pending.Initial = constant.Value;
@@ -266,6 +281,29 @@ public static class AircraftImporter
             }
             iface.Pending.Add(pending);
         }
+        // Node types (FlightGear's -set.xml type="int"/"long"/"bool") of the variables the graph writes or mirrors: a write
+        // there converts as SGPropertyNode::setDoubleValue does.
+        var types = new List<VariableType>();
+        foreach (var use in ctx.Uses.Values)
+        {
+            bool graphWrites = use.Writers.Count > 0 || mapInputs.ContainsKey(use.Path.Canonical) && use.Readers.Count > 0;
+            if (graphWrites && props.Types.TryGetValue(use.Path.Canonical, out string? type))
+                types.Add(new VariableType { Var = use.BusName, Type = type, Source = Display(use.Path) });
+        }
+        types.Sort((a, b) => string.CompareOrdinal(a.Var, b.Var));
+        iface.Types = types.Count > 0 ? types : null;
+        var enumerations = new List<Enumeration>();
+        foreach (var (canonical, e) in ctx.Enumerations)
+        {
+            if (!ctx.Uses.TryGetValue(canonical, out var use))
+                continue;
+            var values = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (var kv in e.Values.OrderBy(kv => kv.Value))
+                values[kv.Key] = kv.Value;
+            enumerations.Add(new Enumeration { Var = use.BusName, Values = values, Source = Display(use.Path), Note = e.Note });
+        }
+        enumerations.Sort((a, b) => string.CompareOrdinal(a.Var, b.Var));
+        iface.Enumerations = enumerations.Count > 0 ? enumerations : null;
         iface.Inputs.Sort((a, b) => string.CompareOrdinal(a.Var, b.Var));
         iface.Exports.Sort((a, b) => string.CompareOrdinal(a.Var, b.Var));
         iface.Pending.Sort((a, b) => string.CompareOrdinal(a.Var, b.Var));
@@ -273,6 +311,18 @@ public static class AircraftImporter
         result.Pending.AddRange(iface.Pending);
         foreach (var w in result.ConflictingWrites)
             result.Errors.Add($"{Display(w.Path)} is computed from WingSim by the map but written by {string.Join(", ", w.Writers)}.");
+        // A graph write whose bus name is a WingSim variable the map knows (an input's or output's WingSim side) would
+        // overwrite WingSim's own producer: the property needs a rename. (Variables the map does not mention, such as the
+        // flight model's engines.N.state, are caught when the package loads: SystemGraph.Register.)
+        var wingSimNames = map.Inputs.Select(e => e.WingSim).Concat(map.Outputs.Select(e => e.WingSim)).ToHashSet(StringComparer.Ordinal);
+        var renamedTo = ctx.Renames.Values.ToHashSet(StringComparer.Ordinal);
+        foreach (var use in ctx.Uses.Values)
+        {
+            if (use.Writers.Count > 0 && wingSimNames.Contains(use.BusName))
+                result.Errors.Add($"{Display(use.Path)} is named {use.BusName}, a WingSim variable, and written by {string.Join(", ", use.Writers)}: rename it in the map.");
+            if (renamedTo.Contains(use.BusName) && !ctx.Renames.ContainsKey(use.Path.Canonical))
+                result.Errors.Add($"The rename to {use.BusName} collides with {Display(use.Path)}.");
+        }
         foreach (string collision in ctx.Namer.Collisions)
             result.Errors.Add($"Bus name collision: {collision}.");
     }

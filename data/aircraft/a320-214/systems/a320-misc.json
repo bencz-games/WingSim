@@ -25,7 +25,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["systems.electrical.bus.ac_ess ge 110",{"or":["gear.gear.2.wow eq 1","gear.gear.3.wow eq 1"]},{"or":["controls.cvr.gndctl eq 1","engines.1.state eq 3","engines.2.state eq 3"]}]}
+              "condition": {"and":["systems.electrical.bus.ac_ess ge 110",{"or":["gear.gear.2.wow eq 1","gear.gear.3.wow eq 1"]},{"or":["controls.cvr.gndctl eq 1","fg.engines.1.state eq 3","fg.engines.2.state eq 3"]}]}
             },
             {
               "value": 1,
@@ -469,7 +469,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["engines.1.state eq 3","engines.2.state eq 3"]}
+              "condition": {"and":["fg.engines.1.state eq 3","fg.engines.2.state eq 3"]}
             }
           ]
         }

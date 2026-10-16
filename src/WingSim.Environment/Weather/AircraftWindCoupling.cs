@@ -56,6 +56,15 @@ public sealed class AircraftWindCoupling
     /// <summary>Dryden parameters used in the last step.</summary>
     public TurbulenceParameters Parameters { get; private set; }
 
+    /// <summary>A new flight: the turbulence stream from its start, the F-factor filters cleared, no wind sampled yet.</summary>
+    public void Reset()
+    {
+        Turbulence.Reset();
+        WindShear.Reset();
+        SmoothWindNed = TurbulenceNed = TotalWindNed = GustRateNed = Vec3d.Zero;
+        Parameters = default;
+    }
+
     /// <summary>Advances the turbulence and the F-factor by one step.</summary>
     /// <param name="weather">Snapshot in force.</param>
     /// <param name="query">Position of the CG.</param>

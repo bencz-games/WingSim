@@ -24,12 +24,21 @@ public sealed partial class SystemGraph
         public readonly SideData Side = new();
         public string Context = "";
 
+        /// <summary>Variables the block being compiled reads (its outputs excluded), when recording.</summary>
+        public List<int>? Reads;
+
+        /// <summary>The block being compiled draws random numbers (never memoised).</summary>
+        public bool UsesRandom;
+
         public (int Index, double Sign) Resolve(string name)
         {
             bool negate = name.Length > 1 && name[0] == '-';
             string n = negate ? name[1..] : name;
             if (bus.TryResolve(n, out var h))
+            {
+                Reads?.Add(h.Index);
                 return (h.Index, negate ? -1.0 : 1.0);
+            }
             Missing.Add(n);
             return (0, 1.0);
         }
@@ -74,9 +83,12 @@ public sealed partial class SystemGraph
         public (int First, int Count) AddOutputs(BlockSpec b)
         {
             int first = Outs.Count;
+            var reads = Reads;
+            Reads = null;   // an output is not an input of its block
             if (b.Out is { } outs)
                 foreach (string o in outs)
                     Outs.Add(ResolveUnsigned(o));
+            Reads = reads;
             return (first, Outs.Count - first);
         }
 
@@ -148,6 +160,7 @@ public sealed partial class SystemGraph
             }
             if (e.Random is { } r)
             {
+                UsesRandom = true;
                 program.EmitRandom(r.Gaussian, r.A, r.B, r.Seed != 0 ? r.Seed : seed ^ (ulong)program.CodeLength * 0xD6E8_FEB8_6659_FD93UL);
                 return;
             }
@@ -522,6 +535,7 @@ public sealed partial class SystemGraph
     private void Compile(VariableBus bus)
     {
         var b = new Builder(bus, _program, _options.Seed);
+        var memo = new MemoBuilder();
         // Specials that JSBSim provides to its systems.
         _channelDtVar = bus.TryResolve(Naming.FgPropertyPath.ChannelDtVariable, out var h) ? h.Index : -1;
         _simTimeVar = bus.TryResolve(Naming.FgPropertyPath.SimTimeVariable, out h) ? h.Index : -1;
@@ -563,7 +577,19 @@ public sealed partial class SystemGraph
                 foreach (var block in ch.Blocks)
                 {
                     b.Context = $"{doc.Name}/{ch.Name}/{block.Name ?? block.Op}";
-                    b.Blocks.Add(rules ? CompileRule(b, block, chRun.Dt) : CompileJsbsim(b, block, chRun.Dt));
+                    b.Reads = [];
+                    b.UsesRandom = false;
+                    int stateBefore = b.State.Count;
+                    var compiled = rules ? CompileRule(b, block, chRun.Dt) : CompileJsbsim(b, block, chRun.Dt);
+                    var state = (First: stateBefore, Count: b.State.Count - stateBefore);
+                    if (b.UsesRandom)
+                        compiled.Memo = -1;
+                    else if (!rules)
+                        compiled.Memo = IsMemoisable(compiled) ? AddMemo(memo, b.Reads, JsbsimWrites(compiled, b), state) : -1;
+                    else
+                        compiled.Memo = IsMemoisableRule(compiled, b.Side.Rules[compiled.Aux]) ? AddMemo(memo, b.Reads, RuleWrites(compiled, b.Side.Rules[compiled.Aux]), state) : -1;
+                    b.Reads = null;
+                    b.Blocks.Add(compiled);
                 }
                 b.Channels.Add(chRun);
             }
@@ -573,6 +599,20 @@ public sealed partial class SystemGraph
         var inputs = new List<(int, int, double, double)>();
         foreach (var i in _interface.Inputs)
             inputs.Add((b.ResolveUnsigned(i.Var), b.ResolveUnsigned(i.WingSim), i.Scale, i.Offset));
+        if (_interface.Types is { Count: > 0 } types)
+        {
+            _types = new byte[bus.Count];
+            foreach (var t in types)
+            {
+                _types[b.ResolveUnsigned(t.Var)] = t.Type switch
+                {
+                    "int" => TypeInt,
+                    "long" => TypeLong,
+                    "bool" => TypeBool,
+                    _ => throw new InvalidDataException($"interface: type '{t.Type}' of {t.Var} is not int, long or bool."),
+                };
+            }
+        }
         var exports = new List<(int, int, double, double)>();
         foreach (var e in _interface.Exports)
             exports.Add((b.ResolveUnsigned(e.WingSim), b.ResolveUnsigned(e.Var), e.Scale, e.Offset));
@@ -605,5 +645,130 @@ public sealed partial class SystemGraph
         _rules = [.. b.Side.Rules];
         _inputs = [.. inputs];
         _exports = [.. exports];
+        _memoWriteFirst = [.. memo.WriteFirst];
+        _memoWriteCount = [.. memo.WriteCount];
+        _memoWrites = [.. memo.Writes];
+        _memoWriteBits = new long[_memoWrites.Length];
+        _memoStateFirst = [.. memo.StateFirst];
+        _memoStateCount = [.. memo.StateCount];
+        _memoStateSlot = [.. memo.StateSlot];
+        _memoStateBits = new long[memo.StateTotal];
+        _memoFixed = new bool[memo.First.Count];
+        _dirty = new bool[memo.First.Count];
+        BuildReaders(bus, b, memo);
+    }
+
+    /// <summary>
+    /// The readers of every variable (for the marks of <see cref="Store"/>) and the watch list: the variables memoised
+    /// blocks read that no block of the graph writes (written by the physics, the scripts, the cockpit, the interface's
+    /// exports), compared once per step.
+    /// </summary>
+    private void BuildReaders(VariableBus bus, Builder b, MemoBuilder memo)
+    {
+        var lists = new List<int>[bus.Count];
+        for (int m = 0; m < memo.First.Count; m++)
+        {
+            for (int k = memo.First[m]; k < memo.First[m] + memo.Count[m]; k++)
+                (lists[memo.Vars[k]] ??= []).Add(m);
+        }
+        _readersFirst = new int[bus.Count + 1];
+        var readers = new List<int>();
+        for (int v = 0; v < bus.Count; v++)
+        {
+            _readersFirst[v] = readers.Count;
+            if (lists[v] is { } l)
+                readers.AddRange(l);
+        }
+        _readersFirst[bus.Count] = readers.Count;
+        _readers = [.. readers];
+
+        var written = new HashSet<int>(b.Outs);
+        foreach (var block in b.Blocks)
+        {
+            if (block.Kind == BlockKind.Sensor && block.A2 >= 0)
+                written.Add(block.A2);
+        }
+        foreach (var d in b.Side.Distributors)
+            foreach (int[] targets in d.Targets)
+                written.UnionWith(targets);
+        foreach (var r in b.Side.Rules)
+        {
+            written.UnionWith(r.Outputs);
+            written.UnionWith(r.DigitalVars);
+        }
+        foreach (var (target, _, _, _) in _inputs)
+            written.Add(target);   // the interface's inputs are applied through Store
+        foreach (int special in new[] { _channelDtVar, _simTimeVar, _simDtVar })
+        {
+            if (special >= 0)
+                written.Add(special);
+        }
+        _watch = [.. Enumerable.Range(0, bus.Count).Where(v => lists[v] is not null && !written.Contains(v))];
+        _watchBits = new long[_watch.Length];
+    }
+
+    private sealed class MemoBuilder
+    {
+        public readonly List<int> First = [];
+        public readonly List<int> Count = [];
+        public readonly List<int> Vars = [];
+        public readonly List<int> WriteFirst = [];
+        public readonly List<int> WriteCount = [];
+        public readonly List<int> Writes = [];
+        public readonly List<int> StateFirst = [];
+        public readonly List<int> StateCount = [];
+        public readonly List<int> StateSlot = [];
+        public int StateTotal;
+    }
+
+    /// <summary>
+    /// A FlightGear rule that is a pure function of what it reads: a gain or reciprocal filter (no filter state) or a
+    /// logic element (no flip-flop), without the feedback a disabled analog component writes into its input.
+    /// </summary>
+    private static bool IsMemoisableRule(in Block block, FgRuleData data) => block.Rng < 0 && data.Interval == 0 && data.Buffer.Length == 0
+        && !(data.FeedbackIfDisabled && (data.EnableCondition >= 0 || data.EnableVar >= 0));
+
+    private static int[] RuleWrites(in Block block, FgRuleData data) =>
+        block.Kind == BlockKind.FgLogic ? data.DigitalVars : data.Outputs;
+
+    /// <summary>
+    /// A JSBSim component whose output is a pure function of the variables it reads, with no state, delay, noise or
+    /// integration: FGSwitch without a delay, FGFCSFunction, FGGain, FGSummer, FGDeadBand, FGAngles, FGWaypoint.
+    /// </summary>
+    private static bool IsMemoisable(in Block block) => block.OutCount > 0 && block.Delay == 0 && block.Rng < 0 && block.Kind is
+        BlockKind.Switch or BlockKind.Function or BlockKind.PureGain or BlockKind.ScheduledGain or BlockKind.AeroScale or BlockKind.Summer
+        or BlockKind.Deadband or BlockKind.Angle or BlockKind.WaypointHeading or BlockKind.WaypointDistance
+        or BlockKind.Lag or BlockKind.LeadLag or BlockKind.Washout or BlockKind.SecondOrder or BlockKind.Pid or BlockKind.Actuator
+        or BlockKind.Kinematic or BlockKind.LinearActuator or BlockKind.Sensor;
+
+    /// <summary>What a JSBSim component writes: its outputs and, for a sensor, its quantisation count.</summary>
+    private static int[] JsbsimWrites(in Block block, Builder b)
+    {
+        var writes = new List<int>();
+        for (int o = block.Out; o < block.Out + block.OutCount; o++)
+            writes.Add(b.Outs[o]);
+        if (block.Kind == BlockKind.Sensor && block.A2 >= 0)
+            writes.Add(block.A2);
+        return [.. writes];
+    }
+
+    private static int AddMemo(MemoBuilder memo, List<int> reads, IEnumerable<int> writes, (int First, int Count) state)
+    {
+        var written = writes.Distinct().ToList();
+        if (written.Count == 0)
+            return -1;
+        memo.StateFirst.Add(memo.StateTotal);
+        memo.StateCount.Add(state.Count);
+        memo.StateSlot.Add(state.First);
+        memo.StateTotal += state.Count;
+        memo.First.Add(memo.Vars.Count);
+        int before = memo.Vars.Count;
+        foreach (int v in reads.Distinct())
+            memo.Vars.Add(v);
+        memo.Count.Add(memo.Vars.Count - before);
+        memo.WriteFirst.Add(memo.Writes.Count);
+        memo.Writes.AddRange(written);
+        memo.WriteCount.Add(written.Count);
+        return memo.First.Count - 1;
     }
 }

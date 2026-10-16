@@ -17,6 +17,48 @@ public sealed class SystemGraphTests
     private static string System(string channel, string execrate = "") =>
         $"<system name=\"t\"><channel name=\"c\"{execrate}>{channel}</channel></system>";
 
+    /// <summary>
+    /// FECHA 2.2: a write into a variable whose source node is an int, a long or a bool converts as SimGear's
+    /// <c>SGPropertyNode::setDoubleValue</c> does (props.cxx: <c>set_int(int(value))</c>, <c>set_long(long(value))</c>,
+    /// <c>set_bool(value != 0)</c>): C++'s conversion truncates toward zero; a double node keeps the value.
+    /// </summary>
+    [Theory]
+    [InlineData(2.7, 2, 2, 1, 2.7)]
+    [InlineData(-2.7, -2, -2, 1, -2.7)]
+    [InlineData(0.3, 0, 0, 1, 0.3)]
+    [InlineData(0.0, 0, 0, 0, 0.0)]
+    [InlineData(1e10 + 0.5, int.MaxValue, 10000000000, 1, 1e10 + 0.5)]
+    public void WritesIntoTypedNodesConvertAsSimGear(double input, double asInt, double asLong, double asBool, double asDouble)
+    {
+        var doc = SystemJson.ParseDocument("""
+            { "schema": "wingsim.systems/1", "name": "t", "kind": "jsbsim", "baseRateHz": 120,
+              "channels": [ { "name": "c", "blocks": [
+                { "op": "fcs_function", "name": "i", "out": ["t.int"], "function": ["product", "t.in", 1] },
+                { "op": "fcs_function", "name": "l", "out": ["t.long"], "function": ["product", "t.in", -1] },
+                { "op": "fcs_function", "name": "b", "out": ["t.bool"], "function": ["product", "t.in", 1] },
+                { "op": "fcs_function", "name": "d", "out": ["t.double"], "function": ["product", "t.in", 1] }
+              ] } ] }
+            """);
+        var iface = new SystemInterfaceDocument
+        {
+            Pending = [new PendingInput { Var = "t.in", Writer = "test" }],
+            Types = [new VariableType { Var = "t.int", Type = "int" }, new VariableType { Var = "t.long", Type = "long" }, new VariableType { Var = "t.bool", Type = "bool" }],
+        };
+        var graph = new SystemGraph([doc], iface);
+        var bus = new VariableBus();
+        graph.Register(bus);
+        graph.Bind();
+        bus.Freeze();
+        bus["t.in"] = input;
+        graph.Initialize();
+        graph.Step(1.0 / 240);
+        graph.Step(1.0 / 240);
+        Assert.Equal(asInt, bus["t.int"]);
+        Assert.Equal(-asLong, bus["t.long"]);   // the long node gets −input
+        Assert.Equal(asBool, bus["t.bool"]);
+        Assert.Equal(asDouble, bus["t.double"]);
+    }
+
     [Fact]
     public void LagFilterIsJsbsimsTustinLagStartingFromThePreviousInput()
     {

@@ -485,7 +485,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["ecam.warning_phase eq 1",{"and":["controls.pneumatics.switches.bleed_1 eq 0","ecam.warnings.logic.engine_1_prv_valve_falling_pulse eq 0"]},{"and":["engines.1.state eq 3",{"and":["ecam.warnings.logic.apu_bleed_sw_pulse eq 1","controls.pneumatics.switches.apu eq 1"]}]}]}
+              "condition": {"or":["ecam.warning_phase eq 1",{"and":["controls.pneumatics.switches.bleed_1 eq 0","ecam.warnings.logic.engine_1_prv_valve_falling_pulse eq 0"]},{"and":["fg.engines.1.state eq 3",{"and":["ecam.warnings.logic.apu_bleed_sw_pulse eq 1","controls.pneumatics.switches.apu eq 1"]}]}]}
             }
           ]
         },
@@ -497,7 +497,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["ecam.warning_phase eq 1",{"and":["controls.pneumatics.switches.bleed_2 eq 0","ecam.warnings.logic.engine_2_prv_valve_falling_pulse eq 0"]},{"and":["engines.2.state eq 3",{"and":["ecam.warnings.logic.apu_bleed_sw_pulse eq 1","controls.pneumatics.switches.apu eq 1"]}]}]}
+              "condition": {"or":["ecam.warning_phase eq 1",{"and":["controls.pneumatics.switches.bleed_2 eq 0","ecam.warnings.logic.engine_2_prv_valve_falling_pulse eq 0"]},{"and":["fg.engines.2.state eq 3",{"and":["ecam.warnings.logic.apu_bleed_sw_pulse eq 1","controls.pneumatics.switches.apu eq 1"]}]}]}
             }
           ]
         },
@@ -509,7 +509,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["ecam.warnings.logic.prv_1_not_shut_apu_flipflop_output eq 1",{"and":["engines.1.state ne 3","systems.pneumatics.valves.engine_1_prv_valve_disag eq 1"]},{"and":["systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.valves.engine_1_prv_valve_disag eq 1"]}]}
+              "condition": {"or":["ecam.warnings.logic.prv_1_not_shut_apu_flipflop_output eq 1",{"and":["fg.engines.1.state ne 3","systems.pneumatics.valves.engine_1_prv_valve_disag eq 1"]},{"and":["systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.valves.engine_1_prv_valve_disag eq 1"]}]}
             }
           ]
         },
@@ -521,7 +521,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["ecam.warnings.logic.prv_2_not_shut_apu_flipflop_output eq 1",{"and":["engines.2.state ne 3","systems.pneumatics.valves.engine_2_prv_valve_disag eq 1"]},{"and":["systems.pneumatics.valves.starter_valve_2 ne 0","systems.pneumatics.valves.engine_2_prv_valve_disag eq 1"]}]}
+              "condition": {"or":["ecam.warnings.logic.prv_2_not_shut_apu_flipflop_output eq 1",{"and":["fg.engines.2.state ne 3","systems.pneumatics.valves.engine_2_prv_valve_disag eq 1"]},{"and":["systems.pneumatics.valves.starter_valve_2 ne 0","systems.pneumatics.valves.engine_2_prv_valve_disag eq 1"]}]}
             }
           ]
         },
@@ -581,7 +581,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["engines.1.state ne 3","controls.pneumatics.switches.bleed_1 eq 0","systems.pneumatics.valves.engine_1_prv_valve_autoclose_cmd eq 1"]}
+              "condition": {"or":["fg.engines.1.state ne 3","controls.pneumatics.switches.bleed_1 eq 0","systems.pneumatics.valves.engine_1_prv_valve_autoclose_cmd eq 1"]}
             }
           ]
         },
@@ -593,7 +593,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["engines.2.state ne 3","controls.pneumatics.switches.bleed_2 eq 0","systems.pneumatics.valves.engine_2_prv_valve_autoclose_cmd eq 1"]}
+              "condition": {"or":["fg.engines.2.state ne 3","controls.pneumatics.switches.bleed_2 eq 0","systems.pneumatics.valves.engine_2_prv_valve_autoclose_cmd eq 1"]}
             }
           ]
         },
@@ -1347,7 +1347,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.valves.starter_valve_2 ne 0","controls.ignition.start_sw eq 2","engines.1.state eq 1","engines.1.state eq 2","engines.2.state eq 1","engines.2.state eq 2"]}
+              "condition": {"or":["systems.pneumatics.valves.starter_valve_1 ne 0","systems.pneumatics.valves.starter_valve_2 ne 0","controls.ignition.start_sw eq 2","fg.engines.1.state eq 1","fg.engines.1.state eq 2","fg.engines.2.state eq 1","fg.engines.2.state eq 2"]}
             }
           ]
         },
@@ -2153,7 +2153,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["ecam.warning_phase ne 6","engines.1.state eq 3"]}
+              "condition": {"and":["ecam.warning_phase ne 6","fg.engines.1.state eq 3"]}
             }
           ]
         },
@@ -2173,7 +2173,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["ecam.warning_phase ne 6","engines.2.state eq 3"]}
+              "condition": {"and":["ecam.warning_phase ne 6","fg.engines.2.state eq 3"]}
             }
           ]
         },
@@ -3671,7 +3671,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"and":["controls.gear.lever eq 1",{"or":["ecam.warning_phase eq 6","ecam.warning_phase eq 7"]}]}
+              "condition": {"and":["fg.controls.gear.lever eq 1",{"or":["ecam.warning_phase eq 6","ecam.warning_phase eq 7"]}]}
             }
           ]
         },
@@ -4319,7 +4319,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["it_autoflight.input.alt_is_changing eq 1","it_autoflight.output.lat eq 4","it_autoflight.output.vert eq 2","it_autoflight.output.vert eq 6",{"or":[{"and":["gear.gear.2.position_norm ge 0.99","gear.gear.3.position_norm ge 0.99"]},{"and":["controls.gear.lever eq 1","fdm.fcs.slat_pos_deg ge 4"]}]}]}
+              "condition": {"or":["it_autoflight.input.alt_is_changing eq 1","it_autoflight.output.lat eq 4","it_autoflight.output.vert eq 2","it_autoflight.output.vert eq 6",{"or":[{"and":["gear.gear.2.position_norm ge 0.99","gear.gear.3.position_norm ge 0.99"]},{"and":["fg.controls.gear.lever eq 1","fdm.fcs.slat_pos_deg ge 4"]}]}]}
             }
           ]
         },

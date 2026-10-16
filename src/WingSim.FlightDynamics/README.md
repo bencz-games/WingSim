@@ -29,8 +29,8 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `FlightDynamicsModel` | The executive (JSBSim `FGFDMExec` for one aircraft); implements `Physics.IForceModel`; applies the wind in `ComputeLoads`. |
-| `FlightComponent` | Base of every component: `Bind` → `PreStep` → `AddLoads` ×4 → `PostStep`; `AngularMomentumBody`, `FuelFlow`, `Repair`. |
+| `FlightDynamicsModel` | The executive (JSBSim `FGFDMExec` for one aircraft); implements `Physics.IForceModel`; applies the wind in `ComputeLoads`; `Reset` starts a new flight bit for bit (every component's `Reset`, the components' bus outputs back to their registered values, the wind coupling, the mass model's rebuild point; JSBSim `FGFDMExec::ResetToInitialConditions`). |
+| `FlightComponent` | Base of every component: `Bind` → `PreStep` → `AddLoads` ×4 → `PostStep`; `AngularMomentumBody`, `FuelFlow`, `Repair`, `Reset` (every piece of dynamic state back to what `Bind` left: spools, lags, filters, strut and tyre state, beam modes, sensor biases and noise generators). |
 | `StepContext`, `LoadContext` | Per-step constants (and, for the sensors, the `SensorFrame` and the `IRadioEnvironment`) (air, wind NED, CG, mass, inverse inertia, ground, TAS, `AirData`; `AltitudeMsl` = ellipsoidal height − `GeoidUndulation` from the ground, the height the air is sampled at) and the per-stage view (air velocity, aero body rates, `FromCg`, `AirVelocityAt`). |
 | `ComponentRegistry` | `"type"` → factory. Seventeen built-in types: `aero.surface`, `aero.body`, `propulsion.turbofan`, `propulsion.propeller`, `propulsion.turboshaft`, `propulsion.piston`, `gear.strut`, `contact.points`, `structure.beam` and the sensors `sensor.pitot_static`, `sensor.aoa_vane`, `sensor.tat_probe`, `sensor.inertial_unit`, `sensor.radio_altimeter`, `sensor.standby_compass`, `sensor.magnetometer`, `sensor.nav_receiver`. |
 | `FlightModelDocument` (+ `ReferenceGeometry`, `MassDefinition`, `MeanAerodynamicChordDefinition`, `PointMassDefinition`, `TankDefinition`, `WeightLimitsDefinition`, `CgEnvelopeDefinition`, `FuelImbalanceDefinition`) | The `flight_model.json` schema (source-generated `FlightModelJsonContext`); `mass.mac` (the load sheet's LEMAC and MAC) makes `MassModel` publish `mass.cg_pct_mac`; `mass.limits`, `cgEnvelope`, `fillOrder` and `imbalance` are the package's load sheet. |
@@ -50,7 +50,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers, ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction; `aero.<surface>.buffet` = separated share × q·S/W (`BuffetIntensity`, zero at rest). |
+| `AeroSurfaceComponent` (+ `AeroSurfaceDefinition`, `SectionDefinition`, `DeviceDefinition`, `DownwashDefinition`, …) | Lifting surface split into strips: local velocity (rotation, wind, downwash, body sidewash, slipstream), 360° polars, flaps/slats/spoilers (a device's own profile drag by its published position, `DeviceDefinition.ProfileDrag`), ground effect, Mach, Goman–Khrabrov stall with hysteresis, lifting-line antisymmetric correction; `aero.<surface>.buffet` = separated share × q·S/W (`BuffetIntensity`, zero at rest). |
 | `AirfoilModel` (+ `AirfoilDefinition`, `SectionCoefficients`, `DeviceState`) | Section Cl/Cd/Cm with devices, compressibility, stall and separation. |
 | `AeroBodyComponent` | Fuselage and nacelles: axial drag, crossflow drag, Munk moment, normal force. |
 
@@ -58,7 +58,7 @@ is in `WingSim.Simulation/AircraftEntity.Step`. (Until 2026-10-13 this project w
 
 | Type | Role |
 |---|---|
-| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition`, `TurbofanLeverDetentsDefinition` | N1/N2 spool, start/windmill/relight state machine, EEC flat rating (TO/CLB/CON/GA, assumed temperature, derate), Airbus thrust lever detents (CL, FLX/MCT, TOGA: the detent selects the rating, FLX latched from the take-off), EGT, fuel flow with part-power TSFC, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss. |
+| `TurbofanComponent`, `TurbofanDefinition`, `TurbofanRatingDefinition`, `TurbofanLeverDetentsDefinition` | N1/N2 spool, start/windmill/relight state machine, corrected thrust law F/δ = f(N1c/`ThrustCorrectedN1`, M) with a Mach-dependent exponent (net thrust at cruise), EEC flat rating (TO/CLB/CON/GA, each by a linear rise or a table of corrected N1 by pressure altitude, assumed temperature, derate), Airbus thrust lever detents (CL, FLX/MCT, TOGA: the detent selects the rating, FLX latched from the take-off), EGT, fuel flow with part-power TSFC, reverser, fuel shutoff valve (fire switch). Thrust applied at the engine's position along its line; the spool's reaction torque −dh/dt on the mount. Failures flame-out, seizure, fire, partial power loss. |
 | `PropellerComponent`, `PropellerDefinition`, `PropellerPerformance`, `PropellerShaft`, `ActuatorDiscWake` (`ISlipstreamSource`) | BEMT propeller: governor, beta/reverse, feather, P-factor and normal force, torque reaction, gyroscopic coupling, slipstream on the strips. |
 | `TurboshaftComponent`, `TurboshaftDefinition` | Single-shaft turboprop (T56). |
 | `PistonComponent`, `PistonDefinition` | Supercharged piston engine (R-4360). |

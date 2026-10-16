@@ -146,6 +146,9 @@ public sealed class AircraftEntity : IDisposable
     {
         _placing = true;
         Failures.Reset();
+        // The flight model first: the systems graph's initial-condition pass and the scripts' resets read the components'
+        // outputs, which must be a new aircraft's (FECHA 1.6).
+        FlightModel.Reset();
         Instance.Reset();
     }
 

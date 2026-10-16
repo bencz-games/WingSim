@@ -158,6 +158,16 @@ public sealed class DeviceDefinition
     /// attitude (A320: 0.45 on deflections of 3.5–12°).
     /// </summary>
     public double ClMaxRatio { get; set; } = 0.6;
+
+    /// <summary>
+    /// Section profile-drag increment of the device versus its position on the bus (the published or commanded value:
+    /// flap or slat degrees): [[position, Δcd], …], free-stream based on the strip's (unextended) chord. Replaces the
+    /// built-in trailing-edge estimate (0.9·(c_f/c)^1.38·sin²δ of the equivalent deflection, Young/Torenbeek) and gives a
+    /// leading-edge device its own drag (the estimate has none): with an equivalent-deflection
+    /// <see cref="DeflectionSchedule"/> the estimate sees a few degrees where the real flap is at 10–35°, so the drag of
+    /// each configuration is calibrated on its own (A320: the take-off charts and second-segment climb of the AC).
+    /// </summary>
+    public List<double[]>? ProfileDrag { get; set; }
 }
 
 public sealed class DownwashDefinition
@@ -211,6 +221,9 @@ public sealed class AeroSurfaceComponent : FlightComponent
     private readonly List<(DeviceDefinition Def, VarHandle Left, VarHandle Right)> _devices = [];
     private LookupTable1D?[] _fowlerSchedules = [], _deflectionSchedules = [];
     private double[] _deviceLeft = [], _deviceRight = [], _deviceLag = [], _deviceEffectiveness = [];
+    // The devices' bus positions (published units), lagged like the values above: the abscissa of their profile drag.
+    private double[] _positionLeft = [], _positionRight = [];
+    private LookupTable1D?[] _profileDrag = [];
     private LookupTable1D? _clMaxMach;
 
     private double _areaTotal, _spanTotal, _aspectRatio, _geometricAspectRatio, _tanSqHalfChordSweep, _sweepSlopeFactor;
@@ -284,6 +297,7 @@ public sealed class AeroSurfaceComponent : FlightComponent
             ReadDeviceTargets(i, out double left, out double right);
             _deviceLeft[i] = left;
             _deviceRight[i] = right;
+            ReadDevicePositions(i, out _positionLeft[i], out _positionRight[i]);
         }
         if (!_alphaRecorded)
             return;
@@ -297,6 +311,27 @@ public sealed class AeroSurfaceComponent : FlightComponent
             _alphaPrev[s] = _alphaRec[s];
         }
         _alphaPrevValid = true;
+    }
+
+    /// <inheritdoc/>
+    public override void Reset()
+    {
+        Array.Clear(_deviceLeft);
+        Array.Clear(_deviceRight);
+        Array.Clear(_positionLeft);
+        Array.Clear(_positionRight);
+        _epsilon = _epsilonTarget = _downwashLag = 0;
+        Array.Clear(_sep);
+        Array.Clear(_sepTarget);
+        Array.Clear(_alphaRec);
+        Array.Clear(_alphaPrev);
+        Array.Clear(_alphaStall);
+        Array.Clear(_alphaStallNeg);
+        Array.Clear(_stripNormalForce);
+        _alphaRecorded = _alphaPrevValid = false;
+        _lift = _liftLeft = _liftRight = _cl = _stalledFraction = _separationMean = _qFree = 0;
+        _finiteSlope = AirfoilModel.SweptWingSlope(_def.Airfoil.LiftSlope, _aspectRatio, _tanSqHalfChordSweep) / _sweepSlopeFactor;
+        _inducedFactor = 0;
     }
 
     internal void ResolveDownwashSource(IEnumerable<FlightComponent> components)
@@ -322,6 +357,11 @@ public sealed class AeroSurfaceComponent : FlightComponent
         }
         _deviceLeft = new double[_devices.Count];
         _deviceRight = new double[_devices.Count];
+        _positionLeft = new double[_devices.Count];
+        _positionRight = new double[_devices.Count];
+        _profileDrag = _devices.Select(d => d.Def.ProfileDrag is { Count: >= 2 } pd
+            ? new LookupTable1D(pd.Select(k => k[0]).ToArray(), pd.Select(k => k[1]).ToArray())
+            : null).ToArray();
         _deviceEffectiveness = _devices.Select(d => d.Def.Effectiveness).ToArray();
         _deviceLag = _devices.Select(d => d.Def.TimeConstant ?? (d.Def.Kind == "spoiler" ? DefaultSpoilerTimeConstant : 0)).ToArray();
         _fowlerSchedules = _devices.Select(d => d.Def.FowlerSchedule is { Count: >= 2 } fs
@@ -358,6 +398,14 @@ public sealed class AeroSurfaceComponent : FlightComponent
         left = l.IsValid ? _bus[l] * scale : right;
     }
 
+    /// <summary>The device's position on the bus (its published unit: flap or slat degrees, lever units), both sides.</summary>
+    private void ReadDevicePositions(int i, out double left, out double right)
+    {
+        var (_, l, r) = _devices[i];
+        right = _bus[r];
+        left = l.IsValid ? _bus[l] : right;
+    }
+
     public override void PreStep(StepContext env, in RigidBodyState state)
     {
         double dt = env.Dt;
@@ -366,6 +414,12 @@ public sealed class AeroSurfaceComponent : FlightComponent
             ReadDeviceTargets(i, out double left, out double right);
             _deviceRight[i] = MathUtil.FirstOrderLag(_deviceRight[i], right, _deviceLag[i], dt);
             _deviceLeft[i] = MathUtil.FirstOrderLag(_deviceLeft[i], left, _deviceLag[i], dt);
+            if (_profileDrag[i] is not null)
+            {
+                ReadDevicePositions(i, out double positionLeft, out double positionRight);
+                _positionRight[i] = MathUtil.FirstOrderLag(_positionRight[i], positionRight, _deviceLag[i], dt);
+                _positionLeft[i] = MathUtil.FirstOrderLag(_positionLeft[i], positionLeft, _deviceLag[i], dt);
+            }
         }
 
         // Ground effect (Wieselsberger/McCormick): reduces induced drag and raises the lift slope.
@@ -580,6 +634,8 @@ public sealed class AeroSurfaceComponent : FlightComponent
 
     private double DeviceValue(int device, int strip) => _left[strip] ? _deviceLeft[device] : _deviceRight[device];
 
+    private double DevicePosition(int device, int strip) => _left[strip] ? _positionLeft[device] : _positionRight[device];
+
     private DeviceState DevicesFor(int i)
     {
         var s = new DeviceState { FlapChordFraction = 0.25, FlapEffectiveness = 1, SpoilerEffectiveness = 1, FlapClMaxRatio = 0.6 };
@@ -592,6 +648,11 @@ public sealed class AeroSurfaceComponent : FlightComponent
                 : delta;
             s.FlapChordFraction = d.ChordFraction;
             s.FlapClMaxRatio = d.ClMaxRatio;
+            if (_profileDrag[_teDevice[i]] is { } drag)
+            {
+                s.HasFlapProfileDrag = true;
+                s.FlapProfileDrag = drag.Evaluate(DevicePosition(_teDevice[i], i));
+            }
             // A trailing-edge control works through its hinge line: ΔCL ∝ τ·δ·cosΛ_HL (DATCOM 6.1.4.1), while
             // the strip applies its quarter-chord sweep; correct by the ratio.
             s.FlapEffectiveness = _deviceEffectiveness[_teDevice[i]] * _hingeRatio[i];
@@ -613,6 +674,8 @@ public sealed class AeroSurfaceComponent : FlightComponent
         {
             s.LeadingEdge = Math.Clamp(DeviceValue(_leDevice[i], i), 0, 1);
             s.LeadingEdgeClMax = _devices[_leDevice[i]].Def.ClMax;
+            if (_profileDrag[_leDevice[i]] is { } drag)
+                s.LeadingEdgeProfileDrag = drag.Evaluate(DevicePosition(_leDevice[i], i));
         }
         return s;
     }

@@ -207,7 +207,7 @@
           "tests": [
             {
               "value": 1,
-              "condition": {"or":["engines.1.state eq 3","engines.2.state eq 3"]}
+              "condition": {"or":["fg.engines.1.state eq 3","fg.engines.2.state eq 3"]}
             }
           ]
         },

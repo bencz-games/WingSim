@@ -35,6 +35,14 @@ public sealed class AirDataPublisher
     /// </summary>
     public double AlphaValidMinimumCasKt { get; set; } = 60;
 
+    /// <summary>A new flight: no previous step for the α̇/β̇ derivatives.</summary>
+    public void Reset()
+    {
+        _previousAlpha = _previousBeta = 0;
+        _previousAirDataValid = false;
+        _rateAtStepStart = Vec3d.Zero;
+    }
+
     /// <summary>Registers the standard outputs and the altimeter setting input.</summary>
     public void Bind(VariableBus bus)
     {

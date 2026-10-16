@@ -159,6 +159,22 @@
         },
         {
           "op": "fg_filter",
+          "name": "Speed By Pitch Rate Command",
+          "out": ["it_autoflight.internal.flch_rate_cmd_raw"],
+          "type": "gain",
+          "inputs": [{"condition":{"eq":["it_autoflight.text.vert",1]},"expression":["product",["difference","it_autoflight.settings.toga_spd","it_autoflight.internal.kts_asi_lag"],0.1]},{"condition":{"eq":["it_autoflight.input.kts_mach",1]},"expression":["product",["difference",["max",["min","it_autoflight.input.mach","fmgc.internal.vmax_mach"],"fmgc.internal.vls_mach"],"it_autoflight.internal.mach_asi_lag"],100]},{"expression":["product",["difference",["max",["min","it_autoflight.input.kts","fmgc.internal.vmax"],"fmgc.internal.vls"],"it_autoflight.internal.kts_asi_lag"],0.1]}
+          ],
+          "min": [{"condition":{"eq":[["integer","it_autoflight.output.vert"],["integer",7]]},"value":-0.8},-1.2
+          ],
+          "max": [1.2
+          ],
+          "params": {
+            "gain": [1
+            ]
+          }
+        },
+        {
+          "op": "fg_filter",
           "name": "Speed By Pitch Rate Command Filter",
           "out": ["it_autoflight.internal.flch_rate_cmd"],
           "type": "noise-spike",

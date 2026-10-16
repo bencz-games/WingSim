@@ -72,10 +72,27 @@ public sealed class TurbofanDefinition
     // ---------------------------------------------------------------- Thrust and fuel
 
     /// <summary>
-    /// Thrust fraction f(n) = n^ThrustExponent + IdleThrustTerm·n·(1−n). Without a <see cref="Rating"/> n = N1/100;
-    /// with one, n is the corrected fan speed N1/√θ_t2 / 100.
+    /// Thrust fraction f(n) = n^k + IdleThrustTerm·n·(1−n), k = ThrustExponent + <see cref="ThrustExponentMach"/>·M². Without
+    /// a <see cref="Rating"/> n = N1/100; with one, n is the corrected fan speed N1/√θ_t2 over
+    /// <see cref="ThrustCorrectedN1"/>.
     /// </summary>
     public double ThrustExponent { get; set; } = 3.0;
+
+    /// <summary>
+    /// Growth of the thrust exponent with Mach (k = ThrustExponent + ThrustExponentMach·M²). At cruise Mach the net thrust
+    /// of a high-bypass fan is the difference of the gross thrust and the ram drag of its airflow, both growing with the fan
+    /// speed: the difference grows several times faster than either, so a 1 % change of N1 moves the net thrust by ≈ 5 %
+    /// there against ≈ 3 % at take-off (Walsh &amp; Fletcher, <i>Gas Turbine Performance</i>, §7.2, net thrust =
+    /// gross − ram drag). 0 (default): the exponent does not change with Mach.
+    /// </summary>
+    public double ThrustExponentMach { get; set; }
+
+    /// <summary>
+    /// Corrected N1 (%) at which the engine makes <see cref="RatedThrust"/> at sea level, static (f(1) = 1). 100 (default)
+    /// makes the 100 % speed the rated thrust; a fan whose take-off rating sits below its 100 % speed (the CFM56-5B4: ≈ 89 %
+    /// N1 at sea level, 15 °C) gives its own value, so the N1 the cockpit shows is the engine's.
+    /// </summary>
+    public double ThrustCorrectedN1 { get; set; } = 100;
 
     /// <summary>Keeps idle thrust realistic (≈3 % of rated at ground idle) without inflating mid-range thrust.</summary>
     public double IdleThrustTerm { get; set; } = 0.11;
@@ -87,6 +104,9 @@ public sealed class TurbofanDefinition
     public double DensityExponent { get; set; } = 1.0;
     public double MachLinear { get; set; } = 0.75;
     public double MachQuadratic { get; set; } = 0.55;
+
+    /// <summary>Cubic term of the Mach lapse, subtracted: (1 − MachLinear·M + MachQuadratic·M² − MachCubic·M³). 0 by default.</summary>
+    public double MachCubic { get; set; }
 
     /// <summary>TSFC = (Base + Mach·M)·√θ, in lb/(lbf·h).</summary>
     public double TsfcBase { get; set; } = 0.35;
@@ -268,6 +288,18 @@ public sealed class TurbofanRatingDefinition
 
     /// <summary>Rise of every rated corrected N1 with pressure altitude, % per 1 000 ft (sets the take-off thrust lapse with δ).</summary>
     public double CorrectedN1PerKft { get; set; } = 0.25;
+
+    /// <summary>
+    /// The take-off rating's corrected N1 (%) by pressure altitude (ft), [[ft, %], …], as the EEC schedules it; replaces
+    /// <see cref="TakeoffCorrectedN1"/> + <see cref="CorrectedN1PerKft"/> for this rating. Null: the linear rise.
+    /// </summary>
+    public List<double[]>? TakeoffCorrectedN1Altitude { get; set; }
+
+    /// <summary>The maximum continuous rating's corrected N1 by pressure altitude, as <see cref="TakeoffCorrectedN1Altitude"/>.</summary>
+    public List<double[]>? ContinuousCorrectedN1Altitude { get; set; }
+
+    /// <summary>The maximum climb rating's corrected N1 by pressure altitude, as <see cref="TakeoffCorrectedN1Altitude"/>.</summary>
+    public List<double[]>? ClimbCorrectedN1Altitude { get; set; }
 
     /// <summary>Corrected fan speed limit, % (aerodynamic limit of the fan at cold, high conditions).</summary>
     public double MaxCorrectedN1 { get; set; } = 103;

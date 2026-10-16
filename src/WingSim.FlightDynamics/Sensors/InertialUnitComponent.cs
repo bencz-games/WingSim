@@ -279,7 +279,9 @@ public sealed class InertialUnitComponent : SensorComponent
         }
 
         var lever = _position - frame.Cg;
-        InertialMath.TrueIncrements(frame.PreviousState, frame.State, frame.Time - dt, dt, lever, out var dth, out var dv);
+        // The increments do not depend on the inertial frame's epoch: the frame that coincides with ECEF at the step's
+        // start (t0 = 0) keeps them independent of the session clock (a placed aircraft repeats a new one bit for bit).
+        InertialMath.TrueIncrements(frame.PreviousState, frame.State, 0, dt, lever, out var dth, out var dv);
         _errors.Apply(ref dth, ref dv, dt);
         _rate = dth / dt;
         _force = dv / dt;

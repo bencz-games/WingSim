@@ -73,6 +73,8 @@ public sealed class FlightControlLaw : AircraftScript
     public override void OnReset()
     {
         _yawRateWashout = 0;
+        foreach (var v in new[] { _pedals, _cmdElevator, _cmdThs, _cmdAileronL, _cmdAileronR, _cmdRollSpoilerL, _cmdRollSpoilerR, _cmdRudder, _rtl })
+            v.Reset();
     }
 
     public override void OnSimulate(double dt)

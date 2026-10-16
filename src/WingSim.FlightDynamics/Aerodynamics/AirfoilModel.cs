@@ -104,6 +104,18 @@ public struct DeviceState
 
     /// <summary>Plain (unslotted) control surface: lower effectiveness at large deflections (DATCOM).</summary>
     public bool PlainFlap { get; set; }
+
+    /// <summary>
+    /// The trailing-edge device's own section profile-drag increment (free-stream based), used instead of the built-in
+    /// estimate when <see cref="HasFlapProfileDrag"/> (a package table by flap position).
+    /// </summary>
+    public double FlapProfileDrag { get; set; }
+
+    /// <summary>Whether <see cref="FlapProfileDrag"/> replaces the built-in trailing-edge drag estimate.</summary>
+    public bool HasFlapProfileDrag { get; set; }
+
+    /// <summary>Section profile-drag increment of the deployed leading-edge device (free-stream based); 0 without a table.</summary>
+    public double LeadingEdgeProfileDrag { get; set; }
 }
 
 /// <summary>
@@ -306,7 +318,12 @@ public static class AirfoilModel
         double clFoil = Math.Clamp(clLinear, clMin, clMax) * cos2;
         double cdProfile = (foil.Cd0 + foil.CdLift * clFoil * clFoil) / cos2;
         double cdInduced = inducedFactor * clFree * clFree / cos2;
-        double cdFlap = 0.9 * Math.Pow(dev.FlapChordFraction, 1.38) * Math.Sin(dev.Flap) * Math.Sin(dev.Flap);
+        // Device profile drag: the package's table (free-stream based, like cd0) or the trailing-edge estimate of
+        // Young/Torenbeek on the strip's deflection.
+        double cdFlap = dev.HasFlapProfileDrag
+            ? dev.FlapProfileDrag / cos2
+            : 0.9 * Math.Pow(dev.FlapChordFraction, 1.38) * Math.Sin(dev.Flap) * Math.Sin(dev.Flap);
+        cdFlap += dev.LeadingEdgeProfileDrag / cos2;
         double spoilerSin = Math.Sin(Math.Clamp(dev.Spoiler, 0, Math.PI / 2));
         // Spoiler drag: 2D panel drag (Δcd ≈ 0.05–0.1 at 30–45° for a ~12 % chord panel) plus the induced
         // drag of the notch the open panels cut into the span loading, which a strip model cannot see;
