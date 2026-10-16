@@ -17,6 +17,10 @@
   "failures": "failures.json",
   // The clickable flight deck: controls with pick volumes, lamps by light ID, display surfaces, eye points.
   "flightDeck": "cockpit.json",
+  // Sound (research 14 E2), merged in order: the FlightGear A320 family's sound files as imported by
+  // `fgimport sounds` (sounds/fg/SOUNDS-IMPORT.md), then the package's own file, which adds the physical source model
+  // (engines, airframe, ground, weather), rewires the recordings it keeps to WingSim's variables and switches off the rest.
+  "sounds": ["sounds/fg/A320-common-sound.json", "sounds/fg/cfm56-sound.json", "sounds/a320.json"],
   // Systems imported from the FlightGear A320-family's JSBSim and property-rule files (research 14 A2), in the import's
   // order (systems/IMPORT.md); their interface maps them to the WingSim physics and controls.
   "systems": {

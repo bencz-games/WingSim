@@ -8,8 +8,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-files=(premake5.lua vulkan/MGG_Vulkan.cpp sdl/MGP_sdl.cpp include/api_enums.h)
-mkdir -p "$tmp/a/native/monogame/vulkan" "$tmp/b/native/monogame/vulkan" "$tmp/a/native/monogame/sdl" "$tmp/b/native/monogame/sdl" "$tmp/a/native/monogame/include" "$tmp/b/native/monogame/include"
+files=(premake5.lua vulkan/MGG_Vulkan.cpp sdl/MGP_sdl.cpp include/api_enums.h faudio/MGA_faudio.cpp)
+mkdir -p "$tmp/a/native/monogame/faudio" "$tmp/b/native/monogame/faudio" "$tmp/a/native/monogame/vulkan" "$tmp/b/native/monogame/vulkan" "$tmp/a/native/monogame/sdl" "$tmp/b/native/monogame/sdl" "$tmp/a/native/monogame/include" "$tmp/b/native/monogame/include"
 for f in "${files[@]}"; do
   git -C "$root" show "HEAD:monogame/runtime/src/$f" > "$tmp/a/native/monogame/$f"
   cp "$here/src/$f" "$tmp/b/native/monogame/$f"

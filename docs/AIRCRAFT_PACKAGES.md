@@ -35,7 +35,8 @@ data/aircraft/b737-max8/
 ├── systems/*.json        (opcional) grafos de sistemas importados do JSBSim/FlightGear e a sua interface (seção 14)
 ├── import/               (opcional) mapa de propriedades do FlightGear para o importador (seção 14.4)
 ├── scripts/*.cs          sistemas: flaps, hidráulica, elétrica, FBW, autopiloto…
-├── sounds/  panels/  liveries/
+├── sounds/*.json         (opcional) som: fontes físicas, gravações (FLAC), avisos; importados do FlightGear em sounds/fg/ (seção 17)
+├── panels/  liveries/
 └── CREDITS.md
 ```
 
@@ -1121,3 +1122,59 @@ leva; sem o campo, o combustível de asa se divide por igual entre as baias.
 O menu (configuração do voo → Aeronave → Combustível e carga, e Esc → Combustível e carga, o instrutor) mostra cada
 tanque com nome, capacidade e quantidade, os *presets* (ordem padrão do fabricante, balanceado, personalizado), ZFW, TOW e
 LW com o CG em % MAC contra os limites e o envelope, e o desbalanceamento de cada par contra o limite do fabricante.
+
+## 17. Som (`sounds/*.json`, pesquisa 14 E2)
+
+O `package.json` lista os arquivos de som em ordem (`"sounds": ["sounds/fg/A320-common-sound.json", …, "sounds/a320.json"]`);
+o `WingSim.Audio` (`Document/SoundSet`) os funde: um som posterior de mesmo `name` substitui o anterior, `disable`
+remove nomes e `patches` alteram os sons já lidos cujo nome casa com `match` (curingas `*`). Os arquivos importados do
+FlightGear (`tools/fgimport sounds`, em `sounds/fg/`) ficam como o importador os escreveu (reimportáveis); o arquivo
+próprio do pacote acrescenta as fontes físicas e recalibra ou religa os importados. Nada no motor conhece uma aeronave:
+tudo o que soa é dado do pacote, lido de variáveis do barramento.
+
+Documento (`wingsim.sounds/1`, JSON com comentários):
+
+| campo | significado |
+|---|---|
+| `sounds[]` | os sons (tabela abaixo) |
+| `generators` | sinais sintetizados por nome: `noise` (espectro em terços de oitava `[[Hz, dB], …]`), `tones` (fundamental + harmônicos com largura relativa: o "palheiro" de um tom de fan), `orders` (ordens do eixo com níveis sorteados e a ordem das pás em destaque: o *buzzsaw*), `impulse` (rajada com decaimento: junta de pista, gota); `burst` toca uma vez `seconds`; `maxPitch` corta o que passaria de Nyquist no pitch máximo |
+| `directivityTables` | diretividades por nome: `[[ângulo do eixo (°), dB], …]` (entrada do fan, *buzzsaw*, saída do fan, jato) |
+| `fuselage` | a parede entre um som exterior e um ouvinte dentro: `surfaceMassKgM2` (revestimento), `liningMassKgM2` e `cavityDepthM` (parede dupla com ressonância massa–ar–massa), `apertureFraction` (vazamento), `openings[]` (`var` 0–1 × `fraction` da potência: janela, porta) |
+| `spaces[]` | volumes internos (`cockpit`, `cabin`) como caixas `min`/`max` em eixos do corpo a partir do datum: a câmera dentro de uma caixa ouve os sons daquele espaço e os exteriores pela parede |
+| `controlClicks`, `controlClickGainDb` | clique por tipo de controle do `cockpit.json` (`toggle`, `button`, `knob`, `rotary`): cada controle da cabine toca o seu quando a variável dele muda |
+| `patches[]` | `match`, e o que muda: `levelDb`, `gainDb`, `directivity`, `axis`, `referenceDistance`, `category`, `crosses`, `enabled`, `note` |
+| `disable[]` | nomes removidos |
+
+Cada som (`sounds[]`), com a semântica do SimGear (`SGXmlSound`) e os acréscimos do WingSim:
+
+| campo | significado |
+|---|---|
+| `name` | único; `file` (FLAC/WAV do pacote) ou `generator` (sinal sintetizado) |
+| `mode` | `once` (borda de subida), `loop` (enquanto vale), `inTransit` (enquanto a variável muda: atuadores), `repeat` (eventos à taxa dos termos `rate`, em Hz: espaçados por igual, ou aleatórios de Poisson com `poisson` e `seed`) |
+| `when` / `property` (+ `onChange`) | gatilho: condição na gramática dos grafos de sistemas, ou variável não nula; `onChange` dispara a cada mudança (alavancas, botões, `sound.<name>.play`) |
+| `stopProperty` | cada mudança dessa variável para o som (`sound.<name>.stop`) |
+| `delaySeconds` | o gatilho precisa durar isso antes de tocar |
+| `volume[]`, `pitch[]`, `rate[]` | produtos de termos: `input` (variável ou expressão) → `type` (`lin`, `log`, `ln`, `sqrt`, `inv`, `abs`, ou `db`: 10^(v/20), uma lei em decibéis como 80·log₁₀ V de Lighthill) → × `factor` → `min`/`max`, `offset`; `expression`; `internal` (`dt_play`, `dt_stop`) |
+| `levelDb` | nível calibrado: dB SPL na `referenceDistance` com os termos de volume = 1 (o sinal é normalizado pelo RMS e não é cortado em 1: os termos são a lei de nível em torno dele). Sem ele, o nível da gravação e o corte do FlightGear |
+| `position`, `axis`, `cone`, `directivity` | posição em eixos do corpo (m, x à frente, y à direita, z para baixo) a partir do datum (sem posição: no ouvinte); eixo e cone (OpenAL) e/ou tabela de diretividade |
+| `referenceDistance`, `maxDistance` | o nível não cresce dentro da primeira; não toca além da segunda |
+| `space`, `crosses` | `exterior` (propaga pelo ar: atraso r/c, Doppler, absorção ISO 9613-1, reflexão no solo; pela parede para quem está dentro), `cockpit`, `cabin`; `crosses: false` num som exterior que tem gravação interna própria |
+| `category`, `priority` | volume do menu (`engines`, `environment`, `cockpit`, `warnings`, `atc`); prioridade da voz (avisos 10) |
+
+Variáveis que o modelo de som lê além das do pacote: `engines.<n>.n1_pct`, `n1_corrected_pct`, `n1_rpm`, `thrust_n`,
+`ff_kgph`, `reverser_pct`, `starter`, `ignition`; `airdata.*` (TAS, pressão total, TAT, q̄); `surfaces.*`,
+`gear.<strut>.wow`, `.wheel_speed_mps`, `.slip_speed_mps` (guincho do pneu), `.surface` (asfalto, concreto, grama…),
+`.touchdown_sink_mps`, `.brake_pressure_psi`; `weather.rain_rate_mmh`, `hail_rate_mmh`, `snow_rate_mmh`,
+`precip_fall_speed_mps`, `wind_speed_kt`; `aero.wing.buffet`; `warnings.*` e as do grafo importado (`ecam.*`).
+
+**Avisos sonoros e *callouts* com lógica própria:** um script do pacote declara o som com
+`IAircraftContext.DefineSound("name")` (`Sdk/Audio/ISoundControl`) e o toca e para por `Play()`/`Stop()` (contadores
+`sound.<name>.play`/`.stop` no barramento) e `SetParam(1–4, v)` (`sound.<name>.param1–4`, que os termos podem ler); o
+arquivo de som liga `property: "sound.<name>.play"` com `onChange: true` e `stopProperty: "sound.<name>.stop"`. Assim a
+fila de avisos da FWC do A320 (RETARD, *callouts* de altitude: pesquisa 14 A6) entra como script sem tocar no motor.
+
+A calibração é medida: `tests/WingSim.Tests/Audio/CertificationNoiseTests` voa os procedimentos de certificação de ruído
+(ICAO Anexo 16) com o som inteiro do pacote e compara o EPNL lateral, de sobrevoo e de aproximação com o TCDS de ruído
+da EASA (±3 EPNdB); `GroundIdleNoiseTests` mede os motores em marcha lenta no solo a 45,7 m em volta do avião contra
+a diretividade medida em aviões CFM56 taxiando (ACRP 11-02 Task 8, Figura 22); `CockpitNoiseTests` mede o nível no ouvido do comandante em cruzeiro contra medições publicadas;
+`PackageSoundTests` exige que todo som compile, decodifique e caiba em 64 MB residentes.

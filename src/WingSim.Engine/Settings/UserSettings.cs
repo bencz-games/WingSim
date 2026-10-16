@@ -112,6 +112,41 @@ public sealed class UnitSettings
     public DistanceUnit Distance { get; set; } = DistanceUnit.NauticalMiles;
 }
 
+/// <summary>
+/// Sound (research 14 E2): the master volume and one per category of the packages' sounds, whether the sound plays
+/// while a menu is open, and the master compressor that keeps a take-off beside the engines and a quiet cockpit both
+/// audible on ordinary speakers.
+/// </summary>
+public sealed class AudioSettings
+{
+    /// <summary>Sound on at all.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Master volume, 0–1.</summary>
+    public float Master { get; set; } = 0.8f;
+
+    /// <summary>Engines and APU, 0–1.</summary>
+    public float Engines { get; set; } = 1f;
+
+    /// <summary>Airflow, gear, rain, ground roll, touchdown, 0–1.</summary>
+    public float Environment { get; set; } = 1f;
+
+    /// <summary>Switches, levers, systems, 0–1.</summary>
+    public float Cockpit { get; set; } = 1f;
+
+    /// <summary>Aural warnings, chimes and callouts, 0–1.</summary>
+    public float Warnings { get; set; } = 1f;
+
+    /// <summary>Radio and cabin announcements, 0–1.</summary>
+    public float Atc { get; set; } = 1f;
+
+    /// <summary>Compress the loud scenes (recommended); off plays the levels as computed, which clip beside a jet at take-off power.</summary>
+    public bool Compressor { get; set; } = true;
+
+    /// <summary>Keep the sound playing while the pause menu is open (the simulation is frozen either way).</summary>
+    public bool PlayWhilePaused { get; set; }
+}
+
 public sealed class InterfaceSettings
 {
     /// <summary>Show the text flight-data overlay when a flight starts (H toggles it in flight).</summary>
@@ -196,6 +231,7 @@ public sealed class UserSettings
     public ControlSettings Controls { get; set; } = new();
     public UnitSettings Units { get; set; } = new();
     public InterfaceSettings Interface { get; set; } = new();
+    public AudioSettings Audio { get; set; } = new();
     public FlightSetupMemory LastFlight { get; set; } = new();
 
     /// <summary>Default file location.</summary>
@@ -227,7 +263,14 @@ public sealed class UserSettings
         s.Controls ??= new();
         s.Units ??= new();
         s.Interface ??= new();
+        s.Audio ??= new();
         s.LastFlight ??= new();
+        s.Audio.Master = Math.Clamp(s.Audio.Master, 0f, 1f);
+        s.Audio.Engines = Math.Clamp(s.Audio.Engines, 0f, 1f);
+        s.Audio.Environment = Math.Clamp(s.Audio.Environment, 0f, 1f);
+        s.Audio.Cockpit = Math.Clamp(s.Audio.Cockpit, 0f, 1f);
+        s.Audio.Warnings = Math.Clamp(s.Audio.Warnings, 0f, 1f);
+        s.Audio.Atc = Math.Clamp(s.Audio.Atc, 0f, 1f);
         s.Graphics.RenderScale = Math.Clamp(s.Graphics.RenderScale, PostSettings.MinRenderScale, PostSettings.MaxRenderScale);
         s.Interface.UiScale = Math.Clamp(s.Interface.UiScale, 0.75f, 1.5f);
         if (s.Version < 2)

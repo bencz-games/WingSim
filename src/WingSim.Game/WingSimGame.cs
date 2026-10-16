@@ -173,6 +173,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         _menuCamera.Orbit.Yaw = 2.35f;
 
         CreateMenus();
+        InitialiseAudio();
 
         if (flyNow)
         {
@@ -183,10 +184,23 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
                 PlaceForFlight(loaded.Entity, _setup);
             if (_options.Position is { } position)
                 StartAtPosition(loaded.Entity, position);
+            if (_options.ColdAndDark)
+                loaded.Entity.SetColdAndDark();
             Install(loaded);
             UpdateAnchor();
             foreach (var (name, value) in _options.Sets)
                 _aircraft!.Instance.Variables[name] = value;
+            if (_options.AudioCapturePath is not null)
+            {
+                // The sound of a scripted flight, rendered on the simulation clock (research 14 E2): no window frames.
+                CreateCameras(_options.Orbit is not null ? "orbit" : _options.Camera);
+                UpdatePose();
+                RunAudioCapture();
+                _exitAfterAudioCapture = true;
+                return;
+            }
+            var timedSets = _options.TimedSets.OrderBy(s => s.Time).ToList();
+            int nextTimedSet = 0;
             int steps = (int)(_options.SimSeconds / _session.Clock.Step);
             var trace = _options.TraceInterval > 0 ? new FlightTrace(_aircraft!) : null;
             int traceEvery = Math.Max(1, (int)Math.Round(_options.TraceInterval / _session.Clock.Step));
@@ -202,6 +216,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             for (int i = 0; i < steps; i++)
             {
                 double time = i * _session.Clock.Step;
+                while (nextTimedSet < timedSets.Count && timedSets[nextTimedSet].Time <= time + 1e-9)
+                {
+                    _aircraft!.Instance.Variables[timedSets[nextTimedSet].Name] = timedSets[nextTimedSet].Value;
+                    nextTimedSet++;
+                }
                 if (scriptFrame is not null && i % frameEvery == 0)
                 {
                     scriptFrame.Update(new KeyboardState(ScriptedKeysDown(time)), -1);
@@ -265,6 +284,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
     protected override void UnloadContent()
     {
         SaveSettings();
+        _audio?.Dispose();
         _loaded?.Dispose();
         DisposeCompanions();
         _previewTask = null;
@@ -286,8 +306,16 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
         DisposeGlobe();
     }
 
+    /// <summary><c>--audio-capture</c> ran in LoadContent: the first update quits.</summary>
+    private bool _exitAfterAudioCapture;
+
     protected override void Update(GameTime gameTime)
     {
+        if (_exitAfterAudioCapture)
+        {
+            Exit();
+            return;
+        }
         _updateTimer.Restart();
         double dt = _capture.FrameStep(gameTime);
         var keyboard = GlitchInputFrozen ? default : Keyboard.GetState();
@@ -367,6 +395,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             camera.Update(_pose, dt);
             if (_mode == Mode.Setup)
                 FrameMenuCamera();
+            UpdateAudio(running && !_capture.Settling ? dt : 0);
         }
         ResetDeviceBindings(); // after every GPU-touching step of the update (uploads, installs, cloud maps)
         base.Update(gameTime);

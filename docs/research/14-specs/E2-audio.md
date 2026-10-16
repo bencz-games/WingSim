@@ -7,6 +7,30 @@ Frente do bloco E (pesquisa 13 §29.2). Hoje o WingSim **não tem som algum** (d
 - o importador do XML de som do FG;
 - os aceites medidos.
 
+## Estado (2026-10-16): implementada
+
+O que entrou (detalhes no `src/WingSim.Audio/README.md`, no `docs/CODEMAP.md` "Sound" e no `docs/AIRCRAFT_PACKAGES.md` §17):
+- `WingSim.Audio` (sem MonoGame): formato `wingsim.sounds/1`, modelo de fontes no barramento com a semântica do
+  `SGXmlSound` do SimGear (conferida contra `simgear/sound/xmlsound.cxx`: produtos de volume e *pitch*, forma
+  "subtract", corte em 1) e os acréscimos (eventos a uma taxa, regulares ou de Poisson; variável de parada; termos em dB;
+  níveis calibrados em dB SPL; sinais sintetizados), tempo retardado e Doppler exato, ISO 9613-1, reflexão no solo por
+  onda esférica (Delany–Bazley, Chien–Soroka, função de Faddeeva), parede dupla da fuselagem com aberturas, mixer sem
+  alocação (0,29–0,31 ms por bloco de 10 ms com 128 vozes, medido com a máquina carregada; meta 0,3), gravador
+  *offline*, FLAC/WAV, EPNL do Anexo 16.
+- Saída pelo FAudio da runtime própria (`Engine/Audio/AudioOutput`, *fork* issue 009), Configurações → Som, mudo no
+  menu e na pausa, `--audio-capture`, `--audio-listener`, `--cold-and-dark`, `--set-at`.
+- Pacotes: A320-214 (CFM56-5B4) e 737 MAX 8 (LEAP-1B) com o mesmo modelo genérico; `fgimport sounds` e `convert`.
+- Aceites medidos: EPNL lateral/sobrevoo/aproximação A320 94,0/88,0/95,3 contra 93,6/86,4/95,3 e 737 89,7/84,7/95,1
+  contra 87,4/84,5/94,2 (TCDS de ruído da EASA, ±3); marcha lenta no solo a 45,7 m contra a diretividade medida em
+  aviões CFM56 taxiando (ACRP 11-02 Task 8, Fig. 22): A320 média +0,4 dB, pior ângulo 1,7 dB; cabine em cruzeiro
+  FL350 M0,78: A320 75,9 dB(A) (74–80 publicado), 737 76,7 dB(A) (737-300: 77,3); modelo de som e cena 0,065 ms por
+  quadro no A320 (meta 0,1).
+- Pendente (backlog 08 §1): os avisos da FWC do A320 (CRC, *C-chord*, RETARD, *callouts*), o GPWS e as chamadas de
+  cabine esperam a A6 e o Nasal reescrito (o mecanismo `DefineSound`/`sound.<name>.*` está pronto); a APU espera a
+  P1.1; o ruído do ar-condicionado espera os *packs* do A320 (válvulas fechadas no grafo importado); a descorrelação
+  por turbulência dos dois caminhos do solo; o jato em dois fluxos; saída 5.1; o `PartSixtySoundHarness` (§5.1) sem
+  gravação real para comparar.
+
 ## 0. Decisões
 
 | # | Decisão | Por quê |
@@ -220,7 +244,8 @@ Simulation (passo fixo) ──bus──► SoundModel (thread principal, por qua
   - `SoundModel` < 0,1 ms por quadro na thread principal.
 - **Memória:** amostras do A320 em PCM 16 bits ≈ 120 MB se tudo for carregado; *loops* longos em *streaming* → meta
   ≤ 64 MB residentes.
-- **Dependências:** `WingSim.Audio` ← `Core`, `Sdk`, `Packages`; `Engine` → `WingSim.Audio`. Nada abaixo de `Engine`
+- **Dependências:** `WingSim.Audio` ← `Core`, `Sdk`, `Systems` (o *bytecode* das expressões dos termos), `Packages`;
+  `Engine` → `WingSim.Audio`. Nada abaixo de `Engine`
   usa MonoGame.
 
 ## 7. Arquivos

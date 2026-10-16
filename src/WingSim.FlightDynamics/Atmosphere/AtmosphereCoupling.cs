@@ -32,6 +32,7 @@ public sealed class AtmosphereCoupling
     private VarHandle _tat, _densityAlt, _dewPoint, _humidity, _windFrom, _windSpeed, _windVertical, _fFactor, _fFactorAvg;
     private VarHandle _rwycc, _rwyContaminant, _rwyDepth;
     private VarHandle _source, _fieldAge, _fieldStale, _isaDeviation, _localQnh;
+    private VarHandle _rainRate, _hailRate, _snowRate, _fallSpeed;
     private double _latitude, _longitude, _altitudeMsl, _heightAboveGround, _time;
     private WeatherSnapshot _snapshot = WeatherSnapshot.Standard;
     private bool _usedField;
@@ -91,6 +92,10 @@ public sealed class AtmosphereCoupling
         _fieldStale = bus.Register("weather.field_stale", "", 0, o, "1 = the field is held frozen (no newer data) or extended past its edge");
         _isaDeviation = bus.Register("weather.isa_deviation_c", "°C", 0, o, "Static air temperature minus ISA at the pressure altitude");
         _localQnh = bus.Register("weather.qnh_local_hpa", "hPa", 1013.25, o, "QNH a station on the ground below the aircraft would report");
+        _rainRate = bus.Register("weather.rain_rate_mmh", "mm/h", 0, o, "Liquid precipitation falling at the aircraft (rain, drizzle, freezing rain; area mean)");
+        _hailRate = bus.Register("weather.hail_rate_mmh", "mm/h", 0, o, "Hail and ice pellets falling at the aircraft, liquid equivalent");
+        _snowRate = bus.Register("weather.snow_rate_mmh", "mm/h", 0, o, "Snow and snow grains falling at the aircraft, liquid equivalent");
+        _fallSpeed = bus.Register("weather.precip_fall_speed_mps", "m/s", 0, o, "Typical fall speed of the hydrometeors at the aircraft");
     }
 
     /// <summary>
@@ -185,5 +190,61 @@ public sealed class AtmosphereCoupling
             _bus[_fieldStale] = 0;
             _bus[_localQnh] = _snapshot.Atmosphere.Qnh(groundMsl) / Units.HectopascalToPascal;
         }
+        PublishPrecipitation();
+    }
+
+    /// <summary>
+    /// The precipitation the aircraft flies through: the medium's rate below the precipitating cloud's base and inside
+    /// that cloud up to its top, where the drops form (virga fades out towards the ground as its extinction does), split
+    /// by kind. An area mean: a shower's shaft is not resolved (backlog 08). The sound of rain and hail on the airframe
+    /// reads it.
+    /// </summary>
+    private void PublishPrecipitation()
+    {
+        double rain = 0, hail = 0, snow = 0, fall = 0;
+        var medium = _snapshot.Medium;
+        if (medium.Precipitation is { } p)
+        {
+            // The precipitating layer's top: the volumetric layer whose base the precipitation falls from.
+            double top = p.BaseMsl;
+            if (_snapshot.Clouds is { } clouds)
+            {
+                foreach (var layer in clouds.Volumetric)
+                {
+                    if (Math.Abs(layer.BaseMsl - p.BaseMsl) < 50)
+                        top = Math.Max(top, layer.TopMsl);
+                }
+            }
+            double share = 0;
+            if (_altitudeMsl <= top)
+            {
+                double extinction = medium.PrecipitationExtinctionAt(Math.Min(_altitudeMsl, p.BaseMsl));
+                share = p.Extinction > 0 ? Math.Clamp(extinction / p.Extinction, 0, 1) : 0;
+            }
+            double rate = p.RateMmPerHour * share;
+            switch (p.Type)
+            {
+                case PrecipitationType.Hail:
+                case PrecipitationType.IcePellets:
+                    hail = rate;
+                    break;
+                case PrecipitationType.Snow:
+                case PrecipitationType.SnowGrains:
+                    snow = rate;
+                    break;
+                case PrecipitationType.RainAndSnow:
+                    rain = 0.5 * rate;
+                    snow = 0.5 * rate;
+                    break;
+                default:
+                    rain = rate;
+                    break;
+            }
+            fall = rate > 0 ? p.FallSpeed : 0;
+        }
+        _bus[_rainRate] = rain;
+        _bus[_hailRate] = hail;
+        _bus[_snowRate] = snow;
+        _bus[_fallSpeed] = fall;
     }
 }

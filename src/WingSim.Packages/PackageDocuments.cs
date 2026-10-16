@@ -59,6 +59,13 @@ public sealed class PackageManifest
     public List<string> Scripts { get; set; } = [];
 
     /// <summary>
+    /// Sound files (<c>wingsim.sounds/1</c>, research 14 E2; <c>docs/AIRCRAFT_PACKAGES.md</c> "Som"), merged in this order:
+    /// a later file replaces sounds of the same name, disables and patches earlier ones. Read by <c>WingSim.Audio</c>;
+    /// here only paths, checked to exist.
+    /// </summary>
+    public List<string> Sounds { get; set; } = [];
+
+    /// <summary>
     /// Data-defined systems (optional; research 14 A2, <c>docs/AIRCRAFT_PACKAGES.md</c> "Systems"): the systems graphs
     /// (<c>systems/*.json</c>, executed in this order every fixed step, before the scripts) and their interface with the
     /// rest of the aircraft (<c>systems/interface.json</c>). Loaded by <c>WingSim.Systems</c>; here only paths.

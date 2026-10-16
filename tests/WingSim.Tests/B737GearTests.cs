@@ -16,6 +16,36 @@ public sealed class B737GearTests(ITestOutputHelper output) : IDisposable
 
     public void Dispose() => _sim.Dispose();
 
+    /// <summary>
+    /// <c>gear.&lt;strut&gt;.touchdown_sink_mps</c> is a landing's closing speed, what the sound model plays a touchdown
+    /// with (research 14 E2): a placement on the ground settles the wheels onto the runway and records nothing, a contact
+    /// after flight records the vertical speed it hit with.
+    /// </summary>
+    [Fact]
+    public void TouchdownSinkIsALandingNotAPlacement()
+    {
+        _sim.Aircraft.PlaceOnGround(SimHarness.Airport, Math.PI / 2);
+        _sim.Run(2);
+        foreach (string strut in new[] { "nose", "main.L", "main.R" })
+            Assert.Equal(0, _sim[$"gear.{strut}.touchdown_sink_mps"]);
+        double groundHeight = Wgs84.EcefToGeodetic(_sim.Aircraft.State.PositionEcef).Height;
+        // Landing flaps, gear down, trimmed on a 3° path 15 m above the runway at 145 KCAS, flown into the ground without
+        // a flare: the gear meets the runway at the path's sink rate, V·sin 3° ≈ 3.9 m/s at 145 kt.
+        _sim["controls.flaps.lever"] = 7;
+        var trim = _sim.Aircraft.PlaceInAir(SimHarness.Airport with { Height = groundHeight + 15 }, Math.PI / 2,
+            WingSim.FlightDynamics.Initialization.TrimSpeed.Kcas(145), -3 * Math.PI / 180, gearDown: true);
+        Assert.True(trim.Converged, trim.ToString());
+        double sink = 0;
+        for (int i = 0; i < 1000 && sink == 0; i++)
+        {
+            _sim.HoldWingsLevel();
+            _sim.Run(0.01);
+            sink = Math.Max(_sim["gear.main.L.touchdown_sink_mps"], _sim["gear.main.R.touchdown_sink_mps"]);
+        }
+        output.WriteLine($"touchdown from a 3° path without a flare: {sink:0.00} m/s");
+        Assert.InRange(sink, 2.5, 4.5);
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Static friction
 
