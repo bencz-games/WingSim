@@ -1809,5 +1809,14 @@ metades do MonoGame, com o fonte versionado no repositório (sem submódulo nem 
   de quadros variam com o *clock* da GPU: `cumulus-still` 48,6 ms na primeira execução e 12,75 na repetição (base
   12,74); `lamps` 14,1–48,3 ms nas quatro execuções da candidata e 14,3–31,8 ms nas três da base (mesmo *clock*:
   14,07 contra 14,30). `--check-glitches`: `setup-zoom-737` (600 quadros) e `flight-cockpit-a320` (300) sem *glitch*.
+- **Integração no `main`** (merge da R2.0, build do runtime refeito em `monogame/runtime/bin`): Debug e Release sem
+  avisos, 1498/1498 testes. `--check-compute` passou: os três padrões bit a bit e os buffers lidos de volta sem erro;
+  16 envios pela outra *thread* de 36,0 ms em média, intervalo dos 31 quadros mediana 18,5, máx. 25,8 ms contra o
+  limite de 34,6 (antes: mediana 17,3, máx. 21,2); o envio pela *thread* de render levou 3,1 ms nela (um quadro de
+  30,0 ms), contra 40,9 ms na execução do agente: o custo depende de o VMA já ter um bloco livre para o *staging*.
+  Paridade das 34 cenas contra a mesma base: as mesmas diferenças dentro do ruído e as mesmas métricas (cintilação
+  46 → 46 ppm, `ghosts-cloud` 68,9 → 68,8, 2870 K, ΔE00 1,16 / 2,54, *benchmark* ±0,04 ms). A `lamps` deu 43,7 e
+  49,2 ms de GPU contra 31,8 da base, com todas as seções crescendo juntas: o log térmico mostra a GPU a 708 MHz e 30 %
+  de uso durante a cena (1746 MHz nas outras), e a mesma cena com o código anterior deu 14,3 ms mais cedo na sessão.
 - **Em aberto** (backlog 08 §17): CI do Windows escrito e não executado; fila de transferência para as cópias;
-  escrita RW fora do compute; macOS.
+  escrita RW fora do compute; macOS; tempo de GPU das cenas de *dump* dependente do *clock*.

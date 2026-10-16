@@ -588,4 +588,5 @@ de hardware) estão na especificação.
 | `RWTexture3D`, *arrays*, `RWBuffer` tipado, contadores de UAV | 🔴 | erro de compilação com a causa; entram quando um efeito precisar (volumes de nuvem em compute) |
 | macOS (MoltenVK) | 🔴 | job do CI desligado desde 2026-10-14 (decisão do dono); compute em MoltenVK não testado |
 | Gramática TPG do MGFX regenerada pelo TinyPG | 🟡 | `ComputeShader` editado à mão na gramática e no código gerado, em sincronia; o TinyPG não foi rodado |
+| Tempo de GPU das cenas de *dump* de quadros (`lamps`, `cumulus-still`) estável | 🔴 | a leitura de cada quadro deixa a GPU ociosa e o *clock* cai (708 MHz e 30 % de uso medidos na `lamps`, contra 1746 MHz nas outras cenas): a mesma cena deu 14,3 a 49,2 ms de GPU entre execuções, com todas as seções escalando juntas. Critério: o `compare.py` só compara o tempo de GPU medido no mesmo *clock* (registrado no log da cena), ou a cena fixa o *clock* antes de medir |
 | Custo do `ComputeProbe` | — | 2,08 ms de GPU (três passes em RGBA32F na resolução cheia); só no `--check-compute`, nunca no jogo |
