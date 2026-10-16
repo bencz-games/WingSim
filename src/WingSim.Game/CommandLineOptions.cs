@@ -313,6 +313,12 @@ public sealed class CommandLineOptions
     /// <summary><c>--gpu-timing</c>: GPU time per frame section (timestamp queries); printed at the end of capture runs, shown in the HUD.</summary>
     public bool GpuTiming { get; private set; }
 
+    /// <summary>
+    /// <c>--pipeline-statistics</c>: the driver's statistics (registers, instructions, spills...) of the cloud passes'
+    /// pipelines, printed once per pass (monogame/issues/012; the runtime's <c>MG_PIPELINE_STATISTICS</c>).
+    /// </summary>
+    public bool PipelineStatistics { get; private set; }
+
     /// <summary><c>--globe-all-markers</c>: the flight setup's globe shows every airport class at any range (a stress measurement of the markers and labels).</summary>
     public bool GlobeAllMarkers { get; private set; }
 
@@ -719,6 +725,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
                 case "--gpu-timing": o.GpuTiming = true; break;
+                case "--pipeline-statistics": o.PipelineStatistics = true; break;
                 case "--globe-all-markers": o.GlobeAllMarkers = true; break;
                 case "--pavement-pixels": o.PavementPixels = true; o.GpuTiming = true; break;
                 case "--quality": o.Quality = ParseEnum<QualityPreset>("--quality", Next()); break;

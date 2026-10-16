@@ -9,6 +9,25 @@
 
 static const float4 CloudNodeTaus = float4(0.28768207, 0.69314718, 1.38629436, 2.99573227);   // −ln 0.75, 0.5, 0.25, 0.05
 
+// Stored in half precision (8 bytes each: the history's bandwidth): the span in kilometres (half floats keep 11 bits of
+// mantissa: 2 cm at 50 m, 25 m at 50 km) and the nodes as fractions of it. The farthest surface (span.w) is capped at
+// CloudSkyKm for the sky (half floats end at 65 504).
+static const float CloudSkyKm = 60000.0;
+
+// The nodes and the span in metres from their stored form.
+void CloudNodesDecode(float4 storedNodes, float4 storedSpan, out float4 nodes, out float4 span)
+{
+    span = storedSpan * 1000.0;
+    nodes = span.x + storedNodes * max(span.y - span.x, 0.0);
+}
+
+// The stored form of nodes and a span in metres.
+void CloudNodesEncode(float4 nodes, float4 span, out float4 storedNodes, out float4 storedSpan)
+{
+    storedNodes = saturate((nodes - span.x) / max(span.y - span.x, 1e-3));
+    storedSpan = min(span * 0.001, CloudSkyKm);
+}
+
 // Optical depth of the clouds from the camera to distance d along the ray: `nodes` the node distances (a node never
 // reached holds the last cloud's distance), `span` the first and the last cloud, `tauTotal` the ray's whole optical depth.
 float CloudTauAt(float4 nodes, float2 span, float tauTotal, float d)

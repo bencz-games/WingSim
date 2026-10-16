@@ -35,7 +35,7 @@ WingSim's **SM 6.0 shader library** (`docs/research/12-monogame-backend.md` §9.
     texture through one sampler, or the parameter is renamed `sampler+texture`;
   - at most 16 textures per stage (MonoGame's slot table);
   - a texture a shader only reads with `Load` is bound, at any register, with or without a `sampler_state` naming it
-    (fork issue `monogame/issues/010`; before it, such a texture read zeros: the lamps' history until
+    (fork issue `monogame/issues/011`; before it, such a texture read zeros: the lamps' history until
     `Lighting/LampVisibility.hlsli` sampled it, the clouds' disc slices).
 - **Constants:** **one cbuffer per stage** (MonoGame's Vulkan effects, issue #9083), up to 64 KB, ordered by update
   frequency. A name can be declared only once in an effect file: when both stages read the same parameter, they share one

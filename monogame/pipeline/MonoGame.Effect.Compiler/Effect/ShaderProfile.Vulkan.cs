@@ -373,7 +373,7 @@ namespace MonoGame.Effect
 
                         if (!sampledImages.Any())
                         {
-                            // This is for handling textures that are read via .Load and not a sampler. WingSim (issue 010):
+                            // This is for handling textures that are read via .Load and not a sampler. WingSim (issue 011):
                             // registered even when a sampler_state names the texture. The upstream code skipped those, so
                             // a shader that only loads such a texture had no binding for it and read zeros.
                             var imageLoads = reflectionInfo.ImageLoads.Where(si => si.Variable == variable).DistinctBy(si => si.Variable);
@@ -596,7 +596,7 @@ namespace MonoGame.Effect
                             continue;
                         }
 
-                        // WingSim (issue 010): slot 0 is a slot (a texture loaded at t0, a sampler at s0 sampling
+                        // WingSim (issue 011): slot 0 is a slot (a texture loaded at t0, a sampler at s0 sampling
                         // another register); "> 0" left them without a binding. No sampler is -1.
                         if (s.samplerSlot >= 0)
                         {

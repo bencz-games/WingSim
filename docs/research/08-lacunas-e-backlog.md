@@ -347,7 +347,7 @@ apagados. Medidas na FECHA 4.12, 4.13 e 4.15. Em aberto:
   luz dos cirros é da marcha de hoje, revista na peça 3.
 - ✅ no fork, uma textura lida só com `Load` num *pixel shader* vinha zerada (a soma das fatias do disco dava
   transmitância 1): dois defeitos do processador de efeitos, corrigidos e verificados em
-  `monogame/runtime/repro/TextureLoadRepro` (`monogame/issues/010`); as fatias são lidas com `Load` de novo.
+  `monogame/runtime/repro/TextureLoadRepro` (`monogame/issues/011`); as fatias são lidas com `Load` de novo.
 - 🟡 custo de CPU por troca de *render target* no fork: ≈ 0,9 ms medidos entre os marcadores de cada passe pequeno
   (`CloudShadowCascades` 1,8 ms de CPU, como o mapa antigo); a seção de desempenho da V1.
 
@@ -583,7 +583,7 @@ Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam 
 |---|---|---|
 | A1: conjunto de paridade contra o *build* da troca | ✅ | nenhuma diferença sem causa conhecida (nuvens, luzes do aeroporto depois do TAA, HUD); a comparação com o DesktopGL foi aposentada em 2026-10-16 |
 | A2: cenas de estresse (morros do Rio, horizonte do mar, cabine perto do terreno e em nuvem, alvorada, nevoeiro, chuva, neve) | ✅ | tabela em research 12 (GL agora contra Vulkan agora); achados encaminhados aos itens 9 e 11; `terrain-pass`, `ghosts-cloud`, `ghosts-fog` na paridade |
-| A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | ✅ | tabela em research 12; achado: textura lida só por `Load` ficava sem *binding*, corrigido no fork (`monogame/issues/010`, 2026-10-16) |
+| A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | ✅ | tabela em research 12; achado: textura lida só por `Load` ficava sem *binding*, corrigido no fork (`monogame/issues/011`, 2026-10-16) |
 | 1. Luzes piscando atrás de silhuetas e luzes distantes | ✅ | histórico de oclusão por lâmpada (`LampVisibility`): pior lâmpada 0,05 % (era até 125 %); `--check-lamps`, cena `lamps` |
 | 1a. Lâmpadas ficam alguns quadros sobre o objeto que passa na frente delas com a câmera em movimento (relato do dono, 2026-10-16) | 🔴 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 4.1.** causa: a visibilidade é a média fixa dos últimos 8 quadros (`LampVisibility.RingLength`, um ciclo do *jitter*), sem levar em conta o movimento; o "esmaecer em cerca de um pixel de deslocamento" do CODEMAP só vale com a câmera parada. A 60 fps, um objeto que cobre a lâmpada leva 8 quadros (~130 ms) para escondê-la por inteiro. Correção: descartar o histórico quando o movimento relativo entre a lâmpada e o que está na frente dela passa de ~1 px (vetores de movimento no texel da lâmpada contra o movimento da própria lâmpada), como a rejeição do histórico do TAA; critério: a lâmpada some no quadro em que fica coberta, com `--check-lamps` e a cena `lamps` sem piora |
 | 1b. Granulado na cabine do A320 de dia (relato do dono, 2026-10-16) | 🔴 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 4.11**: pontilhado na penumbra do sol pelas janelas, pior no Low; não converge no TAA |

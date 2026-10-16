@@ -19,7 +19,7 @@ internal static unsafe partial class MGG
     /// The interface version of monogame/runtime this framework is written for (MGVK_WINGSIM_RUNTIME_VERSION in
     /// MGG_Vulkan.cpp). Both change together, with every change of an exported function.
     /// </summary>
-    internal const int WingSimRuntimeVersion = 2;
+    internal const int WingSimRuntimeVersion = 3;
 
     [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_WingSim_RuntimeVersion", ExactSpelling = true)]
     private static extern int WingSim_RuntimeVersion();
@@ -116,6 +116,13 @@ internal static unsafe partial class MGG
 
     [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_Buffer_GetStorageData", ExactSpelling = true)]
     public static extern void Buffer_GetStorageData(MGG_GraphicsDevice* device, MGG_Buffer* buffer, int offset, byte* data, int dataBytes);
+
+    #endregion
+
+    #region Pipeline statistics (issue 012)
+
+    [DllImport(MGP.MonoGameNativeDLL, EntryPoint = "MGG_GraphicsDevice_GetPipelineStatistics", ExactSpelling = true)]
+    public static extern int GraphicsDevice_GetPipelineStatistics(MGG_GraphicsDevice* device, int compute, byte* buffer, int capacity);
 
     #endregion
 }

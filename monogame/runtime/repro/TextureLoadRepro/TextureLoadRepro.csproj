@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Verification program of issue 010 of the fork (monogame/issues/010-texture-load-binding.md): a texture a pixel shader
+    Verification program of issue 011 of the fork (monogame/issues/011-texture-load-binding.md): a texture a pixel shader
     reads only with Load is bound, whether or not a sampler_state names it. Program.cs lists the checks; the exit code is
     the number that failed. Not part of the solution; needs the runtime fork built (monogame/runtime/build.sh).
 

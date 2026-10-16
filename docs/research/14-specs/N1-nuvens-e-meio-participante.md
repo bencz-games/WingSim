@@ -216,7 +216,7 @@ sombra (os rastros sombreiam o deck e o chão).
 | Transmitância do disco do sol e da Lua | `SkyRenderer`, `CelestialRenderer`, `LensFlare` |
 
 Grafo de projetos: tudo no `Engine` e no `Environment` (a coluna para a física), sem aresta nova. Fork: `RWTexture3D`
-e imagem 3D de armazenamento (`monogame/issues/010`), *subgroup* na redução (se o processador de efeitos exigir).
+e imagem 3D de armazenamento (`monogame/issues/013`), *subgroup* na redução (se o processador de efeitos exigir).
 
 ## 5. Limites de validade
 
@@ -295,7 +295,7 @@ src/WingSim.Environment/Weather/CloudLayers.cs                VerticalOpticalDep
 src/WingSim.Shaders/Passes/Clouds.fx                          reescrito (compute)
 src/WingSim.Shaders/Passes/Medium.fx                          novo (substitui Atmosphere.fx)
 src/WingSim.Shaders/Atmosphere/CloudShadow.hlsli, Medium.hlsli, AerialPerspective.hlsli
-monogame/runtime, monogame/framework, monogame/pipeline       RWTexture3D, imagem 3D de armazenamento (issues/010)
+monogame/runtime, monogame/framework, monogame/pipeline       RWTexture3D, imagem 3D de armazenamento (issues/013)
 tests/WingSim.Tests/Clouds/*                                  §6
 tools/parity                                                  refphoto.py, regiões das cenas
 docs/CODEMAP.md, ARCHITECTURE.md, READMEs do Engine, Environment e Shaders, pesquisa 11, 12, 13, 16, backlog 08, FECHA

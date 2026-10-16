@@ -61,6 +61,8 @@ public enum GpuSection
     CloudMarch,
     /// <summary>Clouds: the march of the texels outside the schedule that must be marched now (inside CloudMarch).</summary>
     CloudMarchExtra,
+    /// <summary>Clouds: which texels outside the schedule must be marched now, marked in the stencil (inside CloudMarchExtra).</summary>
+    CloudMarchNeed,
     /// <summary>Clouds: the half-resolution history, reprojected and blended (inside Clouds).</summary>
     CloudReconstruction,
     /// <summary>Clouds: the column map of the light under and inside the layers, every few frames (inside Clouds).</summary>

@@ -221,6 +221,14 @@ public sealed partial class WingSimGame : ISimulatorShell
             },
         };
         _frame.Volumetrics = _clouds;
+        if (_options.PipelineStatistics)
+        {
+            _clouds.PipelineStatistics = (technique, statistics) =>
+            {
+                foreach (var s in statistics)
+                    Console.WriteLine($"Pipeline statistics: Clouds {technique}, {s.Executable}: {s.Name} = {s.Value}");
+            };
+        }
     }
 
     /// <summary>

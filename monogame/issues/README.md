@@ -21,4 +21,5 @@ for the owner, in `../upstream/`.
 | 007 | [mgcb-profiles](007-mgcb-profiles.md) | processor, framework | R2.0 |
 | 008 | [shader-model-6.5](008-shader-model-6.5.md) | processor, framework | R2.0 |
 | 009 | [audio-buffer-reuse](009-audio-buffer-reuse.md) | runtime | E2 |
-| 010 | [texture-load-binding](010-texture-load-binding.md) | processor | N1.1 |
+| 011 | [texture-load-binding](011-texture-load-binding.md) | processor | N1.1 |
+| 012 | [pipeline-statistics](012-pipeline-statistics.md) | runtime, framework | N1.1 |

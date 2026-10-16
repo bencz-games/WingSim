@@ -1,4 +1,4 @@
-// TextureLoadRepro (monogame/issues/010): a texture a pixel shader reads only with Load, with and without a sampler_state
+// TextureLoadRepro (monogame/issues/011): a texture a pixel shader reads only with Load, with and without a sampler_state
 // that names it, and one it samples; each pass copies its texture into a render target the program reads back.
 
 cbuffer Constants : register(b0)

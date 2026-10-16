@@ -24,7 +24,7 @@ change. A library from elsewhere fails late and obscurely:
   `InvalidOperationException` that names the found and the needed version and how to rebuild (a library without the
   export reports version 0).
 - Both numbers change together with every change of an exported function. Version 1: the exports of the runtime at the
-  start of R2.0 (changes 1–19). Version 2: compute and storage resources (issues 005, 006).
+  start of R2.0 (changes 1–19). Version 2: compute and storage resources (issues 005, 006). Version 3: pipeline statistics (issue 012).
 
 ## Test
 

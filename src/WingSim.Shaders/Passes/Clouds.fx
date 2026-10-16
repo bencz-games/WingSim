@@ -694,8 +694,8 @@ struct CloudTexel
 {
     float4 Age : SV_Target0;     // r: from the march, 1 = marched this frame; in the history, samples accumulated
     float4 Color : SV_Target1;   // rgb in-scattered radiance (pre-exposed, with the haze in front), a total transmittance
-    float4 Nodes : SV_Target2;   // distances (m) where the transmittance falls to 0.75, 0.5, 0.25, 0.05
-    float4 Span : SV_Target3;    // x first cloud, y last cloud, z reprojection distance, w the farthest scene surface around the block (m, 1e9 sky)
+    float4 Nodes : SV_Target2;   // where the transmittance falls to 0.75, 0.5, 0.25, 0.05, as fractions of the span (CloudNodes.hlsli)
+    float4 Span : SV_Target3;    // km: x first cloud, y last cloud, z reprojection distance, w the farthest scene surface around the block (CloudSkyKm sky)
 };
 
 struct MarchState
@@ -708,6 +708,7 @@ struct MarchState
     float Last;
     float DepthSum;    // the transmittance-weighted cloud distance (reprojection)
     float DepthWeight;
+    float3 HazeSource; // the air's in-scatter per unit of its opacity along this ray (FinishSegment)
 };
 
 // One step of length ds centred on t, extinction sigma, source radiance `source`: the energy-conserving update (Hillaire
@@ -727,9 +728,6 @@ void Absorb(inout MarchState s, inout float3 segmentL, inout float segmentT, ino
         if (s.Tau < CloudNodeTaus[k] && s.Tau + tau >= CloudNodeTaus[k])
             s.Nodes[k] = start + ds * (CloudNodeTaus[k] - s.Tau) / max(tau, 1e-9);
     }
-    float w = s.T * weight;
-    s.DepthSum += t * w;
-    s.DepthWeight += w;
     s.First = min(s.First, start);
     s.Last = max(s.Last, start + ds);
     s.Tau += tau;
@@ -738,12 +736,17 @@ void Absorb(inout MarchState s, inout float3 segmentL, inout float segmentT, ino
 
 // The haze between the camera and a segment's clouds at their transmittance-weighted distance: the clouds seen through
 // the air's extinction, and the air's in-scatter in front of them where they hide what lies behind (the scene's aerial
-// perspective, AerialPerspective.hlsli, relit by the light at the camera the same way).
-void FinishSegment(inout MarchState s, float3 rd, float3 segmentL, float segmentT, float depth)
+// perspective, AerialPerspective.hlsli, relit by the light at the camera the same way). The in-scatter up to distance d
+// is the source function times the air's opacity, (J/σ)(1 − T(d)), with J/σ nearly constant along one ray: it is taken
+// once per ray (HazeSource, from RelitInScatter at the first layer) instead of from the sky tables at every segment, which
+// held 28 more registers at the march's peak and halved its occupancy (--pipeline-statistics: 124 → 96).
+void FinishSegment(inout MarchState s, float3 rd, float3 segmentL, float segmentT, float2 segmentDepth, float depth)
 {
     float3 tap = HazeTransmittance(rd, depth);
-    float3 haze = RelitInScatter(rd, depth, tap, CloudShadow(0.0));
+    float3 haze = s.HazeSource * (1.0 - tap);
     s.L += s.T * (segmentL * tap + haze * (1.0 - segmentT));
+    s.DepthSum += s.T * segmentDepth.x;
+    s.DepthWeight += s.T * segmentDepth.y;
     s.T *= segmentT;
 }
 
@@ -756,18 +759,13 @@ float SunScattering(float3 phase, float tauL)
 
 // Layer k between t0 and t1 along rd: density from the noise and the coverage (unchanged from the field the physics
 // reads), sun light by the cone and the transmittance cascades, diffuse light from the column map.
-void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, float jitter, float3 phase, float powderWeight)
+void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, float jitter)
 {
     Layer l = SelectLayer(k);
     float3 segmentL = 0.0;
     float segmentT = 1.0;
     float2 segmentDepth = 0.0;
     float large = LargeAt(rd * (0.5 * (t0 + t1)), l);
-    // The column map's cells are 2.5 km: its light is read again only when the march has moved 2 km, and kept as the
-    // radiance along this ray at the layer's base and top (six values: the march's registers are its occupancy).
-    float columnT = t0;
-    float3 diffuseBase, diffuseTop;
-    ColumnDiffuseAlong(ColumnAt(rd * t0, k), rd, diffuseBase, diffuseTop);
     // Step: a fixed count across the segment, kept between a near bound (fine detail close by) and a far bound that
     // grows with distance, so a camera inside a thick layer still samples densely near itself.
     float dsSegment = (t1 - t0) / MarchParams.y;
@@ -778,10 +776,17 @@ void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, flo
     {
         if (t >= t1 || s.T * segmentT < OpaqueT)
             break;
+        // Every 16 samples: nothing behind 99 % of haze shows (a grazing ray through a layer crosses tens of km of it).
+        [branch] if ((n & 15u) == 15u)
+        {
+            float3 haze = HazeTransmittance(rd, t);
+            if (max(haze.r, max(haze.g, haze.b)) < 0.01)
+                break;
+        }
         float3 p = rd * t;
         float h = AltitudeAt(p);
         float hn = (h - l.Geom.x) * l.Geom.z;
-        float stepScale = 2.0;   // empty space: stride twice as far (HZD "cheap" mode)
+        float stepScale = 2.0;   // empty space: stride twice as far (HZD "cheap" mode), four times where none can be
         if (hn >= 0.0 && hn <= 1.0)
         {
             // Noise LOD from the larger of the texel footprint and the step: coarse volume where the fine one would
@@ -794,10 +799,15 @@ void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, flo
             float threshold = CoverageThreshold(w);
             ShapeTiling tiling = (ShapeTiling)0;
             float base = 0.0;
-            [branch] if (EmptyBelow(hn, threshold, l) < 1.0)
+            bool possible = EmptyBelow(hn, threshold, l) < 1.0;   // the coverage here allows cloud at this height
+            [branch] if (possible)
             {
                 tiling = TilingAt(q, l);
                 base = TiledDensity(tiling, 0.0, mip, hn, threshold, l);
+            }
+            else
+            {
+                stepScale = 4.0;   // the coverage varies over kilometres: no cloud can start within four steps
             }
             // Where the light is read. The first sample after an empty stride lies anywhere up to two strides inside
             // the cloud; lit from there, a top's brightness followed that depth, which repeats along spherical shells of
@@ -842,18 +852,17 @@ void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, flo
                 float sigma = base * l.Geom.w;
                 if (sigma > 1e-6)
                 {
-                    [branch] if (t - columnT > 2000.0)
-                    {
-                        columnT = t;
-                        ColumnDiffuseAlong(ColumnAt(p, k), rd, diffuseBase, diffuseTop);
-                    }
-                    float3 source = lerp(diffuseBase, diffuseTop, saturate(hn));
+                    // The column map is small (2.5 km cells) and read where there is cloud only: kept across the samples
+                    // it held 28 more registers at the march's peak for no measured gain (--pipeline-statistics).
+                    float3 source = ColumnDiffuse(ColumnAt(p, k), hn, rd);
                     // No sun on any cloud (night: SunLutParams.y = 0): no light march.
                     [branch] if (SunLutParams.y > 0.0)
                     {
                         float tauL = LightOpticalDepth(lightP, lightH, tiling, lightDelta, threshold, l, t, frac(jitter + n * 0.618034));
-                        float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), powderWeight);
-                        source += SunAt(lightH) * (SunScattering(phase, tauL) * powder);
+                        // Powder (Beer-Powder, HZD 2015) only away from the sun, as in Nubis 2017.
+                        float mu = dot(rd, SunDirection);
+                        float powder = lerp(1.0, 1.0 - exp(-2.0 * tauL - 0.15), LightParams.x * saturate(0.5 - 0.5 * mu));
+                        source += SunAt(lightH) * (SunScattering(OctavePhases(mu), tauL) * powder);
                     }
                     Absorb(s, segmentL, segmentT, segmentDepth, t, ds, sigma, source);
                 }
@@ -866,7 +875,7 @@ void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, flo
         t += ds * stepScale;
         ds = clamp(dsSegment, MarchParams.z, MarchParams.z + t * MarchParams.w);
     }
-    FinishSegment(s, rd, segmentL, segmentT, segmentDepth.y > 1e-6 ? segmentDepth.x / segmentDepth.y : 0.5 * (t0 + t1));
+    FinishSegment(s, rd, segmentL, segmentT, segmentDepth, segmentDepth.y > 1e-6 ? segmentDepth.x / segmentDepth.y : 0.5 * (t0 + t1));
 }
 
 // A stratiform layer beyond the slab distance (N1 decision 7): the deck to the horizon as its column, the cloudy part a
@@ -892,7 +901,7 @@ void SlabSegment(inout MarchState s, float3 rd, uint k, float t0, float t1)
     float segmentT = 1.0;
     float2 segmentDepth = 0.0;
     Absorb(s, segmentL, segmentT, segmentDepth, 0.5 * (t0 + t1), ds, -log(max(slabT, 1e-6)) / ds, source);
-    FinishSegment(s, rd, segmentL, segmentT, 0.5 * (t0 + t1));
+    FinishSegment(s, rd, segmentL, segmentT, segmentDepth, 0.5 * (t0 + t1));
 }
 
 // Cirrus: a thin sheet at CirrusGeom.x. Its density (0–cover) at the camera-relative point p of the sheet; the slant
@@ -952,7 +961,7 @@ void CirrusSegment(inout MarchState s, float3 rd, float t)
     float2 segmentDepth = 0.0;
     float ds = 200.0;   // the sheet's depth along the ray, for the transmittance function
     Absorb(s, segmentL, segmentT, segmentDepth, t, ds, tau / ds, source);
-    FinishSegment(s, rd, segmentL, segmentT, t);
+    FinishSegment(s, rd, segmentL, segmentT, segmentDepth, t);
 }
 
 // The segment of layer k along a ray from the camera (b = rd · (camera − planet centre)), ended at `limit`.
@@ -1022,7 +1031,13 @@ CloudTexel MarchTexel(float2 texel)
     if (cirrus > 0.0)
         firstEntry = min(firstEntry, cirrus);
 
+    // The air's source function along this ray (FinishSegment), at the first layer (or the end of the march), at least
+    // 2 km out so that its opacity is not vanishingly small.
+    float hazeAt = clamp(firstEntry < 1e29 ? firstEntry : limit, 2000.0, max(limit, 2000.0));
+    float3 hazeOpacity = max(1.0 - HazeTransmittance(rd, hazeAt), 1e-4);
+
     MarchState s;
+    s.HazeSource = RelitInScatter(rd, hazeAt, 1.0 - hazeOpacity, CloudShadow(0.0)) / hazeOpacity;
     s.L = 0.0;
     s.T = 1.0;
     s.Tau = 0.0;
@@ -1032,47 +1047,40 @@ CloudTexel MarchTexel(float2 texel)
     s.DepthSum = 0.0;
     s.DepthWeight = 0.0;
     float jitter = frac(BlueNoiseTexture.SampleLevel(BlueNoiseSampler, uv * BlueNoiseScale, 0).r + MarchParams.x);
-    float3 phase = OctavePhases(dot(rd, SunDirection));
-    // Powder (Beer-Powder, HZD 2015) only away from the sun, as in Nubis 2017.
-    float powderWeight = LightParams.x * saturate(0.5 - 0.5 * dot(rd, SunDirection));
     float slab = LightParams.z;
 
-    // The layers and the sheet in the order the ray meets them (they do not overlap in altitude).
-    uint done = 0;
-    [loop] for (uint v = 0; v <= MaxLayers; v++)
+    // The layers and the sheet in the order the ray meets them: they do not overlap in altitude, so a ray going up meets
+    // them from the lowest, a ray going down from the highest (its first segment through each: ShellSegment). The sheet
+    // goes in where its altitude falls.
+    bool up = rd.y >= 0.0;
+    bool cirrusDone = cirrus <= 0.0;
+    [loop] for (uint m = 0; m < count; m++)
     {
-        float best = 1e30;
-        float2 seg = 0.0;
-        int which = -2;
-        [unroll] for (uint m = 0; m < MaxLayers; m++)
-        {
-            float2 candidate = m < count && (done & (1u << m)) == 0 ? LayerSegment(b, m, limit) : float2(1.0, 0.0);
-            if (candidate.y > candidate.x && candidate.x < best)
-            {
-                best = candidate.x;
-                seg = candidate;
-                which = (int)m;
-            }
-        }
-        if ((done & 16u) == 0 && cirrus > 0.0 && cirrus < best)
-            which = -1;
-        if (which == -2 || s.T < OpaqueT)
+        if (s.T < OpaqueT)
             break;
-        if (which == -1)
+        uint k = up ? m : count - 1 - m;
+        if (!cirrusDone && (up ? CirrusGeom.x < LayerGeom[k].x : CirrusGeom.x > LayerGeom[k].y))
         {
-            done |= 16u;
             CirrusSegment(s, rd, cirrus);
-            continue;
+            cirrusDone = true;
         }
-        uint k = (uint)which;
-        done |= 1u << k;
+        float2 seg = LayerSegment(b, k, limit);
+        if (seg.y <= seg.x)
+            continue;
+        // Behind 99 % of haze nothing shows: the march ends there (along the ray, not at a fixed distance, so a deck above
+        // the hazy air is marched to its horizon).
+        float3 hazeT = HazeTransmittance(rd, seg.x);
+        if (max(hazeT.r, max(hazeT.g, hazeT.b)) < 0.01)
+            break;
         bool stratiform = LayerKind[k].x > 0.5;
         float marchEnd = stratiform ? min(seg.y, max(seg.x, slab)) : seg.y;
         if (marchEnd > seg.x)
-            MarchSegment(s, rd, k, seg.x, marchEnd, jitter, phase, powderWeight);
+            MarchSegment(s, rd, k, seg.x, marchEnd, jitter);
         if (seg.y > marchEnd && s.T >= OpaqueT)
             SlabSegment(s, rd, k, marchEnd, seg.y);
     }
+    if (!cirrusDone && s.T >= OpaqueT)
+        CirrusSegment(s, rd, cirrus);
 
     float anchor = firstEntry < 1e29 ? firstEntry : limit;
     bool cloud = s.First < 1e29;
@@ -1083,8 +1091,8 @@ CloudTexel MarchTexel(float2 texel)
     [unroll] for (uint n = 0; n < 4; n++)
         nodes[n] = nodes[n] < 0.0 ? last : nodes[n];
     o.Color = Finite(float4(s.L, exp(-tau)), 0.0, float4(65000.0, 65000.0, 65000.0, 1.0));
-    o.Nodes = nodes;
-    o.Span = float4(first, last, (s.DepthSum + anchor * AnchorWeight) / (s.DepthWeight + AnchorWeight), sceneLimit);
+    CloudNodesEncode(nodes, float4(first, last, (s.DepthSum + anchor * AnchorWeight) / (s.DepthWeight + AnchorWeight), sceneLimit),
+                     o.Nodes, o.Span);
     o.Age = float4(1.0, 0.0, 0.0, 1.0);
     return o;
 }
@@ -1122,7 +1130,7 @@ float4 PS_MarchNeed(RayOut i) : SV_Target0
         float limit = min(MaxDistance, scene);
         float prevW;
         float2 puv = PreviousUv(ray / rayLength * min(limit, 1e6), prevW);
-        float4 previous = PreviousSpanTexture.SampleLevel(PreviousSpanSampler, puv, 0);
+        float4 previous = PreviousSpanTexture.SampleLevel(PreviousSpanSampler, puv, 0) * 1000.0;   // km → m
         bool needed = prevW <= 0.0 || any(puv < 0.0) || any(puv > 1.0) || min(previous.w, MaxDistance) < 0.8 * limit
                       || (previous.x < Schedule.w && previous.x < previous.y);
         if (!needed)
@@ -1161,42 +1169,6 @@ float2 FreshUv(float2 texel, out bool scheduled)
     return scheduled ? (block + 0.5) * BlockGrid.zw : (texel + 0.5) * MarchGrid.zw;
 }
 
-// This frame's march of a history texel, colour only; false when the texel was not marched this frame.
-bool FreshColorAt(float2 texel, out float4 color)
-{
-    bool scheduled;
-    float2 fuv = FreshUv(texel, scheduled);
-    float age;
-    [branch] if (scheduled)
-    {
-        color = ScheduledColorTexture.SampleLevel(ScheduledColorSampler, fuv, 0);
-        age = ScheduledAgeTexture.SampleLevel(ScheduledAgeSampler, fuv, 0).r;
-    }
-    else
-    {
-        color = FreshColorTexture.SampleLevel(FreshColorSampler, fuv, 0);
-        age = FreshAgeTexture.SampleLevel(FreshAgeSampler, fuv, 0).r;
-    }
-    return age > 0.5 && all(texel < MarchGrid.xy) && all(texel >= 0.0);
-}
-
-// The transmittance function of a texel marched this frame (FreshColorAt returned true).
-void FreshFunctionAt(float2 texel, out float4 nodes, out float4 span)
-{
-    bool scheduled;
-    float2 fuv = FreshUv(texel, scheduled);
-    [branch] if (scheduled)
-    {
-        nodes = ScheduledNodesTexture.SampleLevel(ScheduledNodesSampler, fuv, 0);
-        span = ScheduledSpanTexture.SampleLevel(ScheduledSpanSampler, fuv, 0);
-    }
-    else
-    {
-        nodes = FreshNodesTexture.SampleLevel(FreshNodesSampler, fuv, 0);
-        span = FreshSpanTexture.SampleLevel(FreshSpanSampler, fuv, 0);
-    }
-}
-
 // This frame's march of a history texel: the scheduled pass's block texel, or the extra pass's in place. Returns whether
 // the texel was marched this frame.
 bool FreshAt(float2 texel, out float4 color, out float4 nodes, out float4 span)
@@ -1229,15 +1201,20 @@ CloudTexel PS_Reconstruct(RayOut i)
     float4 freshColor, freshNodes, freshSpan;
     bool fresh = FreshAt(texel, freshColor, freshNodes, freshSpan);
 
-    // This frame's marched texels around: the clip box, and the spatial fill.
+    // The 3×3 scheduled texels around this one on the block grid (all marched this frame, within three history texels):
+    // the clip box, and the spatial fill. One in four of a 3×3 of the history grid gave the box one to four samples, and
+    // edges flickered between them.
+    float2 block = Schedule.z < 1.5 ? texel : floor(texel * 0.5);
     float4 mean = 0.0, sq = 0.0, lo = 1e9, hi = -1e9;
     float marchedCount = 0.0;
     uint marchedMask = 0;
     [unroll] for (int k = 0; k < 9; k++)
     {
-        float4 c;
-        [branch] if (FreshColorAt(texel + float2(k % 3 - 1, k / 3 - 1), c))
+        float2 bq = block + float2(k % 3 - 1, k / 3 - 1);
+        float2 buv = (bq + 0.5) * BlockGrid.zw;
+        [branch] if (all(bq >= 0.0) && all(bq < BlockGrid.xy))
         {
+            float4 c = ScheduledColorTexture.SampleLevel(ScheduledColorSampler, buv, 0);
             float4 y = float4(RgbToYCoCg(c.rgb), c.a);
             mean += y;
             sq += y * y;
@@ -1250,12 +1227,12 @@ CloudTexel PS_Reconstruct(RayOut i)
 
     // Reprojection along the cloud distance (for a texel not marched, the history's own, found in two steps).
     float3 rd = normalize(RayAt(uv));
-    float distance = fresh ? freshSpan.z : HistorySpanTexture.SampleLevel(HistorySpanSampler, uv, 0).z;
+    float distance = (fresh ? freshSpan.z : HistorySpanTexture.SampleLevel(HistorySpanSampler, uv, 0).z) * 1000.0;
     float prevW;
     float2 puv = PreviousUv(rd * distance, prevW);
     [branch] if (!fresh)
     {
-        distance = HistorySpanTexture.SampleLevel(HistorySpanSampler, puv, 0).z;
+        distance = HistorySpanTexture.SampleLevel(HistorySpanSampler, puv, 0).z * 1000.0;
         puv = PreviousUv(rd * distance, prevW);
     }
     bool valid = TemporalParams.x > 0.5 && prevW > 0.0 && all(puv >= 0.0) && all(puv <= 1.0);
@@ -1321,13 +1298,13 @@ CloudTexel PS_Reconstruct(RayOut i)
         {
             [branch] if ((marchedMask & (1u << k)) != 0)
             {
-                float2 offset = float2(k % 3 - 1, k / 3 - 1);
-                float4 c, n, sp;
-                FreshAt(texel + offset, c, n, sp);
-                float w = exp(-dot(offset, offset));
-                fillColor += c * w;
-                fillNodes += n * w;
-                fillSpan += sp * w;
+                float2 bq = block + float2(k % 3 - 1, k / 3 - 1);
+                float2 buv = (bq + 0.5) * BlockGrid.zw;
+                float2 offset = (Schedule.z < 1.5 ? bq : bq * 2.0 + Schedule.xy) - texel;   // in history texels
+                float w = exp(-0.5 * dot(offset, offset));
+                fillColor += ScheduledColorTexture.SampleLevel(ScheduledColorSampler, buv, 0) * w;
+                fillNodes += ScheduledNodesTexture.SampleLevel(ScheduledNodesSampler, buv, 0) * w;
+                fillSpan += ScheduledSpanTexture.SampleLevel(ScheduledSpanSampler, buv, 0) * w;
                 fillWeight += w;
             }
         }
@@ -1339,13 +1316,13 @@ CloudTexel PS_Reconstruct(RayOut i)
     else
     {
         o.Color = float4(0.0, 0.0, 0.0, 1.0);
-        o.Nodes = MaxDistance;
-        o.Span = float4(MaxDistance, MaxDistance, MaxDistance, 0.0);
+        o.Nodes = 1.0;
+        o.Span = float4(MaxDistance, MaxDistance, MaxDistance, 0.0) * 0.001;
         o.Age = 0.0;   // nothing known: the march takes it next frame (its span reaches nowhere)
     }
     o.Color = Finite(o.Color, 0.0, float4(65000.0, 65000.0, 65000.0, 1.0));
-    o.Nodes = Finite(o.Nodes, 0.0, 1e9);
-    o.Span = Finite(o.Span, 0.0, 1e9);
+    o.Nodes = Finite(o.Nodes, 0.0, 1.0);
+    o.Span = Finite(o.Span, 0.0, CloudSkyKm);
     return o;
 }
 
@@ -1368,8 +1345,9 @@ float4 CloudsAt(float2 uv, float distance, out float halfDistance)
         float2 o = QuadOffset[q];
         float2 tuv = (t0 + o + 0.5) * MarchGrid.zw;
         float4 c = CloudColorTexture.SampleLevel(CloudColorSampler, tuv, 0);
-        float4 nodes = CloudNodesTexture.SampleLevel(CloudNodesSampler, tuv, 0);
-        float4 span = CloudSpanTexture.SampleLevel(CloudSpanSampler, tuv, 0);
+        float4 nodes, span;
+        CloudNodesDecode(CloudNodesTexture.SampleLevel(CloudNodesSampler, tuv, 0), CloudSpanTexture.SampleLevel(CloudSpanSampler, tuv, 0),
+                         nodes, span);
         float bil = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) + 1e-4;
         float w = bil * (span.w >= 0.95 * reach ? 1.0 : 1e-3);
         float tauTotal = -log(max(c.a, 1e-9));

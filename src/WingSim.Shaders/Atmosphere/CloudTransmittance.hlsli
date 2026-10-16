@@ -14,8 +14,9 @@ float CloudTransmittanceTo(float2 uv, float dist)
     if (CloudTransmittanceParams.x < 0.5)
         return 1.0;
     float total = CloudTransmittanceColor.SampleLevel(CloudTransmittanceColorSampler, uv, 0).a;
-    float4 nodes = CloudTransmittanceNodes.SampleLevel(CloudTransmittanceNodesSampler, uv, 0);
-    float4 span = CloudTransmittanceSpan.SampleLevel(CloudTransmittanceSpanSampler, uv, 0);
+    float4 nodes, span;
+    CloudNodesDecode(CloudTransmittanceNodes.SampleLevel(CloudTransmittanceNodesSampler, uv, 0),
+                     CloudTransmittanceSpan.SampleLevel(CloudTransmittanceSpanSampler, uv, 0), nodes, span);
     return exp(-CloudTauAt(nodes, span.xy, -log(max(total, 1e-9)), dist));
 }
 

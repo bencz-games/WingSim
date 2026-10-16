@@ -22,7 +22,7 @@ public sealed class CloudRendererSettings
 
     /// <summary>
     /// Clouds farther than this are not marched, m: the horizon of a cloud top seen from 12 km is 391 km away (N1 decision
-    /// 7: the deck reaches the horizon). Nearer where the haze lets nothing through (<c>MaxDistance</c> in the shader).
+    /// 7: the deck reaches the horizon). Each ray stops sooner where the haze in front lets less than 1 % through.
     /// </summary>
     public float MaxDistance { get; set; } = 400_000;
 
@@ -294,8 +294,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private readonly Vector4[] _kind = new Vector4[CloudLayers.MaxVolumetricLayers];
 
     // The march of this frame (the scheduled texels on the block grid, the extra ones in place) and the history
-    // (ping-pong), each four targets (Clouds.fx CloudTexel): colour and total transmittance (RGBA16F), the transmittance
-    // function's node distances and the span (RGBA32F: hundreds of km to the metre), the age (R16F).
+    // (ping-pong), each four targets (Clouds.fx CloudTexel): the age (R16F), colour and total transmittance, the
+    // transmittance function's nodes and its span (RGBA16F, CloudNodes.hlsli: 26 bytes a texel, 42 in fp32).
     private const int TexelTargets = 4;
     // Their order in Clouds.fx CloudTexel: the age first, which carries the extra march's stencil (MonoGame takes the
     // depth-stencil buffer of the first target), so clearing it alone resets the marks.
@@ -681,11 +681,13 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         Draw("March");
         Profiler?.Begin(GpuSection.CloudMarchExtra);
         // Only the age (and its stencil) is cleared: the reconstruction reads the other targets where the age says marched.
+        Profiler?.Begin(GpuSection.CloudMarchNeed);
         _device.SetRenderTarget(_march[AgeTarget]);
         _device.Clear(ClearOptions.Target | ClearOptions.Stencil, Vector4.Zero, 1f, 0);
         _device.BlendState = NoColorWrites;
         _device.DepthStencilState = MarkNeeded;
         Draw("MarchNeed");
+        Profiler?.End(GpuSection.CloudMarchNeed);
         _device.SetRenderTargets(_marchBindings);
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = MarchNeeded;
@@ -754,7 +756,22 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
             pass.Apply();
             _device.DrawUserPrimitives(PrimitiveType.TriangleList, _triangle, 0, 1);
         }
+        if (PipelineStatistics is { } report && _statisticsReported.Add(technique))
+        {
+            var statistics = _device.GetPipelineStatistics(false);
+            if (statistics is not null)
+                report(technique, statistics);
+        }
     }
+
+    private readonly HashSet<string> _statisticsReported = [];
+
+    /// <summary>
+    /// When set, receives once per technique the driver's statistics of the pipeline its first draw used (registers,
+    /// instructions, spills: monogame/issues/012; the runtime must have them on, <c>MG_PIPELINE_STATISTICS=1</c>).
+    /// A measurement facility (<c>--pipeline-statistics</c>).
+    /// </summary>
+    public Action<string, IReadOnlyList<PipelineStatistic>>? PipelineStatistics { get; set; }
 
     // ---- Parameters ----------------------------------------------------------------------------------
 
@@ -775,11 +792,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         var p = _effect.Parameters;
         _uniforms.Apply(ctx); // Common.fxh: sun, ambient, sky-view tables, haze, pre-exposure
         p["GroundAltitude"]?.SetValue(GroundAltitude);
-        // March no farther than the haze lets anything through (horizontal-ray optical depth 4, i.e. 2 %
-        // transmittance, at the camera altitude): low down that is ~40 km, at cruise the horizon.
-        float haze = ctx.FogDensity * MathF.Exp(-MathF.Max(ctx.CameraAltitude, 0f) / ctx.FogHeight);
-        float hazeLimit = haze > 0f ? 4f / haze : float.MaxValue;
-        p["MaxDistance"]?.SetValue(Math.Clamp(hazeLimit, 30_000f, _settings.MaxDistance));
+        // The march reaches the horizon; each ray stops at the first layer behind which the haze lets less than 1 % through
+        // (Clouds.fx). A distance from the haze at the camera's altitude (the former 4 / σ, ≥ 30 km) cut the layers above,
+        // where the air is clearer, along a circle: a hard horizontal edge on every deck near the horizon (FECHA 4.15).
+        p["MaxDistance"]?.SetValue(_settings.MaxDistance);
         // Golden-ratio sequence decorrelates the blue-noise jitter between frames.
         p["MarchParams"]?.SetValue(new Vector4((float)_jitterPhase, _settings.StepsPerLayer, _settings.MinStep, _settings.StepGrowth));
         var march = _march[ColorTarget]!;
@@ -977,9 +993,9 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     }
 
     // Target t of a texel (Clouds.fx CloudTexel): age R16F (the extra march's carries the stencil that marks its texels),
-    // colour RGBA16F, nodes and span RGBA32F.
+    // colour, nodes (fractions of the span) and span (km) RGBA16F (Atmosphere/CloudNodes.hlsli).
     private RenderTarget2D CreateTexelTarget(int width, int height, int t, RenderTargetUsage usage, DepthFormat depth) =>
-        new(_device, width, height, false, t switch { ColorTarget => SurfaceFormat.HalfVector4, AgeTarget => SurfaceFormat.HalfSingle, _ => SurfaceFormat.Vector4 },
+        new(_device, width, height, false, t == AgeTarget ? SurfaceFormat.HalfSingle : SurfaceFormat.HalfVector4,
             depth, 0, usage);
 
     private void DisposeTargets()

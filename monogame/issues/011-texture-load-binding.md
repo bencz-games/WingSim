@@ -1,4 +1,4 @@
-# 010. A texture read only with `Load` is bound
+# 011. A texture read only with `Load` is bound
 
 Part: effect processor (`../pipeline`). Phase N1.1 (research 14 N1).
 
