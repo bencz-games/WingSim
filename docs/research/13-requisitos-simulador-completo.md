@@ -45,10 +45,11 @@ Contagem aproximada pelos itens da lista (≈ 330 linhas):
 **As quatro grandes lacunas estruturais** (o resto são itens dentro delas):
 
 1. **O último elo da cadeia: sensores, instrumentos e automação.**
-   - Os valores do barramento são perfeitos: não há pitot-estático, IRS, sensores de AoA, cockpit nem piloto
-     automático.
-   - A cadeia atmosfera → forças → movimento está fechada e validada. A parte movimento → instrumentos → piloto/automação
-     não existe.
+   - Os valores do barramento eram perfeitos. Desde 2026-10-16 (A4 na fase 1 da A3) há pitot-estático, palhetas de α,
+     TAT, IRS, radioaltímetro, bússola e rádios no FDM, e o ADIRS do A320 e do 737 em scripts; faltam a cabine
+     funcional (telas, E3), o piloto automático (A5) e as leis do A320 (A3, fase 2).
+   - A cadeia atmosfera → forças → movimento está fechada e validada; movimento → sensores → aviônica também (A4).
+     Aviônica → telas → piloto/automação ainda não existe.
 2. **A atmosfera é uma coluna vertical, não um campo 4D.**
    - Temperatura, pressão, umidade e vento variam com a altitude (sondagens, inversões, camadas) e no tempo (transições).
      Não variam na horizontal, exceto o campo de cobertura das nuvens e as *features* localizadas (microburst, rajadas).
@@ -127,9 +128,9 @@ Simulation, World) e não depende da migração para Vulkan. A restrição real 
 | Item | Estado | Observação |
 |---|---|---|
 | CAS, EAS, TAS, Mach, GS | ✅ | `airdata.*`, `AirDataTests` |
-| IAS (com erro de instrumento e de posição) | 🔴 | o que o HUD chama de IAS é a CAS; depende do pitot-estático (§15.1) |
+| IAS (com erro de instrumento e de posição) | 🟡 | os ADR leem a CAS com o erro de posição residual depois da SSEC (A4, `AirDataCalibrationTests`: ≤ 0,21 kt no A320); o HUD externo ainda mostra a CAS verdadeira (`airdata.ias_kt`) ao lado das ADR |
 | Altitude geométrica, geopotencial, de pressão, densidade | ✅ | US-1976, `EnvironmentEffectsTests` |
-| Altitude indicada (Kollsman) | 🟡 | publicada a partir do QNH do clima; falta o ajuste do altímetro pelo piloto (QNH/QFE/STD) |
+| Altitude indicada (Kollsman) | 🟡 | `adr.N.alt_ft` com o ajuste de cada lado (`instruments.<lado>.baro_hpa`/`baro_std`: STD acima do FL180 ou o QNH reportado numa colocação, A4); falta o botão do ajuste na cabine (P1.3) |
 | VS, γ, rumo, energia | ✅ / 🟡 | γ e VS ✅; energia total e taxa de energia (TECS, vetor de trajetória, VNAV) 🟡: trivial, publicar quando o AP chegar |
 | Referenciais: ECEF, NED, corpo, inercial; geodésicas ↔ cartesianas | ✅ | `Core/Geodesy`, convenções do `CLAUDE.md` |
 | Movimento só por integração (sem animação) | ✅ | regra de arquitetura; colocação no ar por trim (`AircraftPlacement`) |
@@ -489,26 +490,26 @@ Quase tudo 🔴. É o maior bloco em falta para o "último elo".
 
 | Item | Estado | Proposta |
 |---|---|---|
-| Pitot-estático (3 sistemas no 737), erros de posição × α/β/Mach, atraso de linha, bloqueio, dreno | 🔴 | `Sdk/Control` sensor + componente `airdata.pitot_static`; erro de posição pelo AFM; pitot bloqueado se comporta como altímetro (teste) |
-| Altímetro com ajuste (QNH/QFE/STD) | 🔴 | ajuste no MCP/EFIS; a pressão estática vem do sensor |
-| Velocímetro, variômetro (IVSI com aceleração vertical) | 🔴 | |
-| ADIRU/IRS (alinhamento, deriva ~1–2 NM/h, modo ATT) | 🔴 | |
-| Giroscópios e acelerômetros | 🔴 | `motion.pilot.*` já dá a força específica no posto |
-| Magnetômetro, bússola (erros de curva e aceleração) | 🔴 | WMM2025 ✅ |
-| Sensores de temperatura (TAT com recuperação), pressão | 🟡 | TAT ideal ✅ |
-| AoA (2 palhetas no 737 MAX; AOA DISAGREE) | 🔴 | essencial para o MCAS e o *shaker* |
-| Atraso, ruído, resolução, calibração, falhas, congelamento | 🔴 | blocos `Sensor` (ruído, deriva, quantização, atraso) |
+| Pitot-estático (3 sistemas no 737), erros de posição × α/β/Mach, atraso de linha, bloqueio, dreno | ✅ | `sensor.pitot_static` (A4): erro de posição [est] calibrado pela CS 25.1323/1325, linhas de Poiseuille, entupimentos (`PitotStaticTests`); aquecimento e gelo esperam a frente C |
+| Altímetro com ajuste (QNH/QFE/STD) | 🟡 | ADR com o ajuste de cada lado, erro de frio da ICAO (`ColdTemperatureAltimeterError`); falta o botão na cabine |
+| Velocímetro, variômetro (IVSI com aceleração vertical) | 🟡 | CAS e VS barométrica com o atraso do instrumento no ADR, VS inercial no IR (A4); IVSI e as telas: E3 |
+| ADIRU/IRS (alinhamento, deriva ~1–2 NM/h, modo ATT) | ✅ | `sensor.inertial_unit` (A4): *strapdown* com erros de navegação, Schuler 84,3 min, deriva 0,8–1,1 NM/h no percentil 95, alinhamento por latitude, ATT; ADIRS do A320 e do 737 em scripts |
+| Giroscópios e acelerômetros | ✅ | os do IRU (força específica com o braço de alavanca, erros de nível de navegação; A4) |
+| Magnetômetro, bússola (erros de curva e aceleração) | ✅ | `sensor.standby_compass` (carta pendular: os erros emergem da inclinação magnética), `sensor.magnetometer` (A4, `CompassTests`) |
+| Sensores de temperatura (TAT com recuperação), pressão | ✅ | `sensor.tat_probe` (r = 0,98, constante de tempo), pressões nos transdutores (A4); TAT em cristais de gelo: C |
+| AoA (2 palhetas no 737 MAX; AOA DISAGREE) | ✅ | `sensor.aoa_vane` (A4): escoamento local, derrapagem, dinâmica; AOA DISAGREE do 737 e a votação de três do A320 (XL888T); os consumidores (*shaker*, proteções) ainda leem `airdata.alpha_deg` até a A3 fase 2 |
+| Atraso, ruído, resolução, calibração, falhas, congelamento | ✅ | blocos `Sensor` com as panes da A1 e `ArincLink` (taxa do rótulo e atraso de transporte; números [est]) |
 
 ### 15.2 Navegação
 
 | Item | Estado | Observação |
 |---|---|---|
 | GNSS (geometria dos satélites, RAIM, SBAS) | 🔴 | §29.14: interferência e *spoofing* |
-| VOR, DME, NDB, ILS (LOC/GS, sinal com linha de visada pelo relevo real) | 🔴 | frequências e auxílios: OurAirports `navaids.csv` (domínio público); antenas do ILS já existem como mobiliário |
-| Navegação inercial | 🔴 | |
+| VOR, DME, NDB, ILS (LOC/GS, sinal com linha de visada pelo relevo real) | 🟡 | receptores e ambiente de rádio (A4): OurAirports `navaids.csv`, ILS sintetizado da pista, linha de visada e difração de Deygout no DSM (`NavRadioTests`); faltam o CIFP, os erros de ADF e de ILS da fase 2 e as telas |
+| Navegação inercial | ✅ | IRS *strapdown* (A4) |
 | Cartas, waypoints, rotas, procedimentos (SID/STAR/IAP) | 🔴 | dados ARINC 424: **FAA CIFP** (domínio público, EUA); Brasil: AIP do DECEA (verificar termos); não usar bases comerciais (Navigraph etc.) |
 | Variação magnética | ✅ | WMM |
-| QNH/QFE/STD, altitudes mínimas, restrições | 🔴 | |
+| QNH/QFE/STD, altitudes mínimas, restrições | 🟡 | ajustes do altímetro por lado (A4); altitudes mínimas e restrições: A5 |
 | LNAV/VNAV, integridade dos dados | 🔴 | FMS (§29.10) |
 
 ### 15.3 Automação
@@ -582,7 +583,7 @@ Tudo 🔴. Prioridade média, depois do pneumático (o ar de sangria alimenta os
 | Motor: corte, fogo, travamento, perda parcial, *surge* | 🔴 |
 | Elétrico, hidráulico, bombas, geradores | 🔴 |
 | Vazamentos de combustível e fluidos | 🔴 |
-| Sensores, pitot/estática bloqueados | 🔴 |
+| Sensores, pitot/estática bloqueados | ✅ (sondas, palhetas, TAT, ADR, IR, RA, rádios no catálogo de panes do A320 e do 737; gelo nas sondas: C) |
 | Aquecimento e degelo | 🔴 |
 | Atuadores e superfícies (travamento, *runaway*) | 🔴 |
 | Pressurização | 🔴 |
@@ -674,7 +675,7 @@ Critérios de aceite:
 | Turbulência | ✅ | Dryden com discretização exata |
 | Calor e massa | 🟡 | freios, EGT; combustível e superfície 🔴 |
 | Propulsão, contato, atrito, deformação | ✅ | |
-| Sensores | 🔴 | §15 |
+| Sensores | ✅ | §15 (A4) |
 | Integrador temporal, passo fixo | ✅ | RK4, 240 Hz |
 | Subpassos para sistemas rápidos | 🟡 | forças do trem calculadas uma vez e mantidas nos estágios do RK. Critério: teste de convergência (240 × 480 × 960 Hz) no toque e na frenagem, diferença ≤ 1 % em carga e distância |
 | Taxas por módulo (*rate groups*) | 🔴 | doc 10 §3.1 (L) |
@@ -1117,7 +1118,7 @@ registrada.
 | Microburst de Oseguera–Bowles e fator F | externo | ✅ `Weather/Shear/OsegueraBowlesMicroburst.cs`, `FFactorEstimator.cs` | (ligar ao Cb: B4) |
 | WMM2025 | externo | ✅ `Core/Geodesy/WorldMagneticModel.cs` | — |
 | Geoide × elipsoide | externo | ✅ A0 (`IGroundProvider.GeoidUndulation`, `AltitudeMslUsesTheGeoid`) | — |
-| TAT | externo | ✅ ideal (recuperação 1, `AtmosphereCoupling.cs:100`); sonda com recuperação e atraso: A4 | A4 |
+| TAT | externo | ✅ sonda com recuperação e atraso (`sensor.tat_probe`, A4); a `airdata.tat_c` do FDM continua ideal (recuperação 1) | — |
 | V1/VR/V2, FLEX/*derate*, calculadora de decolagem | externo | ✅ `FlightDynamics/Performance/TakeoffPerformanceModel.cs`, `A320PerformanceTests.FlexTemperatureOnALongRunway`, `Performance/TakeoffPerformanceCalculatorTests` | — |
 | VMCA e 2º segmento OEI | externo | ✅ `A320EngineOutTests.AirMinimumControlSpeed`, `SecondSegmentGradient`; `B737EngineOutTests` | — |
 | RNG por contador reprodutível e repetição bit a bit | externo | ✅ `Environment/Stochastic/CounterRng.cs`, `DeterminismTests` | — |
@@ -1137,11 +1138,11 @@ registrada.
 | Chuva forte (dados da NASA) | externo | 🔴 | [C](14-specs/C-gelo.md) |
 | Insetos, sujeira, erosão do bordo de ataque | externo | 🔴 | C |
 | Arrasto de lama/neve molhada na corrida (CS 25.1591) | externo | 🟡 atrito e aquaplanagem ✅; arrasto de deslocamento 🔴 | C |
-| Latência de barramento (ARINC 429, AFDX) | externo | 🔴 | [A4](14-specs/A4-sensores-e-instrumentos.md) |
+| Latência de barramento (ARINC 429, AFDX) | externo | ✅ ARINC 429 (`Sdk/Control/ArincLink`: taxa do rótulo e atraso de transporte, números [est]); AFDX 🔴 | [A4](14-specs/A4-sensores-e-instrumentos.md) |
 | Cadeias de pane correlacionadas (gelo no pitot + aquecimento → ADR → lei) | externo | 🔴 | A4 (teste de cenário), C, A3 |
 | Erros de ADF (efeito noturno, refração costeira, trovoada) | externo | 🔴 | A4 |
-| DME por distância oblíqua; *bends* e *multipath* do ILS | externo | 🔴 | A4 |
-| Erro de altímetro em temperatura fria e tabelas de correção | externo | 🔴 (emerge com a coluna; falta o altímetro da A4) | A4 |
+| DME por distância oblíqua; *bends* e *multipath* do ILS | externo | 🟡 DME oblíquo ✅ (`DmeIsSlantRange`); *bends* e lóbulos 🔴 | A4 |
+| Erro de altímetro em temperatura fria e tabelas de correção | externo | ✅ emerge da coluna no ADR (`ColdTemperatureAltimeterError`: 186 ft, tabela do PANS-OPS 190 ft) | — |
 | EVS (infravermelho pela temperatura de superfície da B2) e SVS | externo | 🔴 depois | B2 + E3 (registrado) |
 | *Transponder* e ADS-B com TCAS | externo | 🔴 | A4, A6, T1 |
 | ARINC 424 e ciclo AIRAC de 28 dias (CIFP) | externo | 🔴 | A4, A5 |

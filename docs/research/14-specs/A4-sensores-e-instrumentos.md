@@ -7,6 +7,61 @@ movimento → **sensores** → sistemas, telas e automação. Contratos que esta
 - E3: as telas mostram valor, traços ou bandeira pela validade do `Sensor` (SSM do ARINC 429);
 - A6: GPWS/EGPWS, windshear e TCAS consomem radioaltímetro, ADR, IR, ILS e GNSS daqui.
 
+**Situação (2026-10-16): em andamento.** O trabalho pausado em 2026-10-14 (*branch* `worktree-agent-ac71a219284211941`)
+entrou no `main` com a fase 1 da A3, revisado e completado no que a A3 precisa. Medido (`tests/WingSim.Tests/Sensors/`,
+`A320/A320AdirsTests`):
+- **Pitot-estático** (`FlightDynamics/Sensors/PitotStaticComponent`, `PneumaticLine`): pitot com a entrada bloqueada e o
+  dreno aberto abaixo de 30 kt em 0,43 s; com o dreno bloqueado, uma subida de 5 000 ft leva a CAS indicada de 238 a
+  378 kt (analítico 378,4); estática bloqueada: altímetro parado (0,06 ft), VSI 0,3 ft/min, CAS 141,1 kt contra o
+  analítico 141,1; atraso de linha 19,7 ms ao nível do mar e 75,6 ms a FL390 contra Poiseuille 19,3 e 75,0.
+- **ADR** (`Sdk/Avionics/AirDataComputer` sobre `Core/AirData/StandardAirData`): resíduo do erro de posição depois da SSEC
+  ≤ 0,21 kt e ≤ 11 ft no A320 em três configurações (limite da CS 25.1323/1325: 5 kt ou 3 %; 30 ft/100 kt) e ASE de 21 ft
+  a FL350 M0,78 (RVSM: 200 ft); no 737, ASE de 22 ft; correção de frio: 186 ft a 1 000 ft sobre campo a −30 °C (fórmula da
+  ICAO 186, tabela do PANS-OPS 190); TAT a M0,78 na tropopausa igual a SAT(1 + 0,2·0,98·M²) a 0,01 K.
+- **Palheta de α**: k_up·α + α₀ a 0,1°, separação de 2·k_β·β em derrapagem, ω_n 56,9 rad/s contra 57,0 do pacote.
+- **IRS** (`InertialUnitComponent` + `Inertial/`): navegador perfeito sem erro em 1 h; período de Schuler 84,28 min,
+  amplitude de velocidade 0,394 m/s (b·√(R/g) = 0,395); deriva no percentil 95 de 40 sementes: 0,82 NM/h parado e
+  1,06 NM/h em cruzeiro (ARINC 704: 2 NM/h); erro de rumo do girocompasso = ε/(Ω cos φ) a 0,1 %; alinhamento em 600 s,
+  1 274 s com o avião balançando, recomeço ao mover 1 m, sem alinhamento a 80° N; atitude válida 20 s depois do começo do
+  alinhamento (o rumo só no fim); ATT a partir de OFF em voo: atitude a 0,1° depois de 30 s de ereção, rumo só depois de
+  digitado; ATT por 30 min: atitude a 0,001°, rumo derivando pelo giro (0,466° contra b_z·t = 0,463°); tabela de
+  declinação de 2025 lida em 2030 em Guarulhos difere do WMM em 0,31° (variação secular 0,28°).
+- **Radioaltímetro**: erro sobre plano ≤ ARINC 707; ao lado de uma crista lê 209 m contra o retorno mais próximo de 204 m
+  (a vertical: 298 m); A320 no solo −1,0/−1,2 ft; aproximação dentro de ±1,5 ft ou 2 % até o toque.
+- **Bússola** de carta pendular: −25,8° ao passar pelo norte numa curva de 15° com inclinação magnética de 61° (carta
+  pendular −25,4°); aceleração para leste mostra 79,7° (curva para o norte); no equador magnético −0,5°.
+- **Rádio** (`World/Navigation`, `NavReceiverComponent`): DME a 6 000 ft = 0,985 NM; VOR atrás de um morro sem sinal
+  (−13,3 dB), acima dele radial com 0,11° de erro; LOC 0,1550 DDM a 105 m na cabeceira; GS 0,0875 DDM a 0,12θ.
+- **ADIRS do A320** (`scripts/ata34-navigation/`): em voo as três ADR e IR contra a verdade: CAS ≤ 0,52 kt, Mach
+  ≤ 0,0011, α ≤ 0,05°, atitude ≤ 0,01°, rumo ≤ 0,03°, n_z ≤ 0,003 g (com a latência das palavras: 16 Hz + 30 ms no ADR,
+  50 Hz + 20 ms no IR); pitot 1 bloqueado → ADR 1 rejeitado em 1,16 s, a CAS consolidada segue a verdade; dois ADR
+  restantes discordando → ADR DISAGREE travado; XL888T: palhetas 1 e 2 congeladas, a 3 boa rejeitada quando o α real passa
+  5° da congelada, α consolidado = o congelado; painel ADIRS: IR em OFF, NAV em voo (FAULT piscando, não alinha), ATT;
+  perda da AC BUS 2: ADIRU 2 na bateria com ON BAT e desligado depois de 5 min; palavras certas já no primeiro passo
+  depois de uma colocação (`OnPlaced`); 0 B alocados por passo com todos os sensores.
+- **Custo** (todos os sensores do A320 num modelo só de sensores, i9-11900K a 4 núcleos): ≈ 20 µs por passo de 240 Hz;
+  perto do chão os dois radioaltímetros fazem ≈ 25 consultas de chão por passo (60 Hz cada).
+
+Pendências (com dono):
+- **GNSS** (§6.3: almanaque, órbitas, RAIM/FDE, interferência, *spoofing*, hibridação GPIRS) e os testes
+  `GnssRaimFlagsBadGeometry`, `JammerDropsTrackingByJs`, `SpooferPullsThePositionAndTheIrsNotices`: não começados.
+- **CIFP** (ILS publicados dos EUA, procedimentos) e emissores de cenário (ação `emitter`): não começados; o ILS é
+  sintetizado da pista.
+- **Gelo e água nas sondas** (aquecimento `heatVar`, cristais de gelo, dreno cheio de chuva; TAT perto de 0 °C em
+  cristais): esperam a frente C e a água de nuvem do campo; `IcedPitotChainRevertsTheLaw` espera também a A3 (lei
+  alternada), a A5 (A/THR) e a A6 (avisos).
+- **ADF**: efeito noturno, refração costeira, trovoada (`AdfPointsToLightning` espera os raios da B4); GS com lóbulos
+  falsos e LOC com *bends* (fase 2 do §6.2).
+- **Radioaltímetro**: sobre água calma o retorno só se perde além de 65–70° de inclinação (o aceite do §11 pede 40°): o
+  diagrama gaussiano do feixe [est] deixa ganho demais fora do lóbulo principal para o retorno especular, que é muito
+  forte; precisa do diagrama de uma antena de RA publicado. `RadioAltimeterUsesTheDeterministicGround` (com o
+  `GlobalWorld` real) não foi escrito.
+- IRS: referência TRUE acima de 73° N, entrada da posição inicial pelo MCDU, *fast realign*; o 737 sem modelo elétrico
+  não perde o IRS por alimentação; a tabela de tempos de alinhamento do A320 é a do FlightGear [verificar no FCOM].
+- Latência ARINC: taxas e atrasos dos rótulos são [est] (ARINC 429/704/706 não livres).
+- Os ajustes do altímetro (`instruments.<lado>.baro_hpa`, `.baro_std`) não têm botões na cabine (P1.3); o HUD externo
+  continua com `controls.altimeter_hpa`.
+
 ## 0. Decisões e incertezas
 
 | # | Decisão | Por quê |
@@ -131,8 +186,9 @@ Sem os dados de SSEC da Airbus, usamos a forma física e calibramos:
   (`AtmosphereModel.IndicatedAltitude`). O ATIS e o ATC da B1 (`weather.qnh_local_hpa`) dão o número.
 - **Erro de temperatura fria emerge**: a altitude indicada usa a atmosfera-padrão entre o campo e o avião; a coluna
   real é mais fria (B1). O teste compara com a tabela de correção da ICAO (PANS-OPS, Doc 8168 Vol. I, Parte III,
-  Seção 1, Cap. 4: a 1 000 ft acima de um campo a −30 °C, ≈ +140 ft [verificar]) e com a fórmula aproximada da mesma
-  seção, ΔH ≈ H·(15 − t₀)/(273 + t₀ − 0,5·L₀·H).
+  Seção 1, Cap. 4: a 1 000 ft acima de um campo a −30 °C, +190 ft; conferido: a tabela dá 190 ft, a antiga estimativa
+  de ≈ 140 ft deste parágrafo estava errada) e com a fórmula aproximada da mesma seção,
+  ΔH ≈ H·(15 − t₀)/(273 + t₀ − 0,5·L₀·H) (186 ft no mesmo caso).
 
 ## 3. Ângulo de ataque, TAT e outros sensores de ar
 
@@ -308,10 +364,10 @@ especificação exata do feixe do radioaltímetro do A320.
 | `ColdTemperatureAltimeterError` | idem | campo a −30 °C, ISA−45: erro a 1 000 ft acima do campo = tabela da ICAO ±10 ft |
 | `TatRecoveryFactor` | idem | M 0,78, SAT −56,5 °C: TAT = SAT(1 + 0,2·0,98·M²) ± 0,1 K |
 | `AoaVaneSeesUpwashAndSideslip` | `Sensors/AoaVaneTests.cs` | palheta lê k_up·α + α₀ (±0,1°); com β = 5°, as palhetas esquerda e direita divergem pelo valor de k_β; dinâmica de segunda ordem com ω_n do pacote (±10 %) |
-| `InsDriftIsNavigationGrade` | `Sensors/InertialTests.cs` | 5 h parado e 5 h em rota com a semente de referência: erro radial de posição ≤ 2 NM/h (95 % de 100 sementes); oscilação de Schuler com período 84,4 ± 0,5 min |
+| `InsDriftIsNavigationGrade` | `Sensors/InertialTests.cs` | 5 h parado e 5 h em rota: erro radial de posição ≤ 2 NM/h (95 % de 40 sementes: o custo de 100 no conjunto de testes não se justificou); oscilação de Schuler com período 84,4 ± 0,5 min (`AccelerometerBiasGivesTheSchulerOscillation`) |
 | `AlignmentNeedsAStationaryAircraft` | idem | parado: NAV em t_align do pacote ± 5 %; rajada de 30 kt durante o alinhamento aumenta o tempo; deslocamento de 1 m reinicia; a 80° de latitude não alinha |
 | `AttModeHoldsAttitudeAndDriftsHeading` | idem | em ATT, atitude ±0,5° em 30 min; rumo deriva pela taxa do giro configurado |
-| `StoredMagvarTableDiffersFromWmm` | idem | tabela de época 2015 × WMM2025 num ponto de referência: diferença = a das duas épocas do WMM (±0,1°) |
+| `StoredMagvarTableDiffersFromWmm` | `Sensors/InertialUnitTests.cs` | tabela de época 2025,0 lida em 2030,0 (o WMM2025 vale de 2025 a 2030; uma tabela de 2015 exigiria o WMM2015) num ponto de referência: diferença = a das duas épocas do WMM (±0,1°) |
 | `CompassTurningAndAccelerationErrors` | `Sensors/CompassTests.cs` | curva coordenada de 15° passando pelo norte no hemisfério norte (inclinação 60°): a bússola fica para trás pelo valor da carta pendular; aceleração para leste mostra desvio para o norte; nenhum erro com inclinação 0 |
 | `RadioAltimeterReadsTheNearestReturn` | `Sensors/RadioAltimeterTests.cs` | sobre uma crista sintética ao lado: lê a distância oblíqua mínima dentro do feixe, não a vertical; em curva de 40° sobre água calma perde o sinal (NCD); erro ≤ ±1,5 ft ou 2 % sobre plano |
 | `RadioAltimeterUsesTheDeterministicGround` | idem | mesma leitura com e sem tiles finos residentes (`DeterministicPhysics`) |
@@ -323,7 +379,7 @@ especificação exata do feixe do radioaltímetro do A320.
 | `JammerDropsTrackingByJs` | idem | interferidor de 10 W a 50 km: C/N0 efetivo pela fórmula (±1 dB) e perda de rastreio abaixo do limiar |
 | `SpooferPullsThePositionAndTheIrsNotices` | idem | *spoofer* com deriva de 50 m/s: posição GNSS segue o falso; a hibridação do IR rejeita quando o resíduo passa do limiar; EGPWS (A6) recebe a posição falsa |
 | `IcedPitotChainRevertsTheLaw` | `A320/A320SensorChainTests.cs` | **cadeia correlacionada** (cenário JSON): cristais de gelo (C) com aquecimento falho nas sondas 1 e 2 → CAS cai, ADR em desacordo → lei alternada (A3), A/THR desliga (A5), aviso (A6), na ordem e com os tempos do relatório AF447 (±20 %) |
-| `SensorsAllocateNothing` | `AllocationAssert` | 0 B por passo com todos os sensores |
+| `SensorsAllocateNothing` | `A320/A320AdirsTests.cs` (`AllocationAssert`) | 0 B por passo com todos os sensores e a aviônica do ADIRS |
 
 ## 12. Prioridade, custo, arquivos
 

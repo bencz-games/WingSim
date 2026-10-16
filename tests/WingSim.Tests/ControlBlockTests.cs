@@ -361,4 +361,111 @@ public sealed class ControlBlockTests
         generator.On = false;
         Assert.Equal(0, generator.Update(115));
     }
+
+    /// <summary>
+    /// The triplex monitor (research 14 A3 §2.6): the median of three; a source that stays beyond the threshold for the
+    /// confirmation time is rejected for the flight; an invalid word is left out at once; the two remaining that
+    /// disagree latch a disagreement; a reset accepts every source again.
+    /// </summary>
+    [Fact]
+    public void TriplexMonitorVotesRejectsAndLatches()
+    {
+        var m = new TriplexMonitor(threshold: 5, confirmTime: 1);
+        Assert.Equal(11, m.Update(10, true, 11, true, 12, true, Dt));
+        Assert.True(m.Consolidated);
+        Assert.Equal(3, m.Sources);
+
+        // Source 1 drifts away: the median ignores it at once (12, the middle of 40, 11, 12), the rejection waits for the
+        // confirmation time.
+        int steps = 0;
+        while (!m.IsRejected(0))
+        {
+            Assert.Equal(12, m.Update(40, true, 11, true, 12, true, Dt), 12);
+            steps++;
+        }
+        Assert.InRange(steps, 239, 241); // 1 s at 240 Hz
+        // Rejected for good: even back in agreement it is left out (the mean of the two others).
+        Assert.Equal(11.5, m.Update(11, true, 11, true, 12, true, Dt), 12);
+        Assert.Equal(2, m.Sources);
+        Assert.True(m.Consolidated);
+
+        // An invalid word is left out at once, without a rejection: one source is left.
+        Assert.Equal(12, m.Update(11, true, 11, false, 12, true, Dt));
+        Assert.Equal(1, m.Sources);
+        Assert.False(m.Consolidated);
+        Assert.False(m.IsRejected(1));
+
+        // The last two disagree for the confirmation time: the disagreement latches (an Airbus's ADR DISAGREE).
+        for (int i = 0; i < 241; i++)
+            m.Update(11, true, 11, true, 30, true, Dt);
+        Assert.True(m.Disagree);
+        Assert.False(m.Consolidated);
+        m.Update(11, true, 11, true, 11, true, Dt);
+        Assert.True(m.Disagree);
+
+        m.Reset();
+        m.Update(11, true, 11, true, 11, true, Dt);
+        Assert.False(m.Disagree);
+        Assert.False(m.IsRejected(0));
+        Assert.Equal(3, m.Sources);
+    }
+
+    /// <summary>
+    /// Two sources that agree on a wrong value out-vote the right one (the XL888T accident, BEA 2010: AoA 1 and 2 frozen,
+    /// AoA 3 right): the median is the wrong value and the good source is rejected.
+    /// </summary>
+    [Fact]
+    public void TwoAgreeingWrongSourcesOutVoteTheRightOne()
+    {
+        var m = new TriplexMonitor(threshold: 5, confirmTime: 1);
+        double alpha = 2;
+        for (int i = 0; i < 240 * 5; i++)
+        {
+            alpha = Math.Min(15, alpha + 3 * Dt); // the real AoA rises; vanes 1 and 2 stay frozen at 2°
+            m.Update(2, true, 2, true, alpha, true, Dt);
+        }
+        Assert.True(m.IsRejected(2));
+        Assert.Equal(2, m.Value);
+        Assert.True(m.Consolidated); // what the computers see: two agreeing sources, no alarm
+    }
+
+    /// <summary>
+    /// An ARINC 429 label (research 14 A4 §7): the receiver holds the word sampled at the label rate and delivered after the
+    /// transport delay; <see cref="ArincLink.Clear"/> forgets the held word and the words in flight.
+    /// </summary>
+    [Fact]
+    public void ArincLinkSamplesHoldsAndDelays()
+    {
+        var link = new ArincLink(rateHz: 16, transportDelay: 0.03);
+        link.Update(0, SensorValidity.Normal, Dt);
+        // A step of the source at t = 0.1 s reaches the receiver at the next transmission (every 1/16 s) plus 30 ms.
+        double t = Dt, arrived = double.NaN;
+        while (t < 0.5)
+        {
+            double source = t >= 0.1 ? 10 : 0;
+            if (link.Update(source, SensorValidity.Normal, Dt) == 10 && double.IsNaN(arrived))
+                arrived = t + Dt;
+            t += Dt;
+        }
+        double nextTransmission = Math.Ceiling(0.1 * 16 - 1e-9) / 16;
+        Assert.Equal(nextTransmission + 0.03, arrived, Dt * 1.01);
+        link.Update(20, SensorValidity.FailureWarning, Dt);
+        link.Clear();
+        Assert.Equal(-5, link.Update(-5, SensorValidity.NoComputedData, Dt));
+        Assert.Equal(SensorValidity.NoComputedData, link.Validity);
+    }
+
+    /// <summary>A reset sensor repeats its noise bit for bit (a reset flight repeats the previous one: research 14 A0 §5).</summary>
+    [Fact]
+    public void SensorResetRepeatsItsNoise()
+    {
+        var sensor = new Sensor(seed: 42) { NoiseSigma = 1 };
+        sensor.Reset(0);
+        var first = new double[50];
+        for (int i = 0; i < first.Length; i++)
+            first[i] = sensor.Update(0, Dt);
+        sensor.Reset(0);
+        for (int i = 0; i < first.Length; i++)
+            Assert.Equal(first[i], sensor.Update(0, Dt));
+    }
 }

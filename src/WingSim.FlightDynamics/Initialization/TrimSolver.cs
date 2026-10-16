@@ -245,6 +245,7 @@ public sealed class TrimSolver
         var r = Evaluate(c, tas, wind, x, time, out _);
         double norm = Norm(r);
         int iteration = 0;
+        int scans = 0;
         bool converged = IsConverged(r);
         string message = double.IsFinite(norm) ? "" : "the flight model gives no finite loads at this condition";
         while (!converged && iteration < _options.MaxIterations && double.IsFinite(norm))
@@ -256,6 +257,17 @@ public sealed class TrimSolver
             var j2 = (Evaluate(c, tas, wind, x + new Vec3d(0, 0, step.Z), time, out _) - r) / step.Z;
             var jacobian = Mat3d.FromColumns(j0, j1, j2);
             double determinant = Determinant(jacobian);
+            // A control with no grip at all here (its column is zero: thrust held at a rating limit above a lever
+            // detent, a surface in a dead band) is moved across its range before the system is declared singular: the
+            // A320's levers at the solver's default 0.6 sit above CL, where the FADEC already holds the CLB limit at
+            // FL350, and the solution lies below the detent.
+            if (!(Math.Abs(determinant) >= 1e-14) && TryRegainGrip(ref x, j0, j1, j2, lower, upper, ref scans))
+            {
+                r = Evaluate(c, tas, wind, x, time, out _);
+                norm = Norm(r);
+                converged = IsConverged(r);
+                continue;
+            }
             if (!(Math.Abs(determinant) >= 1e-14))
             {
                 // Also a NaN determinant: the controls have no grip on the residuals here (no air to act on).
@@ -408,6 +420,30 @@ public sealed class TrimSolver
 
     private static double Rad(double deg) => deg * MathUtil.DegToRad;
     private static double Norm(Vec3d v) => v.Length;
+
+    // Where a control without grip is tried next, as fractions of its range: the middle first, then the quarters and
+    // eighths (the dead zone of a lever above a detent, or below an idle stop, is left on either side).
+    private static readonly double[] ScanFractions = [0.5, 0.25, 0.75, 0.375, 0.125, 0.625, 0.875];
+
+    /// <summary>
+    /// Moves every control whose Jacobian column is zero (it changes no residual at all) to the next point of
+    /// <see cref="ScanFractions"/> of its range; false once the scan is exhausted or when no column is dead (a genuinely
+    /// singular system: the controls act but cannot balance).
+    /// </summary>
+    private static bool TryRegainGrip(ref Vec3d x, Vec3d j0, Vec3d j1, Vec3d j2, Vec3d lower, Vec3d upper, ref int scans)
+    {
+        if (scans >= ScanFractions.Length)
+            return false;
+        bool dead0 = j0.LengthSquared == 0, dead1 = j1.LengthSquared == 0, dead2 = j2.LengthSquared == 0;
+        if (!dead0 && !dead1 && !dead2)
+            return false;
+        double f = ScanFractions[scans++];
+        x = new Vec3d(
+            dead0 ? lower.X + f * (upper.X - lower.X) : x.X,
+            dead1 ? lower.Y + f * (upper.Y - lower.Y) : x.Y,
+            dead2 ? lower.Z + f * (upper.Z - lower.Z) : x.Z);
+        return true;
+    }
 
     private static Vec3d Clamp(Vec3d v, Vec3d lo, Vec3d hi) =>
         new(Math.Clamp(v.X, lo.X, hi.X), Math.Clamp(v.Y, lo.Y, hi.Y), Math.Clamp(v.Z, lo.Z, hi.Z));

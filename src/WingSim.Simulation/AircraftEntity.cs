@@ -128,6 +128,7 @@ public sealed class AircraftEntity : IDisposable
         try
         {
             _placement.OnGround(position, headingRad, settleSeconds, coldAndDark);
+            Instance.Placed();
         }
         finally
         {
@@ -138,7 +139,8 @@ public sealed class AircraftEntity : IDisposable
     /// <summary>
     /// A placement starts a new flight: every failure repaired and nothing armed (<see cref="FailureScheduler.Reset"/>),
     /// the package scripts' internal states reset (<c>OnReset</c>); the scenario and the scheduler hold still while the
-    /// placement settles the aircraft.
+    /// placement settles the aircraft. A placement that completes tells the scripts (<c>OnPlaced</c>) once its start state
+    /// is published, so what follows the measurements starts from it.
     /// </summary>
     private void BeginPlacement()
     {
@@ -159,6 +161,7 @@ public sealed class AircraftEntity : IDisposable
         try
         {
             _placement.InAirLegacy(position, headingRad, trueAirspeed, pitchRad, n1);
+            Instance.Placed();
         }
         finally
         {
@@ -192,7 +195,9 @@ public sealed class AircraftEntity : IDisposable
         BeginPlacement();
         try
         {
-            return _placement.InAir(position, headingRad, speed, flightPathAngleRad, gearDown, grossMassKg, alphaGuessRad, throttleGuess, options);
+            var result = _placement.InAir(position, headingRad, speed, flightPathAngleRad, gearDown, grossMassKg, alphaGuessRad, throttleGuess, options);
+            Instance.Placed();
+            return result;
         }
         finally
         {

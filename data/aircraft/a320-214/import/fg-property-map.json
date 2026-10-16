@@ -49,14 +49,15 @@
     { "fg": "/controls/flight/speedbrake", "wingSim": "controls.speedbrake.lever", "note": "SPEED BRAKE lever 0 RET .. 1 FULL; WingSim's ARMED (-1) reads as retracted (FlightGear arms through its own speedbrake-arm)" },
     { "fg": "/controls/gear/steering", "wingSim": "controls.tiller", "note": "nose-wheel steering handwheel, -1 left .. +1 right in both" },
     // FlightGear core and instrument properties the systems read (research 14 P1 §5.1: the ADRs' probes feed the RAT's
-    // "speed above 100 kt"; the batteries and the RAT logic read the weight on wheels and the airspeed). Perfect probes
-    // until the sensors of research 14 A4: the three pitot and static systems read the free stream.
-    { "fg": "/systems/pitot[0]/measured-total-pressure-inhg", "wingSim": "airdata.total_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg (1 inHg = 3 386.389 Pa)" },
-    { "fg": "/systems/pitot[1]/measured-total-pressure-inhg", "wingSim": "airdata.total_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
-    { "fg": "/systems/pitot[2]/measured-total-pressure-inhg", "wingSim": "airdata.total_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
-    { "fg": "/systems/static[0]/pressure-inhg", "wingSim": "airdata.static_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
-    { "fg": "/systems/static[1]/pressure-inhg", "wingSim": "airdata.static_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
-    { "fg": "/systems/static[2]/pressure-inhg", "wingSim": "airdata.static_pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    // "speed above 100 kt"; the batteries and the RAT logic read the weight on wheels and the airspeed). The three pitot
+    // and static systems read the pressures at the ADIRS transducers of the flight model's sensors (research 14 A4: CAPT,
+    // F/O and STBY probes and static sources, with their position error, lines and blockages).
+    { "fg": "/systems/pitot[0]/measured-total-pressure-inhg", "wingSim": "pitot.capt.pressure_pa", "scale": 0.00029529983071445, "note": "the CAPT pitot at its transducer (flight model sensor.pitot_static, research 14 A4); Pa → inHg (1 inHg = 3 386.389 Pa)" },
+    { "fg": "/systems/pitot[1]/measured-total-pressure-inhg", "wingSim": "pitot.fo.pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/systems/pitot[2]/measured-total-pressure-inhg", "wingSim": "pitot.stby.pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/systems/static[0]/pressure-inhg", "wingSim": "static.capt.pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/systems/static[1]/pressure-inhg", "wingSim": "static.fo.pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
+    { "fg": "/systems/static[2]/pressure-inhg", "wingSim": "static.stby.pressure_pa", "scale": 0.00029529983071445, "note": "Pa → inHg" },
     { "fg": "/instrumentation/airspeed-indicator[0]/indicated-speed-kt", "wingSim": "airdata.ias_kt", "note": "the standby airspeed indicator, without instrument error" },
     { "fg": "/instrumentation/airspeed-indicator[0]/indicated-mach", "wingSim": "airdata.mach" },
     { "fg": "/velocities/airspeed-kt", "wingSim": "airdata.ias_kt", "note": "FlightGear's FDM calibrated airspeed (JSBSim VcalibratedKTS)" },

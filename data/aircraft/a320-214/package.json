@@ -14,6 +14,7 @@
   "flightModel": "flight_model.json",
   "lights": "lights.json",
   "performance": "performance.json",
+  "failures": "failures.json",
   // The clickable flight deck: controls with pick volumes, lamps by light ID, display surfaces, eye points.
   "flightDeck": "cockpit.json",
   // Systems imported from the FlightGear A320-family's JSBSim and property-rule files (research 14 A2), in the import's
@@ -70,7 +71,10 @@
   },
   "hud": [
     { "label": "N1", "var": "engines.{n}.n1_pct", "format": "0.0", "unit": "%" },
-    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true }
+    { "label": "FF", "var": "engines.{n}.ff_kgph", "format": "0", "unit": "kg/h", "total": true },
+    // ADR 1 and 2 (research 14 A4): what the PFDs show, against the true IAS and altitude of the HUD's first lines.
+    { "label": "ADR CAS", "var": "adr.{n}.cas_kt", "format": "0.0", "unit": "kt" },
+    { "label": "ADR ALT", "var": "adr.{n}.alt_ft", "format": "0", "unit": "ft" }
   ],
   // In-air starts: 10 NM final on the 3° glide path at 137 KCAS (CONF FULL, VLS + 5 kt near 64 t: the AC's final
   // approach speed is 136 kt at 66 t [AC §3-5-0]); cruise at FL350, M0.78.
@@ -98,12 +102,14 @@
   },
   // Executed in this order every simulation step, after the systems graph: the inputs of the imported graph that
   // FlightGear's core and Nasal produced, by ATA chapter (research 14 P1 §2: the chapters grow there until the graph
-  // leaves), then the law (fctl.cmd.*) and the actuators (the surfaces).
+  // leaves); the ADIRS (ATA 34: panel and supply, then the ADR/IR avionics over the flight model's sensors, whose air data
+  // and attitude feed what follows); then the law (fctl.cmd.*) and the actuators (the surfaces).
   "scripts": [
     "scripts/import/FlightGearCore.cs",
     "scripts/ata24-electrical/ElectricalPower.cs",
     "scripts/ata29-hydraulic/HydraulicPower.cs",
     "scripts/ata34-navigation/AirDataInertialReferences.cs",
+    "scripts/ata34-navigation/Adiru.cs",
     "scripts/FlightControlLaw.cs",
     "scripts/FlightControlActuators.cs",
     "scripts/LandingGear.cs",

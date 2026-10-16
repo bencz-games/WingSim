@@ -131,8 +131,17 @@ A tabela completa de transições (cerca de 40 combinações de pane) está no F
   - um ADR que diverge é rejeitado;
   - dois que concordam errados vencem o certo. Esse é o caso XL888T, com α bloqueado por água congelada (BEA 2010).
 - Saídas exigidas da A4, com `Validity` do `Sensor` (A1 §3.2):
-  - `adr.N.cas_kt`, `adr.N.mach`, `adr.N.alpha_deg`, `adr.N.baro_alt_ft`;
-  - `ir.N.n_z`, `ir.N.q_dps`, `ir.N.theta_deg`, `ir.N.phi_deg`, `ir.N.p_dps`, `ir.N.r_dps`.
+  - `adr.N.cas_kt`, `adr.N.mach`, `adr.N.alpha_deg`, `adr.N.alt_ft` (altitude com o ajuste do lado; a de pressão é
+    `adr.N.pressure_alt_ft`), `adr.N.valid`, `adr.N.alpha_valid`;
+  - `ir.N.n_z`, `ir.N.q_dps`, `ir.N.theta_deg`, `ir.N.phi_deg`, `ir.N.p_dps`, `ir.N.r_dps`, `ir.N.valid` (atitude, taxas
+    e fatores de carga; o rumo e a navegação têm `hdg_valid` e `nav_valid`);
+  - `ra.N.height_ft`, `ra.N.valid` (modo *flare*).
+- Entregue na fase 1 (2026-10-16, A4 integrada): `scripts/ata34-navigation/Adiru.cs` publica as palavras acima na
+  taxa dos rótulos ARINC 429 e a consolidação dos usuários pelo `Sdk/Control/TriplexMonitor` (mediana de três, rejeição
+  confirmada e travada, desacordo dos dois restantes): `adr.voted.cas_kt`, `.mach`, `.pressure_alt_ft`, `.alpha_deg`,
+  `.speed_valid`, `.alt_valid`, `.alpha_valid` (0 consolidado, 1 uma fonte, 2 nenhuma ou desacordo), `adr.disagree`,
+  `ir.voted.theta_deg`, `.phi_deg`, `.p_dps`, `.q_dps`, `.r_dps`, `.n_z`, `.n_y`, `.valid`, `ir.disagree`,
+  `adr.N.rejected`, `ir.N.rejected`. Limiares [est] no script (`A320AdirsTests`).
 - As leis **nunca** leem `airdata.*` ou `motion.*` (os valores perfeitos): só os sensores. Um teste de arquitetura
   dos scripts do pacote confere isso.
 

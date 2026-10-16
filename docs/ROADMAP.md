@@ -53,6 +53,13 @@
   de armazenamento (`RWTexture2D`), buffers estruturados com envio de 64 MB por outra *thread* sem travar o quadro, perfis
   `cs_6_0` e `vs/ps/cs_6_5` (`RayQuery`) e o MGFX 12. Os 142 shaders do jogo saem idênticos; `--check-compute`
   verifica o caminho no jogo e `monogame/runtime/repro/ComputeRepro` cada extensão, limpos nas camadas de validação.
+- Sensores e ADIRS (pesquisa 14 A4, integrada na fase 1 da A3, 2026-10-16): o FDM mede com as suas sondas de pitot e
+  tomadas estáticas (erro de posição, linhas, dreno, entupimentos), palhetas de α, sondas de TAT, unidades inerciais
+  *strapdown* (deriva, Schuler, alinhamento por girocompasso, ATT), radioaltímetros (feixe sobre o relevo), bússola,
+  magnetômetro e receptores VOR/ILS/DME/ADF com linha de visada sobre o DSM; a aviônica é dos pacotes: três ADR e três
+  IR do A320 com a consolidação das leis (mediana, rejeição, desacordo; o caso XL888T reproduzido), o painel ADIRS e a
+  bateria de reserva, o ISIS; dois ADIRU, comparadores e o ISFD do 737; palavras na taxa dos rótulos ARINC 429.
+  Resíduo do erro de posição dentro da CS 25.1323/1325, ASE de 21 ft em RVSM, erro de frio da ICAO, 0 B por passo.
 - Luzes externas do pacote (`lights.json`): navegação, beacons, strobes, pouso, turnoff, táxi, logo e asa
   com intensidades e distribuições da FAR 25, sprites HDR, iluminação local da pista e da fuselagem;
   noite sem lua física (luminescência atmosférica, adaptação escotópica, Purkinje por pixel).

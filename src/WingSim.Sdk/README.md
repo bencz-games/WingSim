@@ -10,7 +10,7 @@ input binding talks through, and the base class of package scripts. Keep it smal
 |---|---|---|
 | `VariableBus` | `Variables/VariableBus.cs` | Named `double` variables with unit, owner and description. Register during load, `Freeze`, then read/write by handle (array index, no dictionary, no allocation). The equivalent of the JSBSim property tree / MSFS SimVars / X-Plane datarefs. |
 | `VarHandle`, `VariableInfo` | `Variables/VariableBus.cs` | Resolved index; metadata. The frozen storage is visible to `WingSim.Systems` only (`InternalsVisibleTo`), whose graph indexes it directly. |
-| `AircraftScript` | `Scripting/AircraftScript.cs` | Base class: `OnLoad` (declare/resolve, before freeze), `OnStart`, `OnReset` (placed for a new flight: internal states back to a fresh aircraft's), `OnSimulate(dt)` (240 Hz, deterministic, no allocation), `OnFrame(dt)` (render rate, visual only). |
+| `AircraftScript` | `Scripting/AircraftScript.cs` | Base class: `OnLoad` (declare/resolve, before freeze), `OnStart`, `OnReset` (placed for a new flight: internal states back to a fresh aircraft's), `OnPlaced` (the placement is complete and its start state published: filters, avionics links and law integrators that follow measurements start from it, not from what the placement's settling left), `OnSimulate(dt)` (240 Hz, deterministic, no allocation), `OnFrame(dt)` (render rate, visual only). |
 | `IAircraftContext` | `Scripting/AircraftScript.cs` | What a script gets: `PackageId`, `Variables`, `DefineVar`, `GetVar`, `Log`. |
 | `VarRef` | `Scripting/AircraftScript.cs` | Resolved variable for scripts: `.Value`, `.AsBool`. |
 | `ExteriorLightSwitches`, `LightingPhase` | `Variables/ExteriorLightSwitches.cs` | Standard exterior-light switch names (`lights.*`) shared by input, start-up presets and packages, with per-phase defaults. |
@@ -25,8 +25,16 @@ data-defined systems; all allocation-free and tested against analytic responses 
 | `LagFilter`, `WashoutFilter`, `FirstOrderFilter` (lead-lag, Tustin), `SecondOrderFilter`, `Integrator` | Filters; the lags are discretised exactly, the integrator is limited with a hold input. |
 | `Pid` | PID with derivative on the measurement, trapezoidal integrator, limits and anti-windup. |
 | `Sensor`, `SensorFailure`, `SensorValidity` | Measurement chain: lag, delay, gain, bias, drift, deterministic Gaussian noise, quantisation, range; failures frozen / bias / drift / noise / railed / erratic / invalid (`BindFailure`) and an ARINC 429-like validity (normal, no computed data, failure warning) to tell "detected failed" from "valid but wrong". |
+| `TriplexMonitor` | Consolidation of one parameter from three sources as a fly-by-wire computer does it (research 14 A3 §2.6): invalid words left out at once, median of three, a source beyond the threshold for the confirmation time rejected for the flight (two agreeing wrong sources out-vote the right one: XL888T), the last two disagreeing latch a disagreement; `Consolidated` = at least two agreeing sources. |
+| `ArincLink` | One ARINC 429 label between an avionics source and its receivers: sampled at the label rate, delivered after the transport delay, held between words, with its sign/status (research 14 A4 §7); `Clear` at a placement. |
 | `Switchable`, `SwitchableFailure` | Electrical or hydraulic source/consumer: switch, off / degraded failure (a severity variable: fraction lost), output = supply × availability. |
 | `SurfaceDrive.DriveTowards` | Stateless rate limit of a bus variable (follows writes by others, e.g. the trim solver). |
+
+**Avionics** (`Avionics/`): `AirDataComputer`, the computation of one air data computer for package scripts (research
+14 A4 §2.5): transducer stages on the pitot and static pressures, the static source error correction (SSEC) by the
+computer's own α and Mach, CAS, Mach, pressure and baro-corrected altitude, barometric vertical speed, SAT/TAT, TAS, α
+from the vane with its calibration (invalid below 60 kt CAS), all on the ICAO standard atmosphere
+(`Core/AirData/StandardAirData`).
 
 Failures are bus variables `failures.<system>.<item>.<mode>` registered by whoever implements them (research 14 A1
 §3); the blocks above read theirs with `BindFailure`.
@@ -42,4 +50,4 @@ catalogue yet (proposed in `docs/research/09-architecture-review.md` step C3).
 ## Where to start reading
 
 `Variables/VariableBus.cs`, then one script: `data/aircraft/b737-max8/scripts/FlightControls.cs`. Package format:
-`docs/AIRCRAFT_PACKAGES.md`. Tests: `VariableBusTests`, `ControlBlockTests`.
+`docs/AIRCRAFT_PACKAGES.md`. Tests: `VariableBusTests`, `ControlBlockTests` (incl. `TriplexMonitor`, `ArincLink`, sensor reset), `Sensors/PitotStaticTests` and `Sensors/AirDataCalibrationTests` (`AirDataComputer`).

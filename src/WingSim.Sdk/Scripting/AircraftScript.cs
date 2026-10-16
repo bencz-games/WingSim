@@ -69,7 +69,9 @@ public readonly struct VarRef
 /// <list type="bullet">
 /// <item><see cref="OnLoad"/>: declare and resolve variables. Called once, before the bus is frozen.</item>
 /// <item><see cref="OnStart"/>: called once after every script and component has loaded.</item>
-/// <item><see cref="OnReset"/>: the aircraft was placed for a new flight; internal states back to a fresh aircraft's.</item>
+/// <item><see cref="OnReset"/>: the aircraft is being placed for a new flight; internal states back to a fresh aircraft's.</item>
+/// <item><see cref="OnPlaced"/>: the placement is complete and its start state published; states that follow the
+/// measurements may initialise from it.</item>
 /// <item><see cref="OnSimulate"/>: fixed physics rate (deterministic). Must not allocate.</item>
 /// <item><see cref="OnFrame"/>: render rate, for purely visual or audio logic.</item>
 /// </list>
@@ -99,6 +101,18 @@ public abstract class AircraftScript
     /// which is right for a script without internal state.
     /// </summary>
     public virtual void OnReset()
+    {
+    }
+
+    /// <summary>
+    /// The placement that followed <see cref="OnReset"/> is complete: the aircraft stands at its start state (parked, or
+    /// trimmed in flight) and the flight model has published it (air data, sensors, engines). While the placement settled
+    /// the systems and inverted the control law, the scripts ran on a flight model that was not stepping, so anything
+    /// that follows a measurement (a filter, an avionics data link, an integrator of a control law, a setting chosen from
+    /// the flight condition) may initialise here from the published start state instead of from what the settling left.
+    /// Called once per placement, before the first step of the flight. The default does nothing.
+    /// </summary>
+    public virtual void OnPlaced()
     {
     }
 

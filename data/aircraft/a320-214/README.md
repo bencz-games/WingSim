@@ -7,14 +7,17 @@ WingSim's own: strip aerodynamics on the model's planform, CFM56-5B4/3 turbofans
 wing, validated against Airbus and certification data by `tests/WingSim.Tests/A320` (the matrix is backlog 08 §12).
 
 **Flight controls are a temporary direct law** (`scripts/FlightControlLaw.cs`) until the fly-by-wire laws of research 14
-A3 replace it; there is no autothrust or FMGC yet (A5). The aircraft is selectable in the flight-setup menu and flies from
-the runway, an approach or cruise.
+A3 replace it; there is no autothrust or FMGC yet (A5). The laws will read only the sensors: the flight model measures
+with its own probes, vanes, inertial units and radio altimeters (research 14 A4), and the ADIRS scripts
+(`scripts/ata34-navigation/`) turn that into three ADRs, three IRs and their consolidated values. The aircraft is
+selectable in the flight-setup menu and flies from the runway, an approach or cruise.
 
 ## Files
 
 | File | What |
 |---|---|
-| `flight_model.json` | Mass and tanks, the wing/THS/fin strips with slats, flaps, ailerons, spoilers, bodies, two CFM56-5B4/3, gear, contact points, the wing beam. Every value carries its source tag |
+| `flight_model.json` | Mass and tanks, the wing/THS/fin strips with slats, flaps, ailerons, spoilers, bodies, two CFM56-5B4/3, gear, contact points, the wing beam, and the sensors (research 14 A4): CAPT, F/O and STBY pitots and cross-connected static sources with their position error [est], three AoA vanes, two TAT probes, three ADIRU inertial units (mode commanded by the ADIRS panel script, alignment by FlightGear's latitude law [verificar]), the ISIS attitude sensors, two radio altimeters, the standby compass, two VHF NAV receivers and an ADF. Every value carries its source tag |
+| `failures.json` | Instructor-station catalogue: engines (fire, flame-out, seizure, partial power loss), electrical sources and buses, fuel pumps, hydraulic pumps, leaks, reservoirs and PTU, air data probes (pitot inlet and drain, static ports, AoA vanes, TAT), ADR 1–3, IR 1–3, the ISIS and its attitude sensors, radio altimeters, VHF NAV and ADF |
 | `performance.json` | The take-off "AFM" of the flight-setup calculator: per CONF 1+F/2/3, field length and second-segment models fitted to the simulator's own CS 25 take-offs, V-speeds, THS setting (`A320PerformanceTests`) |
 | `scripts/FlightControlLaw.cs` | TEMPORARY direct law: sidestick → `fctl.cmd.*` (elevator, ailerons with droop, roll spoilers, rudder through the FAC travel limiter, yaw damper), `fctl.law` |
 | `scripts/FlightControlActuators.cs` | `fctl.cmd.*` → surface positions (rate limits), speedbrake, ground spoilers (FCOM DSC-27-10 logic: landing after a flight, partial on one gear, RTO above 72 kt wheel speed, retraction on disarm or a lever beyond 20° TLA), flaps/slats (CONF 1 vs 1+F), stays when A3 replaces the law |
@@ -22,13 +25,14 @@ the runway, an approach or cruise.
 | `scripts/import/FlightGearCore.cs` | FlightGear's simulator clock for the imported graph, started past its power-up inhibits (generator line contactors 10 s, RAT 30 s): without it AC BUS 1/2 were dead in every flight |
 | `scripts/ata24-electrical/ElectricalPower.cs` | ELEC and EMER ELEC PWR panels in their normal state (FCOM DSC-24-70), the IDG disconnect latch, the electrical failures (`failures.electrical.*`) → the imported network |
 | `scripts/ata29-hydraulic/HydraulicPower.cs` | HYD panel (FCOM DSC-29-20), reservoir fill, the hydraulic failures (`failures.hydraulic.*`) → the imported circuits |
-| `scripts/ata34-navigation/AirDataInertialReferences.cs` | ADR 1–3 operating from the IR mode selector, the ADR pushbutton and the supply (FCOM DSC-34-NAV-10) → the imported ADRs |
+| `scripts/ata34-navigation/AirDataInertialReferences.cs` | The ADIRS panel and supply (FCOM DSC-34-NAV-10/20): IR mode selectors (OFF/NAV/ATT), ADR and IR pushbuttons, the ADIRUs' AC supply with the DC hot bus backup (ADIRU 2 and 3 for 5 min) and a 0.2 s ride-through [est]; the IR mode commanded to each inertial unit (`adirs.N.ir_mode_cmd`), ADR operating and IR aligned flags, the ADIRS CP lights (ADR/IR OFF, FAULT steady or flashing on an alignment fault, ON BAT), the ADR fault (`failures.adr.N`) → the imported ADR logic |
+| `scripts/ata34-navigation/Adiru.cs` | The ADIRS avionics (research 14 A4 §2.5, §4; the contract of A3 §2.6): ADR 1–3 over their own pitot, static source, vane and TAT probe (`Sdk/Avionics/AirDataComputer` with an SSEC [est]), IR 1–3 from the inertial units, each word at its ARINC 429 label rate with its sign/status (`adr.N.*`, `ir.N.*`); the consolidation of the users (`Sdk/Control/TriplexMonitor`: `adr.voted.*`, `ir.voted.*`, rejection, ADR/IR DISAGREE; thresholds [est]); magnetic heading by a stored variation table (epoch 2025), wind; the ISIS; the crew's altimeter settings at a new flight (STD above FL180, else the reported QNH); restarted from the published start state after every placement (`OnPlaced`) |
 | `scripts/FuelSystem.cs` | The fuel system (FCOM DSC-28, the C# rewrite of FlightGear's fuel.nas and a320-fuel.xml logic): wing and centre pumps, MODE SEL AUTO/MAN (slats, inner full, 5 min after the centre low level, 2 min after an engine start), outer-to-inner transfer at 750 kg (latched), crossfeed valve, fuel used per engine, imbalance and MODE SEL FAULT warnings, and the systems graph's fuel inputs. Electrical power assumed available |
 | `model/model.json` | The parted model: `airframe.glb` (wings skinned on the flexible-wing rig), `engine_<type>.glb` (CFM56, V2500, LEAP-1A, PW1100G; `package.json` `modelVariants` picks one), `flightdeck.glb` (drawn within 25 m) |
 | `animations.json`, `model/engine_<type>.animations.json` | Surfaces, gear, doors, lights, options and the cockpit's moving parts on bus variables |
 | `cockpit.json` | 598 controls with pick volumes, 314 annunciators by light ID, 14 display surfaces (placeholders until E3), eye points |
 | `model/CONVERT.md` | Conversion report: everything left at rest or not converted, and why |
-| `systems/`, `import/` | The imported systems graph and the FlightGear property map (`systems/IMPORT.md`); its hydraulics, gear and SFCC do not drive the physics yet (A3). The RAT is exported (`hydraulic.rat.*`) for the exterior model |
+| `systems/`, `import/` | The imported systems graph and the FlightGear property map (`systems/IMPORT.md`); its hydraulics, gear and SFCC do not drive the physics yet (A3). The RAT is exported (`hydraulic.rat.*`) for the exterior model. Its three pitot and static systems read the flight model's sensors (`pitot.capt|fo|stby.pressure_pa`, `static.*`), not the free stream |
 
 ## Provenance
 
@@ -65,6 +69,9 @@ calibrated in the simulator against the published value named; **[est]** estimat
 | Damping, metering, limit loads | — | [est] as the 737 (Currey) |
 | Wing beam EI, GJ, mass per length | 9 elements | [cal] S1 §2: f1 2.0–2.8 Hz at MTOW, 1 g cruise tip 0.5–0.9 m |
 | Control travels, THS range, rudder travel limiter | elevator 30/17°, ailerons ±25°, THS 13.5° UP/4° DN | [FCOM DSC-27]; limiter shape between end points [est] |
+| Air data probes, vanes, IRUs, radio altimeters | positions on the converted fuselage; position error a₀ −0.010, α −0.080/rad, M² 0.006, flaps −0.0002/deg | [est] topology FCOM DSC-34 and FlightGear `Systems/pitot-static.xml`; raw errors of 1–3 % of q_c (AFFTC-TIH-81-5); the ADR residual inside CS 25.1323/1325 (`AirDataCalibrationTests`: ≤ 0.2 kt, ≤ 11 ft) |
+| IR alignment time | (0.002·lat² + 5) min: 9.1 min at 45°, 17.3 min at 78.25° | FlightGear `Nasal/Systems/ADIRS/ADR.nas` `calcAlignTime` [verificar against the FCOM table] |
+| Radio altimeter offset | 2.30 m: −1.0 / −1.2 ft on the ground at the default load | [cal] `A320AdirsTests` |
 | Take-off performance | `performance.json` | fitted to `TakeoffHarness` with the A320 profile; checked against [AC §3-3-1/3-3-2] |
 
 ## Dimensions (published vs model)

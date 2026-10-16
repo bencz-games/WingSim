@@ -54,6 +54,12 @@ public sealed class ScriptHost : IDisposable
     /// </summary>
     public void Reset() => Invoke(s => s.OnReset(), nameof(AircraftScript.OnReset));
 
+    /// <summary>
+    /// Calls <see cref="AircraftScript.OnPlaced"/> on every script, in order: the placement is complete and the flight
+    /// model has published the start state.
+    /// </summary>
+    public void Placed() => Invoke(s => s.OnPlaced(), nameof(AircraftScript.OnPlaced));
+
     /// <summary>Per-frame visual logic of every script (<see cref="AircraftScript.OnFrame"/>).</summary>
     /// <param name="dt">Frame time, s.</param>
     public void Frame(double dt)
