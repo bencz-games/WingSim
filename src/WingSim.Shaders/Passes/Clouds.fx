@@ -1219,8 +1219,6 @@ bool FreshAt(float2 texel, out float4 color, out float4 nodes, out float4 span)
     return age.r > 0.5 && all(texel < MarchGrid.xy) && all(texel >= 0.0);
 }
 
-static const float PullPerTexel = 0.15;   // share of the spatial estimate per history texel of motion (PS_Reconstruct)
-
 CloudTexel PS_Reconstruct(RayOut i)
 {
     float2 texel = floor(i.Position.xy);
@@ -1237,8 +1235,6 @@ CloudTexel PS_Reconstruct(RayOut i)
     float2 block = floor(texel * BlockDims.zw);
     float4 mean = 0.0, sq = 0.0, lo = 1e9, hi = -1e9;
     float count = 0.0;
-    float4 spatial = 0.0;   // this frame's marched texels interpolated at this texel (Gaussian in history texels)
-    float spatialWeight = 0.0;
     [unroll] for (int k = 0; k < 9; k++)
     {
         // Clamped to the grid (the sampler clamps too): no branch, so the nine reads are issued together.
@@ -1248,15 +1244,13 @@ CloudTexel PS_Reconstruct(RayOut i)
         float4 sp = ScheduledSpanTexture.SampleLevel(ScheduledSpanSampler, buv, 0);
         // Only the neighbours that see the same clouds: one whose march a near surface ended before this texel's clouds
         // begin, or that sees clouds beyond where this one's surface ends it, stands for other light. A post of the flight
-        // deck, its texels clear and ending a metre away, took the clouds beside it from the box and the spatial pull,
+        // deck, its texels clear and ending a metre away, took the clouds beside it from the box,
         // and the composite then put that opacity at the end of the texel's span, in front of the post: bright blocks
         // flickering on the post in motion (core-c-day-sp without the TAA: 4 342 ppm of oscillation, the former
         // pipeline 272).
         float same = sp.w >= 0.5 * ownSpan.x && ownSpan.w >= 0.5 * sp.x ? 1.0 : 0.0;
         float2 offset = bq * BlockDims.xy + Schedule.xy - texel;
         float ws = exp(-0.5 * dot(offset, offset) / max(BlockDims.x * BlockDims.y * 0.25, 1.0)) * same;
-        spatial += c * ws;
-        spatialWeight += ws;
         float4 y = float4(RgbToYCoCg(c.rgb), c.a);
         mean += y * ws;
         sq += y * y * ws;
@@ -1277,9 +1271,9 @@ CloudTexel PS_Reconstruct(RayOut i)
     }
     bool valid = TemporalParams.x > 0.5 && prevW > 0.0 && all(puv >= 0.0) && all(puv <= 1.0);
     float motion = length((puv - uv) * MarchGrid.xy);
-    // Bilinear, as the nodes and the span: a Catmull-Rom lookup (5 taps, Jimenez 2016) kept no more of the gaps of a
-    // cumulus deck at cruise (144 levels both, the full-resolution reference 130) and sharpened the march noise into an
-    // oscillation at cloud edges in motion (core-c-day-sp 1 508 ppm against 1 296 bilinear).
+    // Bilinear, as the nodes and the span. A Catmull-Rom lookup (5 taps, Jimenez 2016), even held within the four
+    // texels around, kept a sharper history but sharpened the march noise at the edges the flight deck's posts cross
+    // (core-c-day-sp 1 820–1 860 ppm against 1 348 bilinear).
     float4 historyColor = HistoryColorTexture.SampleLevel(HistoryColorSampler, puv, 0);
     float4 historyNodes = HistoryNodesTexture.SampleLevel(HistoryNodesSampler, puv, 0);
     float4 historySpan = HistorySpanTexture.SampleLevel(HistorySpanSampler, puv, 0);
@@ -1288,15 +1282,18 @@ CloudTexel PS_Reconstruct(RayOut i)
 
     // Variance clip of the history in YCoCg + T, in one step for colour and transmittance (the premultiplied pair kept
     // together: clamped apart, rgb / (1 − T) fell below the cloud's radiance at drifting edges, research 08 §9.3). At rest
-    // the box is wide; with motion it tightens. The box keeps a noise floor: the marched texels of one frame share a
-    // jitter, and where a cloud is thinner than a step they hit or miss it together.
+    // the box is wide; with motion it tightens, gently: the marched texels of one frame are one in eight, and a box of
+    // them that tightened at 0.5 per texel of motion (gamma) and 0.25 (floor) clipped the history to their noise at every
+    // frame of an orbit (core-f-scattered-motion, 20°/s, 2.7 texels a frame: 15 400 ppm of the cloud band changing by > 8
+    // levels after motion compensation, the former pipeline 520–655; at 0.2 and 0.1, 1 360). The box keeps a noise floor:
+    // the marched texels of one frame share a jitter, and where a cloud is thinner than a step they hit or miss it together.
     [branch] if (valid && count > 1e-3)
     {
         mean /= count;
         float4 sigma = sqrt(max(sq / count - mean * mean, 0.0));
-        float still = saturate(1.0 - motion * 0.5);
+        float still = saturate(1.0 - motion * 0.2);
         float gamma = TemporalParams.z * (1.0 + 1.5 * still);
-        float floorShare = saturate(1.0 - motion * 0.25);
+        float floorShare = saturate(1.0 - motion * 0.1);
         sigma.xyz = max(sigma.xyz, (0.2 * floorShare) * abs(mean.x));
         sigma.w = max(sigma.w, 0.15 * floorShare);
         float4 boxLo = min(mean - gamma * sigma, lo);
@@ -1325,9 +1322,12 @@ CloudTexel PS_Reconstruct(RayOut i)
             // added with the motion: the reprojection follows the clouds and the clip box rejects what it cannot follow;
             // with the former gain (0.015 per texel of motion) the gap stayed at 157.
             // At rest (under 1/8 texel of motion a frame) half of it: the march noise converges, and the still preview
-            // under real weather keeps its sky steady (core-p-realwx-sbrj 61 ppm with the full blend, criterion 46).
+            // under real weather keeps its sky steady (core-p-realwx-sbrj 61 ppm with the full blend, criterion 46). In fast
+            // motion (two texels a frame and more) back to the 1-in-4 rate per visit: the reprojection itself carries the
+            // clouds then, and 0.4 of a raw sample at each visit raised the orbit's contrast and change (flicker check
+            // 81 100 ppm, the former pipeline 79 800; 78 500 at 0.2).
             float rest = saturate(1.0 - motion * 8.0);
-            alpha = max(TemporalParams.y * (1.0 - 0.5 * rest), 1.0 / (historyAge + 1.0));
+            alpha = max(TemporalParams.y * lerp(1.0, 4.0 / abs(Schedule.z), saturate(motion * 0.5)) * (1.0 - 0.5 * rest), 1.0 / (historyAge + 1.0));
         }
         o.Color = lerp(historyColor, freshColor, alpha);
         o.Nodes = lerp(historyNodes, freshNodes, alpha);
@@ -1336,11 +1336,10 @@ CloudTexel PS_Reconstruct(RayOut i)
     }
     else if (valid)
     {
-        // In motion the reprojected history lags the clouds, and a texel corrected only at its own visits jumps when its
-        // sample comes. This frame's marched texels around pull every texel towards them in proportion to the motion,
-        // so the correction spreads between the visits (core-c-day-sp 1 659 ppm with the pull, 1 971 without).
-        float pull = spatialWeight > 0.0 ? min(0.3, motion * PullPerTexel) : 0.0;
-        o.Color = lerp(historyColor, spatial / max(spatialWeight, 1e-9), pull);
+        // The history alone between visits. A pull towards this frame's marched texels around, in proportion to the
+        // motion (0.15 per texel, at most 0.3), fed their sparse noise into every texel at every frame of fast motion:
+        // in the 20°/s orbit 15 400 → 3 400 ppm of motion-compensated change without it.
+        o.Color = historyColor;
         o.Nodes = historyNodes;
         o.Span = historySpan;
         o.Age = float4(historyAge, 0.0, 0.0, 1.0);

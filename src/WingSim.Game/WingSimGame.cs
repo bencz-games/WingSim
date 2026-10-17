@@ -78,6 +78,11 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
     private AircraftOrbitCamera _menuCamera = null!;
     private float _menuIdle;
     private double _lightsClock; // s, flash patterns of the exterior lights
+    // s, the render's animation clock (RenderContext.Time): the sum of the frames' steps, so a capture run or a recorded
+    // preview animates by its fixed step. MonoGame's TotalGameTime followed the wall clock: a recorded preview frame took
+    // the 0.27–0.30 s of its PNG write, and the wet runway's rain rings moved by that much between frames (the whole-frame
+    // flicker of core-p-realwx-sbrj went with the disk and the machine's load: 7 656 ppm alone, 9 381 after two scenes).
+    private double _renderClock;
     private AircraftPose? _viewerPose; // --model: fixed pose, no physics
 
     private AircraftPose _pose;
@@ -579,6 +584,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
     {
         _frameTimer.Restart();
         float dt = (float)_capture.FrameStep(gameTime);
+        _renderClock += dt;
         // Capture runs: the first counted frame starts every temporal sequence afresh (see RestartTemporalSequences),
         // so identical runs render identical frames however many frames the terrain took to stream in. (Every
         // candidate restarts: the terrain can go back to streaming after this frame's tile requests, and then the
@@ -606,7 +612,7 @@ public sealed partial class WingSimGame : Microsoft.Xna.Framework.Game
             _render.SetProjection(MathHelper.ToRadians(_options.FieldOfViewDeg) * fovScale, OutputWidth / (float)OutputHeight, 0.1f, _gameWorld.FarPlane(cameraHeight));
             cam.Apply(_render);
             _colorChecker?.ApplyCamera(_render);
-            _render.Time = (float)gameTime.TotalGameTime.TotalSeconds;
+            _render.Time = (float)_renderClock;
             // --still-lights holds every flash clock where the run started (stability checks of a still scene).
             if (!_options.StillLights)
                 _render.FlashClock = _render.Time;

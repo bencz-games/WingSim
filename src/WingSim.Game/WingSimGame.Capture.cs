@@ -108,6 +108,12 @@ public sealed partial class WingSimGame
         /// </summary>
         public double FrameStep(GameTime gameTime)
         {
+            // A recorded setup preview (--ui-screenshot with --dump-frames) steps 1/60 s per frame too: in real time each
+            // recorded frame took the 0.27–0.29 s of its read-back and PNG write, so the rain and the wet runway moved by
+            // that much between two frames and the flicker metric followed the disk and the machine's load
+            // (core-p-realwx-sbrj 7 677 ppm at 268 ms a frame, 8 912 at 293 ms, same build).
+            if (game._options.UiScreenshot is not null && game._options.DumpFramesPath is not null)
+                return CaptureStep;
             if (!game._options.Capture)
                 return gameTime.ElapsedGameTime.TotalSeconds;
             return TerrainSettling() ? 0 : CaptureStep;

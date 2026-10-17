@@ -487,7 +487,10 @@ the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODE
 AirportLights; the report gives the mean and the median per section, the median for comparing builds). The light report
 of a capture adds the camera's cloud column (`CloudColumn.DescribeCameraColumn`: optical depth and coverage per layer,
 the share of the light on the top that reaches the ground). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
-(`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
+(`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Capture runs and a recorded setup
+preview (`--ui-screenshot` with `--dump-frames`) advance 1/60 s per frame (`CaptureController.FrameStep`), the render's
+animation clock too (`RenderContext.Time` sums the frame steps, `WingSimGame._renderClock`), whatever the read-back and
+the PNG write cost. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
 regressions: `tools/parity` against captures of the previous `main` (a no-regression check; acceptance is against real
 reference photographs, CLAUDE.md).
 

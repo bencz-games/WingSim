@@ -356,8 +356,14 @@ raio, marcha até 400 km, caixa de recorte 3×3 na grade dos blocos. Medidas na 
   que veem as mesmas nuvens (os *texels* claros de um montante tomavam as nuvens ao lado: blocos claros piscando nele),
   a mistura por visita escalada pelo agendamento, sombra do sol sem pontilhado (FECHA 4.11). O critério da cena (200)
   segue fora para os dois: as nuvens em movimento a 130 m/s.
-- 🟡 buracos pequenos do deck de Cu no cruzeiro um pouco cheios: 144 níveis contra 130 da referência em resolução cheia
+- 🟡 buracos pequenos do deck de Cu no cruzeiro um pouco cheios: 141 níveis contra 130 da referência em resolução cheia
   com histórico (`main` 146): o histórico reamostrado entre as visitas de 1 em 8.
+- 🟡 órbita a 20°/s (`core-f-scattered-motion`): mudança compensada pelo movimento 1 264–1 560 ppm contra 516–655 do
+  `main` (era 14 600–15 460: o puxão espacial e a caixa que apertava com o movimento, corrigidos); *checks* de piscar e
+  fantasma abaixo do `main`. Um histórico Catmull-Rom chega ao `main` mas sobe a cabine acima dele (N1 §7).
+- ✅ ferramenta: a prévia gravada e o relógio de animação do render andam pelo passo do quadro (1/60 s), não pelo relógio
+  de parede: o quadro inteiro de `core-p-realwx-sbrj` ia de 7 600 a 11 077 ppm conforme a gravação dos PNG (0,27–0,30 s
+  por quadro); agora 92–177 (`main` com a mesma correção 329–330).
 - ✅ encoberto de SBGR ao sol baixo: a coluna passa 15 % da luz do topo ao chão (St pelo LWC 0,25 g/m³, era 22 %);
   horizonte/deck e contraste da base dentro das fotos; a transmissão das nuvens azulada com a espessura (Lee &
   Hernández-Andrés 2005, T(λ) ∝ λ^−c): luz no chão 6 535 K (medida publicada a 5–12° de sol 6 320–6 450 K), deck
