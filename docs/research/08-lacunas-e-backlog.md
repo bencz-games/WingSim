@@ -360,7 +360,9 @@ raio, marcha até 400 km, caixa de recorte 3×3 na grade dos blocos. Medidas na 
   com histórico (`main` 146): o histórico reamostrado entre as visitas de 1 em 8.
 - 🟡 órbita a 20°/s (`core-f-scattered-motion`): mudança compensada pelo movimento 1 264–1 560 ppm contra 516–655 do
   `main` (era 14 600–15 460: o puxão espacial e a caixa que apertava com o movimento, corrigidos); *checks* de piscar e
-  fantasma abaixo do `main`. Um histórico Catmull-Rom chega ao `main` mas sobe a cabine acima dele (N1 §7).
+  fantasma abaixo do `main`. Um histórico Catmull-Rom chega ao `main` mas sobe a cabine acima dele; um agendamento de um
+  em quatro enquanto a vista gira dá 1 124 ppm a 2,61 ms (o `main` 2,22): nenhum dos dois ficou. Sem AA a saída das
+  nuvens é 2,5–3× a do `main`: a causa está na mistura do histórico (N1 §7). Vídeos lado a lado para o dono (FECHA 4.13).
 - ✅ ferramenta: a prévia gravada e o relógio de animação do render andam pelo passo do quadro (1/60 s), não pelo relógio
   de parede: o quadro inteiro de `core-p-realwx-sbrj` ia de 7 600 a 11 077 ppm conforme a gravação dos PNG (0,27–0,30 s
   por quadro); agora 92–177 (`main` com a mesma correção 329–330).
