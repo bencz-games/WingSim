@@ -60,11 +60,18 @@ float MediumTop()
     return top;
 }
 
-// The diffuse field a droplet sits in: the sky above and the ground below, half each along a level view whatever the
-// phase function (the haze's, Sky.hlsli RelitInScatter).
-float3 MediumAmbient()
+// The diffuse light of the medium seen along rd: the first-order (Eddington, P1) field whose hemispherical irradiances
+// are the sky's from above and the ground's from below, L(ω) = L0 + L1·ω.y with L0 = (S + G)/2 and L1 = 3(S − G)/4 (S, G:
+// SkyAmbient, GroundAmbient as E/π). One scattering of that field by a phase of mean cosine g sends L0 + g·L1·rd.y along
+// rd; along the optically thick paths of a fog or a rain the multiple scattering returns the field itself, which is what
+// is used. Half each whatever the direction made the fog as bright looking up as level: sky/level 1.01 in m-p-fog-day
+// (with g·L1, 1.10) against 1.23–1.29 in the photographs inside a dense fog by day
+// (data/cache/reference-photos/fog-airport).
+float3 MediumAmbient(float3 rd)
 {
-    return 0.5 * (SkyAmbient + GroundAmbient) * MediumLight.x;
+    float3 l0 = 0.5 * (SkyAmbient + GroundAmbient);
+    float3 l1 = 0.75 * (SkyAmbient - GroundAmbient);
+    return max(l0 + rd.y * l1, 0.0) * MediumLight.x;
 }
 
 struct MediumPoint
@@ -76,7 +83,7 @@ struct MediumPoint
 };
 
 // The medium at camera-relative p (altitude h). fogPhase: FogPhase of the view–sun angle; sunUp: the sun's elevation
-// sine, at least 0.03; ambient: MediumAmbient().
+// sine, at least 0.03; ambient: MediumAmbient(rd) of the view ray.
 MediumPoint MediumAt(float3 p, float h, float fogPhase, float sunUp, float3 ambient)
 {
     MediumPoint m;

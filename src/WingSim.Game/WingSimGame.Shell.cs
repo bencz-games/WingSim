@@ -265,7 +265,7 @@ public sealed partial class WingSimGame : ISimulatorShell
 
         var cloudQuality = quality.CloudQuality;
         if (_options.CloudReferenceRows is { } referenceRows)
-            (_cloudSettings.ResolutionDivisor, _cloudSettings.MarchStride, _cloudSettings.DetailRows, _cloudSettings.TemporalHistory) =
+            (_cloudSettings.ResolutionDivisor, _cloudSettings.MarchBlockTexels, _cloudSettings.DetailRows, _cloudSettings.TemporalHistory) =
                 (1, 1, referenceRows, _options.CloudReferenceHistory);
         _cloudSettings.StepsPerLayer = cloudQuality switch
         {

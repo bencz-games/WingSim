@@ -104,6 +104,8 @@ public sealed class GpuProfiler : IDisposable
     private readonly double[] _sum;           // ms per section
     private readonly double[] _last;
     private readonly int[] _count;
+    private const int MaxSamples = 512;       // per section, for the median (a few frames with a pipeline compile or a driver
+    private readonly float[] _samples;        // stall moved the means by up to 1 ms between otherwise equal runs)
     // CPU time between Begin and End of each section (draw submission, driver work, CPU-side passes), ms.
     private readonly long[] _cpuBegin;
     private readonly double[] _cpuSum;
@@ -119,6 +121,7 @@ public sealed class GpuProfiler : IDisposable
         _sum = new double[SectionCount];
         _last = new double[SectionCount];
         _count = new int[SectionCount];
+        _samples = new float[SectionCount * MaxSamples];
         _cpuBegin = new long[SectionCount];
         _cpuSum = new double[SectionCount];
         _cpuCount = new int[SectionCount];
@@ -153,6 +156,8 @@ public sealed class GpuProfiler : IDisposable
                 }
                 double ms = (end - begin) * 1e-6;
                 _last[s] = ms;
+                if (_count[s] < MaxSamples)
+                    _samples[s * MaxSamples + _count[s]] = (float)ms;
                 _sum[s] += ms;
                 _count[s]++;
             }
@@ -196,7 +201,10 @@ public sealed class GpuProfiler : IDisposable
         Array.Clear(_cpuCount);
     }
 
-    /// <summary>Mean GPU and CPU (submission) time per section since start or <see cref="ResetAverages"/>, two lines.</summary>
+    /// <summary>
+    /// Mean and median GPU time and mean CPU (submission) time per section since start or <see cref="ResetAverages"/>, three
+    /// lines (the median of the first 512 frames: the comparison between builds, which the mean's stalls blurred).
+    /// </summary>
     public string Report()
     {
         var sb = new StringBuilder("GPU ms (mean):");
@@ -204,6 +212,17 @@ public sealed class GpuProfiler : IDisposable
         {
             if (_count[s] > 0)
                 sb.Append(CultureInfo.InvariantCulture, $" {(GpuSection)s} {_sum[s] / _count[s]:0.000}");
+        }
+        sb.Append("\nGPU ms (median):");
+        for (int s = 0; s < SectionCount; s++)
+        {
+            int n = Math.Min(_count[s], MaxSamples);
+            if (n == 0)
+                continue;
+            var sorted = _samples.AsSpan(s * MaxSamples, n).ToArray();
+            Array.Sort(sorted);
+            double median = n % 2 == 1 ? sorted[n / 2] : 0.5 * (sorted[n / 2 - 1] + sorted[n / 2]);
+            sb.Append(CultureInfo.InvariantCulture, $" {(GpuSection)s} {median:0.000}");
         }
         sb.Append("\nCPU ms (mean):");
         for (int s = 0; s < SectionCount; s++)

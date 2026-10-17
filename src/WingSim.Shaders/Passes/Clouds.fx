@@ -50,7 +50,8 @@ cbuffer CloudConstants : register(b0)
     float4 MarchGrid;            // xy march and history size (texels), zw 1/size
     float4 BlockGrid;            // xy the scheduled march's size (one texel per 2×2 block; the history's with a stride of 1), zw 1/size
     float4 SceneGrid;            // xy scene (linear depth) size (pixels), zw 1/size
-    float4 Schedule;             // xy this frame's texel of each 2×2 block, z stride (1: every texel every frame), w every-frame distance (m)
+    float4 Schedule;             // xy this frame's texel of each block, z texels per block (1: every texel every frame; negative: no extra march this frame), w every-frame distance (m)
+    float4 BlockDims;            // xy a scheduled block's size in history texels (4×2, 2×2 or 1×1), zw 1/xy
     float2 MarchJitter;          // this frame's offset of the march rays inside their texel (texels, ±0.5)
     float2 BlueNoiseScale;       // march target size / 64
     float4 MarchParams;          // x blue-noise temporal offset, y steps per layer, z min step (m), w max step growth with distance
@@ -83,7 +84,7 @@ cbuffer CloudConstants : register(b0)
     float4x4 PreviousViewProjection;   // previous frame's view · projection (rotation only, camera-relative)
     float3 CameraDelta;          // current camera − previous camera, m
     float3 WindDelta;            // displacement of the cloud field since the previous frame (wind advection), m
-    float4 TemporalParams;       // x history valid, y blend of a fresh sample at rest, z clip box width (sigmas), w blend gain per texel of motion
+    float4 TemporalParams;       // x history valid, y blend of a fresh sample at its visit, z clip box width (sigmas), w unused
     float4 ColumnSky;            // rgb clear sky's diffuse irradiance on a horizontal plane above the layers, a ground albedo (PS_Column)
     // ---- Transmittance cascades being built (CloudShadowCascades; the CloudShadow* constants are the finished ones)
     float3 ShadowRight;          // the cascades' axes across the sun
@@ -770,7 +771,10 @@ void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, flo
     float large = LargeAt(rd * (0.5 * (t0 + t1)), l);
     // Step: a fixed count across the segment, kept between a near bound (fine detail close by) and a far bound that
     // grows with distance, so a camera inside a thick layer still samples densely near itself.
-    float dsSegment = (t1 - t0) / MarchParams.y;
+    // Near and far resolution along the ray (N1 §7, the two-resolution march): a segment that starts beyond 5 km takes
+    // fewer steps, down to half at 20 km, where a march texel covers tens of metres of cloud and the haze in front
+    // softens what the steps resolve (the noise LOD follows the step: footprint below).
+    float dsSegment = (t1 - t0) / (MarchParams.y * lerp(1.0, 0.5, saturate((t0 - 5000.0) / 15000.0)));
     float ds = clamp(dsSegment, MarchParams.z + t0 * 0.004, MarchParams.z + t0 * MarchParams.w);
     float t = t0 + ds * jitter;
     bool wasEmpty = false;
@@ -973,10 +977,10 @@ float2 LayerSegment(float b, uint k, float limit)
     return float2(seg.x, min(seg.y, limit));
 }
 
-// Whether texel is this frame's texel of its 2×2 block (every texel with a stride of 1).
+// Whether texel is this frame's texel of its block (every texel with blocks of one texel).
 bool Scheduled(float2 texel)
 {
-    return Schedule.z < 1.5 || all(fmod(texel, 2.0) == Schedule.xy);
+    return all(texel - floor(texel * BlockDims.zw) * BlockDims.xy == Schedule.xy);
 }
 
 // The march of one history texel.
@@ -1105,7 +1109,7 @@ CloudTexel MarchTexel(float2 texel)
 CloudTexel PS_March(RayOut i)
 {
     float2 block = floor(i.Position.xy);
-    float2 texel = Schedule.z < 1.5 ? block : block * 2.0 + Schedule.xy;
+    float2 texel = block * BlockDims.xy + Schedule.xy;
     if (any(texel >= MarchGrid.xy))
         return (CloudTexel)0;
     return MarchTexel(texel);
@@ -1133,7 +1137,7 @@ float4 PS_MarchNeed(RayOut i) : SV_Target0
         float prevW;
         float2 puv = PreviousUv(ray / rayLength * min(limit, 1e6), prevW);
         float4 previous = PreviousSpanTexture.SampleLevel(PreviousSpanSampler, puv, 0) * 1000.0;   // km → m
-        bool needed = prevW <= 0.0 || any(puv < 0.0) || any(puv > 1.0) || min(previous.w, MaxDistance) < 0.8 * limit
+        bool needed = prevW <= 0.0 || any(puv < 0.0) || any(puv > 1.0) || min(previous.w, MaxDistance) < 0.25 * limit
                       || (previous.x < Schedule.w && previous.x < previous.y);
         if (!needed)
             discard;   // Age 0 (cleared): the reconstruction keeps the history
@@ -1167,7 +1171,7 @@ float3 YCoCgToRgb(float3 c)
 float2 FreshUv(float2 texel, out bool scheduled)
 {
     scheduled = Scheduled(texel);
-    float2 block = Schedule.z < 1.5 ? texel : floor(texel * 0.5);
+    float2 block = floor(texel * BlockDims.zw);
     return scheduled ? (block + 0.5) * BlockGrid.zw : (texel + 0.5) * MarchGrid.zw;
 }
 
@@ -1178,23 +1182,41 @@ bool FreshAt(float2 texel, out float4 color, out float4 nodes, out float4 span)
     float4 age;
     [branch] if (Scheduled(texel))
     {
-        float2 block = Schedule.z < 1.5 ? texel : floor(texel * 0.5);
+        float2 block = floor(texel * BlockDims.zw);
         float2 buv = (block + 0.5) * BlockGrid.zw;
         color = ScheduledColorTexture.SampleLevel(ScheduledColorSampler, buv, 0);
         nodes = ScheduledNodesTexture.SampleLevel(ScheduledNodesSampler, buv, 0);
         span = ScheduledSpanTexture.SampleLevel(ScheduledSpanSampler, buv, 0);
         age = ScheduledAgeTexture.SampleLevel(ScheduledAgeSampler, buv, 0);
     }
+    else if (Schedule.z < 0.0)
+    {
+        // No extra march this frame (CloudRenderer.ExtraMarchNeeded): only the scheduled texels are fresh.
+        color = 0.0;
+        nodes = 0.0;
+        span = 0.0;
+        age = 0.0;
+    }
     else
     {
+        // The age first: the extra march wrote only the texels it marked (cleared to 0 elsewhere), and they lie in
+        // coherent regions, so most warps skip the other three reads.
         float2 uv = (texel + 0.5) * MarchGrid.zw;
-        color = FreshColorTexture.SampleLevel(FreshColorSampler, uv, 0);
-        nodes = FreshNodesTexture.SampleLevel(FreshNodesSampler, uv, 0);
-        span = FreshSpanTexture.SampleLevel(FreshSpanSampler, uv, 0);
         age = FreshAgeTexture.SampleLevel(FreshAgeSampler, uv, 0);
+        color = 0.0;
+        nodes = 0.0;
+        span = 0.0;
+        [branch] if (age.r > 0.5)
+        {
+            color = FreshColorTexture.SampleLevel(FreshColorSampler, uv, 0);
+            nodes = FreshNodesTexture.SampleLevel(FreshNodesSampler, uv, 0);
+            span = FreshSpanTexture.SampleLevel(FreshSpanSampler, uv, 0);
+        }
     }
     return age.r > 0.5 && all(texel < MarchGrid.xy) && all(texel >= 0.0);
 }
+
+static const float PullPerTexel = 0.15;   // share of the spatial estimate per history texel of motion (PS_Reconstruct)
 
 CloudTexel PS_Reconstruct(RayOut i)
 {
@@ -1203,26 +1225,46 @@ CloudTexel PS_Reconstruct(RayOut i)
     float4 freshColor, freshNodes, freshSpan;
     bool fresh = FreshAt(texel, freshColor, freshNodes, freshSpan);
 
-    // The 3×3 scheduled texels around this one on the block grid (all marched this frame, within three history texels):
-    // the clip box, and the spatial fill. One in four of a 3×3 of the history grid gave the box one to four samples, and
-    // edges flickered between them.
-    float2 block = Schedule.z < 1.5 ? texel : floor(texel * 0.5);
+    // The 3×3 scheduled texels around this one on the block grid (all marched this frame): the clip box, and the
+    // spatial fill. (Only the scheduled texels inside a 3×3 of the history grid gave the box one to four samples, and
+    // edges flickered between them; the 2×2 nearest blocks alone flickered in motion: core-c-day-sp 1 731 → 6 255 ppm.)
+    // The span around this texel (km): this frame's march, or the history in place (a foreground fixed on screen, the
+    // flight deck's posts and the aircraft, stays where it was).
+    float4 ownSpan = fresh ? freshSpan : HistorySpanTexture.SampleLevel(HistorySpanSampler, uv, 0);
+    float2 block = floor(texel * BlockDims.zw);
     float4 mean = 0.0, sq = 0.0, lo = 1e9, hi = -1e9;
+    float count = 0.0;
+    float4 spatial = 0.0;   // this frame's marched texels interpolated at this texel (Gaussian in history texels)
+    float spatialWeight = 0.0;
     [unroll] for (int k = 0; k < 9; k++)
     {
         // Clamped to the grid (the sampler clamps too): no branch, so the nine reads are issued together.
         float2 bq = clamp(block + float2(k % 3 - 1, k / 3 - 1), 0.0, BlockGrid.xy - 1.0);
-        float4 c = ScheduledColorTexture.SampleLevel(ScheduledColorSampler, (bq + 0.5) * BlockGrid.zw, 0);
+        float2 buv = (bq + 0.5) * BlockGrid.zw;
+        float4 c = ScheduledColorTexture.SampleLevel(ScheduledColorSampler, buv, 0);
+        float4 sp = ScheduledSpanTexture.SampleLevel(ScheduledSpanSampler, buv, 0);
+        // Only the neighbours that see the same clouds: one whose march a near surface ended before this texel's clouds
+        // begin, or that sees clouds beyond where this one's surface ends it, stands for other light. A post of the flight
+        // deck, its texels clear and ending a metre away, took the clouds beside it from the box and the spatial pull,
+        // and the composite then put that opacity at the end of the texel's span, in front of the post: bright blocks
+        // flickering on the post in motion (core-c-day-sp without the TAA: 4 342 ppm of oscillation, the former
+        // pipeline 272).
+        float same = sp.w >= 0.5 * ownSpan.x && ownSpan.w >= 0.5 * sp.x ? 1.0 : 0.0;
+        float2 offset = bq * BlockDims.xy + Schedule.xy - texel;
+        float ws = exp(-0.5 * dot(offset, offset) / max(BlockDims.x * BlockDims.y * 0.25, 1.0)) * same;
+        spatial += c * ws;
+        spatialWeight += ws;
         float4 y = float4(RgbToYCoCg(c.rgb), c.a);
-        mean += y;
-        sq += y * y;
-        lo = min(lo, y);
-        hi = max(hi, y);
+        mean += y * ws;
+        sq += y * y * ws;
+        count += ws;
+        lo = ws > 0.2 ? min(lo, y) : lo;
+        hi = ws > 0.2 ? max(hi, y) : hi;
     }
 
     // Reprojection along the cloud distance (for a texel not marched, the history's own, found in two steps).
     float3 rd = normalize(RayAt(uv));
-    float distance = (fresh ? freshSpan.z : HistorySpanTexture.SampleLevel(HistorySpanSampler, uv, 0).z) * 1000.0;
+    float distance = ownSpan.z * 1000.0;
     float prevW;
     float2 puv = PreviousUv(rd * distance, prevW);
     [branch] if (!fresh)
@@ -1231,21 +1273,24 @@ CloudTexel PS_Reconstruct(RayOut i)
         puv = PreviousUv(rd * distance, prevW);
     }
     bool valid = TemporalParams.x > 0.5 && prevW > 0.0 && all(puv >= 0.0) && all(puv <= 1.0);
+    float motion = length((puv - uv) * MarchGrid.xy);
+    // Bilinear, as the nodes and the span: a Catmull-Rom lookup (5 taps, Jimenez 2016) kept no more of the gaps of a
+    // cumulus deck at cruise (144 levels both, the full-resolution reference 130) and sharpened the march noise into an
+    // oscillation at cloud edges in motion (core-c-day-sp 1 508 ppm against 1 296 bilinear).
     float4 historyColor = HistoryColorTexture.SampleLevel(HistoryColorSampler, puv, 0);
     float4 historyNodes = HistoryNodesTexture.SampleLevel(HistoryNodesSampler, puv, 0);
     float4 historySpan = HistorySpanTexture.SampleLevel(HistorySpanSampler, puv, 0);
     float historyAge = HistoryAgeTexture.SampleLevel(HistoryAgeSampler, puv, 0).r;
     valid = valid && historyAge > 0.0;
-    float motion = length((puv - uv) * MarchGrid.xy);
 
     // Variance clip of the history in YCoCg + T, in one step for colour and transmittance (the premultiplied pair kept
     // together: clamped apart, rgb / (1 − T) fell below the cloud's radiance at drifting edges, research 08 §9.3). At rest
     // the box is wide; with motion it tightens. The box keeps a noise floor: the marched texels of one frame share a
     // jitter, and where a cloud is thinner than a step they hit or miss it together.
-    [branch] if (valid)
+    [branch] if (valid && count > 1e-3)
     {
-        mean /= 9.0;
-        float4 sigma = sqrt(max(sq / 9.0 - mean * mean, 0.0));
+        mean /= count;
+        float4 sigma = sqrt(max(sq / count - mean * mean, 0.0));
         float still = saturate(1.0 - motion * 0.5);
         float gamma = TemporalParams.z * (1.0 + 1.5 * still);
         float floorShare = saturate(1.0 - motion * 0.25);
@@ -1268,9 +1313,18 @@ CloudTexel PS_Reconstruct(RayOut i)
         float alpha = 1.0;
         if (valid)
         {
-            float still = saturate(1.0 - motion * 0.5);
-            alpha = max(TemporalParams.y * (1.0 - 0.5 * still), 1.0 / (historyAge + 1.0));
-            alpha = max(alpha, saturate(motion * TemporalParams.w));
+            // The blend is per visit (TemporalParams.y = TemporalBlend × texels per block / 4): a texel is visited once
+            // in |Schedule.z| frames, and between visits the reprojection resamples it, which spreads it over its
+            // neighbours (a fraction of a texel per frame: 0.15 at cruise in the cockpit). At 1 in 8 the blend of 1 in 4,
+            // halved at rest, let the resampling blur the gaps of a cumulus deck at cruise (a gap 157 levels against 130
+            // in the full-resolution reference with history, which blurred by σ 5 px reads 155) and each visit pulled
+            // them back (core-c-day-sp 1 512 ppm); at 0.4 per visit the gap is 144 (the former pipeline 146). No blend is
+            // added with the motion: the reprojection follows the clouds and the clip box rejects what it cannot follow;
+            // with the former gain (0.015 per texel of motion) the gap stayed at 157.
+            // At rest (under 1/8 texel of motion a frame) half of it: the march noise converges, and the still preview
+            // under real weather keeps its sky steady (core-p-realwx-sbrj 61 ppm with the full blend, criterion 46).
+            float rest = saturate(1.0 - motion * 8.0);
+            alpha = max(TemporalParams.y * (1.0 - 0.5 * rest), 1.0 / (historyAge + 1.0));
         }
         o.Color = lerp(historyColor, freshColor, alpha);
         o.Nodes = lerp(historyNodes, freshNodes, alpha);
@@ -1279,7 +1333,11 @@ CloudTexel PS_Reconstruct(RayOut i)
     }
     else if (valid)
     {
-        o.Color = historyColor;
+        // In motion the reprojected history lags the clouds, and a texel corrected only at its own visits jumps when its
+        // sample comes. This frame's marched texels around pull every texel towards them in proportion to the motion,
+        // so the correction spreads between the visits (core-c-day-sp 1 659 ppm with the pull, 1 971 without).
+        float pull = spatialWeight > 0.0 ? min(0.3, motion * PullPerTexel) : 0.0;
+        o.Color = lerp(historyColor, spatial / max(spatialWeight, 1e-9), pull);
         o.Nodes = historyNodes;
         o.Span = historySpan;
         o.Age = float4(historyAge, 0.0, 0.0, 1.0);
@@ -1293,11 +1351,13 @@ CloudTexel PS_Reconstruct(RayOut i)
         {
             float2 bq = clamp(block + float2(k % 3 - 1, k / 3 - 1), 0.0, BlockGrid.xy - 1.0);
             float2 buv = (bq + 0.5) * BlockGrid.zw;
-            float2 offset = (Schedule.z < 1.5 ? bq : bq * 2.0 + Schedule.xy) - texel;   // in history texels
-            float w = exp(-0.5 * dot(offset, offset));
+            float2 offset = bq * BlockDims.xy + Schedule.xy - texel;   // in history texels
+            float4 sp = ScheduledSpanTexture.SampleLevel(ScheduledSpanSampler, buv, 0);
+            // Neighbours that a near surface cut short stand for nothing beyond it.
+            float w = exp(-0.5 * dot(offset, offset)) * (sp.w >= 0.25 * min(ownSpan.w, MaxDistance * 0.001) ? 1.0 : 0.01);
             fillColor += ScheduledColorTexture.SampleLevel(ScheduledColorSampler, buv, 0) * w;
             fillNodes += ScheduledNodesTexture.SampleLevel(ScheduledNodesSampler, buv, 0) * w;
-            fillSpan += ScheduledSpanTexture.SampleLevel(ScheduledSpanSampler, buv, 0) * w;
+            fillSpan += sp * w;
             fillWeight += w;
         }
         o.Color = fillColor / fillWeight;
@@ -1340,11 +1400,17 @@ float4 CloudsAt(float2 uv, float distance, out float halfDistance)
         CloudNodesDecode(CloudNodesTexture.SampleLevel(CloudNodesSampler, tuv, 0), CloudSpanTexture.SampleLevel(CloudSpanSampler, tuv, 0),
                          nodes, span);
         float bil = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) + 1e-4;
-        float w = bil * (span.w >= 0.95 * reach ? 1.0 : 1e-3);
+        // A texel whose march ended in front of the pixel (a nearer surface filled its block) knows nothing beyond: faded
+        // out continuously below 95 % of the pixel's distance (a hard cut switches a texel of a reprojected history in and
+        // out as its stored surface drifts with the parallax).
+        float w = bil * max(smoothstep(0.6, 0.95, span.w / max(reach, 1.0)), 1e-3);
         float tauTotal = -log(max(c.a, 1e-9));
         float T = exp(-CloudTauAt(nodes, span.xy, tauTotal, distance));
         float opacity = 1.0 - c.a;
-        float3 L = opacity > 1e-5 ? c.rgb * ((1.0 - T) / opacity) : 0.0;
+        // The share of the clouds' light in front of the pixel, (1 − T) / (1 − T_total), at most 1: the transmittance
+        // function and the total come from separate blends of the history, and a texel whose total is nearly clear while
+        // its nodes still hold a cloud would multiply its light without bound.
+        float3 L = c.rgb * saturate((1.0 - T) / max(opacity, 1e-5));
         sum += float4(L, T) * w;
         weight += w;
         if (T < 0.5)

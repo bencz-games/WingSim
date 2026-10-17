@@ -333,7 +333,11 @@ public sealed class CloudLayers
         // Profiles: Cu rises fast from a flat base and rounds off from mid-height (cauliflower dome), St/As/Ns
         // are flat sheets, Sc flat-topped rolls, Cb nearly full height plus an anvil.
         //                                          a     b     c     d     σmax   rₑ     cell    cellular spread erosion anvil shape
-        CloudType.Stratus => new CloudTypeProfile(0.00, 0.10, 0.75, 1.00, 0.035, 6e-6, 8_000, 0.0, 0.30, 0.20, 0.0, 14_000),
+        // St: LWC 0.25 g/m³ (the middle of St/Sc 0.1–0.5 g/m³, research 03 §7.1) at rₑ 6 µm, σ = 3·LWC/(2·ρw·rₑ)
+        // = 0.0625 1/m. The former 0.035 (LWC 0.14 g/m³, the bottom of the range) gave a 700 m deck an optical depth of
+        // 20: the column let 22 % of the light on its top reach the ground under the overcast preset at a 10° sun,
+        // where the photographs of the condition show about half that (FECHA 4.12, N1 §7).
+        CloudType.Stratus => new CloudTypeProfile(0.00, 0.10, 0.75, 1.00, 0.0625, 6e-6, 8_000, 0.0, 0.30, 0.20, 0.0, 14_000),
         CloudType.Stratocumulus => new CloudTypeProfile(0.00, 0.15, 0.55, 0.95, 0.045, 7e-6, 6_000, 0.4, 0.60, 0.35, 0.0, 6_000),
         CloudType.Cumulus => new CloudTypeProfile(0.00, 0.08, 0.30, 0.95, 0.070, 8e-6, 5_000, 1.0, 0.90, 0.45, 0.0, 4_500),
         CloudType.Altocumulus => new CloudTypeProfile(0.00, 0.20, 0.45, 0.95, 0.030, 6e-6, 4_000, 0.7, 0.70, 0.45, 0.0, 2_000),

@@ -167,10 +167,10 @@ MarchOutput PS_March(RayOut i)
     float sunUp = max(SunDirection.y, 0.03);
     float fogPhase = FogPhase(mu);
     float hazePhase = MiePhase(mu);
-    // The diffuse field around a droplet (WeatherField.hlsli MediumAmbient): the sky and the ground, half each. The former
-    // 0.85 sky + 0.35 ground summed to 1.2: rain lit by more than the light around it, a distant hill in rain brighter
-    // than the sky behind it (FECHA 4.14).
-    float3 ambient = MediumAmbient();
+    // The diffuse field around a droplet (WeatherField.hlsli MediumAmbient), seen along the ray. The former 0.85 sky +
+    // 0.35 ground summed to 1.2: rain lit by more than the light around it, a distant hill in rain brighter than the sky
+    // behind it (FECHA 4.14).
+    float3 ambient = MediumAmbient(rd);
 
     // Quadratic spacing: dense near the camera (beams, near fog), coarse far away (shafts, haze shadows).
     uint steps = (uint)MarchParams.x;
@@ -263,7 +263,7 @@ float3 EdgeMarch(float3 rd, float dist)
 {
     float sunUp = max(SunDirection.y, 0.03);
     float fogPhase = FogPhase(dot(rd, SunDirection));
-    float3 ambient = MediumAmbient();
+    float3 ambient = MediumAmbient(rd);
     float3 L = 0.0;
     float od = 0.0;
     float ds = dist / 6.0;

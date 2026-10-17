@@ -268,11 +268,12 @@ public class CloudTests
     [Fact]
     public void InCloudVisibilityAndWaterContentMatchPublishedRanges()
     {
-        // Stratus deck, overcast: σ = 0.035 1/m → Koschmieder visibility 3.912/σ ≈ 112 m and LWC ≈ 0.14 g/m³
-        // (St/Sc 0.1–0.5 g/m³, docs/research/03 §7.1; Kunkel 1984 gives ~100 m for this LWC).
+        // Stratus deck, overcast: σ = 0.0625 1/m → Koschmieder visibility 3.912/σ ≈ 63 m and LWC ≈ 0.25 g/m³
+        // (St/Sc 0.1–0.5 g/m³, docs/research/03 §7.1; Kunkel 1984, β = 144.7·LWC^0.88 km⁻¹, gives ~93 m for this LWC
+        // with the larger droplets of fog).
         var clouds = CloudLayers.Parse("st:ovc:300:700", seed: 2);
         Assert.True(clouds.IsInCloud(100, 200, 500));
-        Assert.InRange(clouds.Visibility(100, 200, 500), 80, 150);
+        Assert.InRange(clouds.Visibility(100, 200, 500), 50, 120);
         Assert.InRange(clouds.LiquidWaterContent(100, 200, 500) * 1000, 0.1, 0.5);
         Assert.False(clouds.IsInCloud(100, 200, 250));
         Assert.Equal(double.PositiveInfinity, clouds.Visibility(100, 200, 900));

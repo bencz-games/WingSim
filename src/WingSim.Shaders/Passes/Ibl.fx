@@ -112,7 +112,7 @@ float3 ThroughMedium(float3 d, float3 radiance)
         return radiance;
     float sunUp = max(SunDirection.y, 0.03);
     float fogPhase = FogPhase(dot(d, SunDirection));
-    float3 ambient = MediumAmbient();
+    float3 ambient = MediumAmbient(d);
     const uint Steps = 24;
     float span = tEnd - tStart;
     float3 L = 0.0;

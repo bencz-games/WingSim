@@ -40,6 +40,8 @@ public sealed partial class WingSimGame
         var text = new System.Text.StringBuilder();
         text.Append(CultureInfo.InvariantCulture,
             $"Light: sun {DescribeLight(_render.SunColor)}, clear sky {DescribeLight(_render.ClearSkyAmbient * MathF.PI)}, sky at the camera {DescribeLight(_render.SkyAmbient * MathF.PI)}, ground {DescribeLight(_render.GroundAmbient * MathF.PI)}");
+        if (_clouds?.Column is { } column)
+            text.Append(System.Environment.NewLine).Append("Column at the camera (top down): ").Append(column.DescribeCameraColumn());
         text.Append(System.Environment.NewLine).Append("Environment (cd/m² by elevation):");
         for (int k = 0; k < elevations.Length; k++)
             text.Append(CultureInfo.InvariantCulture, $" {elevations[k]:0}° {environment[k]:0.#}");

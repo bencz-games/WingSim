@@ -71,14 +71,15 @@ public sealed class CloudRendererSettings
     public float OctaveAnisotropy { get; set; } = 0.45f;
 
     /// <summary>
-    /// 1 marches every texel of the history every frame; 2 marches one in four in a rotating 2×2 pattern (Horizon Zero
-    /// Dawn, Nubis), plus every texel near the camera or that its history cannot hold, at about a quarter of the cost.
+    /// History texels per scheduled block, one of them marched each frame in a rotating order (Horizon Zero Dawn 2×2,
+    /// Nubis 4×4), plus every texel near the camera or that its history cannot hold: 1 (every texel every frame, the
+    /// reference), 4 (2×2), 8 (4×2, the game: 45 k rays a frame at 1600×900, research 14 N1 criterion 10) or 16 (4×4).
     /// </summary>
-    public int MarchStride { get; set; } = 2;
+    public int MarchBlockTexels { get; set; } = 8;
 
     /// <summary>
     /// Screen pixels per march and history texel along each axis: 2 (half resolution, the game) or 1 (full resolution).
-    /// With <see cref="MarchStride"/> 1 the full-resolution setting marches every pixel every frame: the reference the
+    /// With <see cref="MarchBlockTexels"/> 1 the full-resolution setting marches every pixel every frame: the reference the
     /// reconstruction is measured against (<c>--cloud-reference</c>, tools/parity/cloudedges.py), at about 16 times the
     /// march cost.
     /// </summary>
@@ -98,17 +99,15 @@ public sealed class CloudRendererSettings
     /// </summary>
     public bool TemporalHistory { get; set; } = true;
 
-    /// <summary>Weight of a marched sample against the clipped history at rest, the floor of 1/(n+1) (≈ 1/frames to converge).</summary>
+    /// <summary>
+    /// Weight of a marched sample against the clipped history, per four frames of the schedule (the blend at a visit is
+    /// this × <see cref="MarchBlockTexels"/> / 4, so the history is resampled as often between its corrections at any
+    /// schedule); the floor of 1/(n+1) (≈ 1/frames to converge).
+    /// </summary>
     public float TemporalBlend { get; set; } = 0.2f;
 
     /// <summary>Half width of the YCoCg history clip box, in standard deviations of the fresh samples.</summary>
     public float ClipGamma { get; set; } = 1.25f;
-
-    /// <summary>
-    /// History blend added per texel of motion (fast motion trusts the marched samples more). Kept small: the YCoCg clip
-    /// box already keeps a moving history from ghosting.
-    /// </summary>
-    public float MotionBlend { get; set; } = 0.015f;
 
     /// <summary>Detail-noise tile size relative to the shape tile.</summary>
     public float DetailScaleRatio { get; set; } = 0.12f;
@@ -164,7 +163,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private const int CurlSize = 128;
     private const int CoverageLutSize = 64;   // coverage thresholds (CoverageThresholds constants)
 
-    private static readonly Point[] SubPixelOrder = [new(0, 0), new(1, 1), new(1, 0), new(0, 1)];
+    // The order a block's texels are marched in: consecutive frames far apart inside the block (2×2 and 4×2).
+    private static readonly Point[] SubPixelOrder4 = [new(0, 0), new(1, 1), new(1, 0), new(0, 1)];
+    private static readonly Point[] SubPixelOrder8 = [new(0, 0), new(2, 1), new(1, 0), new(3, 1), new(2, 0), new(0, 1), new(3, 0), new(1, 1)];
+    private static readonly Point[] SubPixelOrder16 = [new(0, 0), new(2, 2), new(2, 0), new(0, 2), new(1, 1), new(3, 3), new(3, 1), new(1, 3), new(1, 0), new(3, 2), new(3, 0), new(1, 2), new(0, 1), new(2, 3), new(2, 1), new(0, 3)];   // the 4×4 Bayer order
 
     private static readonly BlendState CompositeBlend = new()
     {
@@ -319,6 +321,7 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     private int _frame;
     private Matrix _previousViewProjection;
     private WingSim.Core.Mathematics.Vec3d _previousCamera;
+    private Vector3 _previousForward, _previousUp;
     private double _sunLutElevation = double.NaN;
     private Vector3 _sunLutFallback;
     private WingSim.Core.Mathematics.Vec3d _camera;
@@ -630,6 +633,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
         _previousViewProjection = ctx.UnjitteredViewProjection;
         _previousCamera = ctx.CameraPosition;
+        _previousForward = Forward(ctx);
+        _previousUp = Up(ctx);
         _previousTime = time;
         _frame++;
         // Golden-ratio (R1) sequence accumulated in double: well distributed and never wraps.
@@ -676,25 +681,44 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
 
     private void RenderMarch(RenderContext ctx)
     {
-        // This frame's texel of each 2×2 block, and an offset of the rays inside their texel (R2 sequence over the visits
-        // of that texel) so the history integrates each texel's area instead of point-sampling its centre.
-        var sub = Stride == 1 ? Point.Zero : SubPixelOrder[_frame & 3];
-        long visit = Stride == 1 ? _frame : _frame / 4;
+        // This frame's texel of each block, and an offset of the rays inside their texel (R2 sequence over the visits of
+        // that texel) so the history integrates each texel's area instead of point-sampling its centre.
+        int texels = BlockTexels;
+        var sub = texels switch
+        {
+            1 => Point.Zero,
+            4 => SubPixelOrder4[_frame & 3],
+            8 => SubPixelOrder8[_frame & 7],
+            _ => SubPixelOrder16[_frame & 15],
+        };
+        long visit = _frame / texels;
         float jx = (float)((0.5 + visit * 0.7548776662466927) % 1.0) - 0.5f;
         float jy = (float)((0.5 + visit * 0.5698402909980532) % 1.0) - 0.5f;
         _marchJitter = new Vector2(jx, jy);
         var p = _effect.Parameters;
         SetCorners(ctx);
         p["MarchJitter"]?.SetValue(_marchJitter);
-        p["Schedule"]?.SetValue(new Vector4(sub.X, sub.Y, Stride, _settings.EveryFrameDistance));
         bool valid = HistoryUsable(ctx);
-        p["TemporalParams"]?.SetValue(new Vector4(valid ? 1f : 0f, _settings.TemporalBlend, _settings.ClipGamma, _settings.MotionBlend));
+        bool extra = ExtraMarchNeeded(ctx, valid);
+        p["Schedule"]?.SetValue(new Vector4(sub.X, sub.Y, extra ? texels : -texels, _settings.EveryFrameDistance));
+        p["TemporalParams"]?.SetValue(new Vector4(valid ? 1f : 0f, MathF.Min(1f, _settings.TemporalBlend * texels / 4f), _settings.ClipGamma, 0f));
         SetReprojection(ctx);
         p["PreviousSpanTexture"]?.SetValue(_history[_historyIndex][SpanTarget]);
         _device.BlendState = BlendState.Opaque;
         // The scheduled texels on their own grid (full warps), then the others that must be marched now, in place.
         _device.SetRenderTargets(_scheduledBindings);
+        // The steps' jitter of a scheduled texel advances by the golden ratio per visit of that texel, not per frame: with
+        // eight frames between visits the per-frame sequence moved it by 8φ mod 1 = 0.944, nearly the same offset at every
+        // visit (sixteen: 0.888), so the visits of a texel did not average the step noise out. The extra march (every
+        // frame) keeps the per-frame phase.
+        p["MarchParams"]?.SetValue(new Vector4((float)(visit * 0.6180339887498949 % 1.0), _settings.StepsPerLayer, _settings.MinStep, _settings.StepGrowth));
         Draw("March");
+        p["MarchParams"]?.SetValue(new Vector4((float)_jitterPhase, _settings.StepsPerLayer, _settings.MinStep, _settings.StepGrowth));
+        // No cloud within reach of the camera and a view that did not turn: the history and the scheduled texels hold
+        // every texel (the few a sliding silhouette uncovers are filled from the scheduled ones around them), and the
+        // reconstruction reads no extra march (Schedule.z < 0).
+        if (!extra)
+            return;
         Profiler?.Begin(GpuSection.CloudMarchExtra);
         // Only the age (and its stencil) is cleared: the reconstruction reads the other targets where the age says marched.
         Profiler?.Begin(GpuSection.CloudMarchNeed);
@@ -735,6 +759,33 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _historyValid = true;
     }
 
+    // Whether the texels outside this frame's schedule may need a march now (PS_MarchNeed): no history; a cloud layer within
+    // EveryFrameDistance of the camera (the cloud the aircraft flies through or along, N1 decision 5); or a view that
+    // turned by more than a few hundredths of a degree since the last frame (orbiting cameras uncover the clouds behind
+    // a silhouette faster than the schedule visits them). A camera flying straight leaves silhouettes where they are on
+    // screen, and the parallax of distant clouds is a fraction of a texel per frame: the pass (≈ 0.2 ms on the GTX 1050 Ti
+    // for the 800 × 450 history) is skipped.
+    private bool ExtraMarchNeeded(RenderContext ctx, bool valid)
+    {
+        if (!valid || _layers is null)
+            return true;
+        double reach = _settings.EveryFrameDistance;
+        foreach (var l in _layers.Volumetric)
+        {
+            if (ctx.CameraAltitude > l.BaseMsl - reach && ctx.CameraAltitude < l.TopMsl + reach)
+                return true;
+        }
+        // A jump of the camera (a new position, the first frames of a flight) leaves the history beside the texels.
+        if ((ctx.CameraPosition - _previousCamera).Length > 20)
+            return true;
+        const float TurnCos = 0.9999997f;   // cos 0.045°
+        return Vector3.Dot(Forward(ctx), _previousForward) < TurnCos || Vector3.Dot(Up(ctx), _previousUp) < TurnCos;
+    }
+
+    private static Vector3 Forward(RenderContext ctx) => -new Vector3(ctx.View.M13, ctx.View.M23, ctx.View.M33);
+
+    private static Vector3 Up(RenderContext ctx) => new(ctx.View.M12, ctx.View.M22, ctx.View.M32);
+
     // Whether last frame's history may be reprojected into this one (not after a cut or a teleport, nor in the reference).
     private bool HistoryUsable(RenderContext ctx) =>
         _historyValid && _settings.TemporalHistory && (ctx.CameraPosition - _previousCamera).Length < 2_000;
@@ -762,7 +813,10 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         _jitterPhase = 0;
     }
 
-    private int Stride => Math.Clamp(_settings.MarchStride, 1, 2);
+    private int BlockTexels => _settings.MarchBlockTexels >= 16 ? 16 : _settings.MarchBlockTexels >= 8 ? 8 : _settings.MarchBlockTexels >= 4 ? 4 : 1;
+
+    // A block's size in history texels.
+    private Point BlockSize => BlockTexels switch { 16 => new Point(4, 4), 8 => new Point(4, 2), 4 => new Point(2, 2), _ => new Point(1, 1) };
 
     private void Draw(string technique)
     {
@@ -818,6 +872,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
         p["MarchGrid"]?.SetValue(new Vector4(march.Width, march.Height, 1f / march.Width, 1f / march.Height));
         var block = _scheduled[ColorTarget]!;
         p["BlockGrid"]?.SetValue(new Vector4(block.Width, block.Height, 1f / block.Width, 1f / block.Height));
+        var size = BlockSize;
+        p["BlockDims"]?.SetValue(new Vector4(size.X, size.Y, 1f / size.X, 1f / size.Y));
         p["SceneGrid"]?.SetValue(new Vector4(sceneWidth, sceneHeight, 1f / sceneWidth, 1f / sceneHeight));
         p["BlueNoiseScale"]?.SetValue(new Vector2(march.Width / (float)BlueNoiseSize, march.Height / (float)BlueNoiseSize));
         p["UseSceneDepth"]?.SetValue(sceneLinearDepth is null ? 0f : 1f);
@@ -992,7 +1048,8 @@ public sealed class CloudRenderer : IVolumetricRenderer, IDisposable
     {
         int div = Math.Clamp(_settings.ResolutionDivisor, 1, 2);
         int w = Math.Max(1, (width + div - 1) / div), h = Math.Max(1, (height + div - 1) / div);
-        int bw = (w + Stride - 1) / Stride, bh = (h + Stride - 1) / Stride;
+        var size = BlockSize;
+        int bw = (w + size.X - 1) / size.X, bh = (h + size.Y - 1) / size.Y;
         if (_march[ColorTarget] is not null && _march[ColorTarget]!.Width == w && _march[ColorTarget]!.Height == h && _scheduled[ColorTarget]!.Width == bw && _scheduled[ColorTarget]!.Height == bh)
             return;
 

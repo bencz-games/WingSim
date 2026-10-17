@@ -30,10 +30,11 @@ public sealed class CloudShadowSettings
 
     /// <summary>
     /// The atlas is rebuilt in this many bands of rows, one per frame, into a back buffer that replaces the sampled one
-    /// when complete (the clouds and the sun move slowly): 32 bands renew it every 0.53 s at 60 fps, 37 m of flight at
-    /// 70 m/s against 117 m near texels, for ~0.1–0.2 ms a frame on the GTX 1050 Ti (16 bands: 0.19–0.42 ms).
+    /// when complete (the clouds and the sun move slowly): 64 bands renew it every 1.07 s at 60 fps, 75 m of flight at
+    /// 70 m/s and 245 m at cruise against 117 m near texels and the ±30 km the near cascade covers, for ~0.06 ms a frame
+    /// on the GTX 1050 Ti (32 bands: 0.11–0.18 ms; 16 bands: 0.19–0.42 ms).
     /// </summary>
-    public int Bands { get; set; } = 32;
+    public int Bands { get; set; } = 64;
 }
 
 /// <summary>

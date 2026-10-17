@@ -48,6 +48,7 @@ public sealed class CloudColumn : IDisposable
     private Vec3d _builtOrigin;   // weather-space x (east) / z (south) of the centre of cell (0, 0) at the last build
     private bool _valid;
     private double _mu0;   // sun elevation sine of the last solve
+    private Rgb _solvedSky, _solvedDiffuse;   // the clear sky over the stack and the diffuse light at the ground, last solve
 
     /// <param name="device">Graphics device.</param>
     /// <param name="cloudsEffect">The <c>Clouds</c> effect (technique <c>Column</c>).</param>
@@ -119,7 +120,31 @@ public sealed class CloudColumn : IDisposable
                 : ToRgb(ctx.SunColor);
         }
         var (beam, diffuse) = CloudColumnTransport.Solve(_column.AsSpan(0, n), _beamTop.AsSpan(0, n), sky, mu0, GroundAlbedo, fluxes);
+        _solvedSky = sky;
+        _solvedDiffuse = diffuse;
         return (beam, diffuse, n);
+    }
+
+    /// <summary>
+    /// The camera's column as the last <see cref="ApplyAmbient"/> solved it, for the capture audit: each layer (top down)
+    /// as genus, vertical optical depth of its cloudy part and local coverage. Diagnostics only (allocates).
+    /// </summary>
+    public string DescribeCameraColumn()
+    {
+        if (_layers is not { Volumetric.Length: > 0 } layers)
+            return "clear";
+        var cam = CameraWeather;
+        int n = layers.Column(cam.X, -cam.Z, Time, _column);
+        var text = new System.Text.StringBuilder();
+        for (int i = 0; i < n; i++)
+        {
+            var type = layers.Volumetric[n - 1 - i].Type;
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"{(i > 0 ? "; " : "")}{type} τ {_column[i].OpticalDepth:0.0} c {_column[i].Coverage:0.00} beam at top {_beamTop[i].Luminance:0}");
+        }
+        double top = _solvedSky.Luminance + (n > 0 ? _beamTop[0].Luminance * Math.Max(_mu0, 0) : 0);
+        text.Append(System.Globalization.CultureInfo.InvariantCulture,
+            $"; μ0 {_mu0:0.000}; diffuse at the ground / light on the top {_solvedDiffuse.Luminance / Math.Max(top, 1e-30):0.000} (beam share of the top {(top > 0 ? 1 - _solvedSky.Luminance / top : 0):0.00})");
+        return text.ToString();
     }
 
     /// <summary>

@@ -69,6 +69,27 @@ float FocusDepth(float2 uv)
     return CsmFocusMap.SampleLevel(CsmFocusSampler, uv, 0).r;
 }
 
+// The share of the focus map lit at uv for receiver depth zr, bilinear between the four texels around it (one gather):
+// continuous in uv, so a filter of such taps is smooth without a per-pixel rotation.
+float FocusLit(float2 uv, float zr)
+{
+    float2 t = uv / CsmFocusParams.z - 0.5;
+    float2 f = frac(t);
+    float4 d = CsmFocusMap.GatherRed(CsmFocusSampler, (floor(t) + 1.0) * CsmFocusParams.z);
+    float4 lit = float4(d.x >= zr, d.y >= zr, d.z >= zr, d.w >= zr);   // gather: x (0,1), y (1,1), z (1,0), w (0,0)
+    return lerp(lerp(lit.w, lit.z, f.x), lerp(lit.x, lit.y, f.x), f.y);
+}
+
+// Share of the per-pixel rotation of a filter of the given radius (texels). A disc of bilinear taps a few texels wide
+// is smooth unrotated; the interleaved-gradient rotation (fixed per pixel, the TAA's jitter moves the surface under
+// it, not the pattern) left a fixed dither over every narrow penumbra: the sun patch on the flight deck read as a
+// checkered grid (owner, 2026-10-16; FECHA 4.11). Wide penumbrae (a tail's shadow on the runway at a low sun) keep it:
+// unrotated, their sixteen taps would show as stacked copies of the edge.
+float FilterRotationShare(float radiusTexels)
+{
+    return saturate((radiusTexels - 3.0) / 6.0);
+}
+
 // Contact-hardening filter for the focus cascade (PCSS, Fernando 2005) with the physical sun: the penumbra width is
 // (receiver − blocker distance) · tan(angular radius), so the wing root shadow on the fuselage is crisp and the tail
 // shadow on the runway at sunset is metres wide. filterTaps: 16, or 8 where the pass is cost-bound (pavement).
@@ -88,15 +109,15 @@ float FocusShadow(float3 p, float3 ng, float nl, float rotation, uint filterTaps
     // Slope-scaled depth bias (one texel of depth at grazing incidence, capped).
     float tanL = sqrt(saturate(1.0 - nl * nl)) / max(nl, 0.25);
     float zr = m.z - texel * (0.6 + 1.2 * tanL) / range;
-    float2 cs = float2(cos(rotation), sin(rotation));
 
-    // Blocker search over the largest penumbra this receiver can have.
+    // Blocker search over the largest penumbra this receiver can have (unrotated: it only sets the penumbra's width, and
+    // a rotated search made that width, and the filter, vary from pixel to pixel).
     float search = clamp(m.z * range * CsmSettings.x / texel, 2.0, CsmSettings.z) * CsmFocusParams.z;
     float blockerSum = 0.0;
     uint blockers = 0;
     [unroll] for (uint i = 0; i < 8; i++)
     {
-        float d = FocusDepth(uv + RotateTap(Vogel8[i], cs) * search);
+        float d = FocusDepth(uv + Vogel8[i] * search);
         if (d < zr)
         {
             blockerSum += d;
@@ -111,21 +132,25 @@ float FocusShadow(float3 p, float3 ng, float nl, float rotation, uint filterTaps
 
     float penumbra = (zr - blockerSum / blockers) * range * CsmSettings.x / texel; // texels (half width)
     // At least 1.5 texels: below that the 2 cm texels show as stair steps in close-ups (cockpit).
-    float radius = clamp(penumbra, 1.5, CsmSettings.z) * CsmFocusParams.z;
-    uint lit = 0;
+    float radiusTexels = clamp(penumbra, 1.5, CsmSettings.z);
+    float radius = radiusTexels * CsmFocusParams.z;
+    float angle = rotation * FilterRotationShare(radiusTexels);
+    float2 cs = float2(cos(angle), sin(angle));
+    float lit = 0.0;
     if (filterTaps == 8)
     {
         [unroll] for (uint k = 0; k < 8; k++)
-            lit += FocusDepth(uv + RotateTap(Vogel8[k], cs) * radius) < zr ? 0u : 1u;
+            lit += FocusLit(uv + RotateTap(Vogel8[k], cs) * radius, zr);
         return lit / 8.0;
     }
     [unroll] for (uint k = 0; k < 16; k++)
-        lit += FocusDepth(uv + RotateTap(Vogel16[k], cs) * radius) < zr ? 0u : 1u;
+        lit += FocusLit(uv + RotateTap(Vogel16[k], cs) * radius, zr);
     return lit / 16.0;
 }
 
-// View cascades: fixed 1.5-texel PCF (their casters are distant; the focus cascade does the close-ups).
-float ViewShadow(float3 p, float3 ng, float nl, float viewDepth, float rotation)
+// View cascades: fixed 1.5-texel PCF of bilinear taps, unrotated (their casters are distant; the focus cascade does the
+// close-ups). A per-pixel rotation of eight point taps left the dither of FilterRotationShare over every edge.
+float ViewShadow(float3 p, float3 ng, float nl, float viewDepth)
 {
     if (CsmSettings.y < 0.5 || viewDepth > CsmViewParams[2].w)
         return 1.0;
@@ -137,13 +162,17 @@ float ViewShadow(float3 p, float3 ng, float nl, float viewDepth, float rotation)
         return 1.0;
     float tanL = sqrt(saturate(1.0 - nl * nl)) / max(nl, 0.25);
     float zr = m.z - P.x * (0.6 + 1.2 * tanL) / P.y;
-    float2 cs = float2(cos(rotation), sin(rotation));
-    uint lit = 0;
+    float size = 1.0 / P.z;   // tile texels per side
+    float lit = 0.0;
     [unroll] for (uint i = 0; i < 8; i++)
     {
-        float2 t = clamp(m.xy + RotateTap(Vogel8[i], cs) * 1.5 * P.z, 0.5 * P.z, 1.0 - 0.5 * P.z);
-        float d = CsmViewMap.SampleLevel(CsmViewSampler, float2((tile + t.x) / 3.0, t.y), 0).r;
-        lit += d < zr ? 0u : 1u;
+        // The gather's 2×2 texels stay inside this cascade's tile of the atlas.
+        float2 t = clamp(m.xy + Vogel8[i] * 1.5 * P.z, P.z, 1.0 - P.z);
+        float2 a = float2((tile + t.x) * size, t.y * size) - 0.5;
+        float2 f = frac(a);
+        float4 d = CsmViewMap.GatherRed(CsmViewSampler, (floor(a) + 1.0) / float2(3.0 * size, size));
+        float4 l = float4(d.x >= zr, d.y >= zr, d.z >= zr, d.w >= zr);
+        lit += lerp(lerp(l.w, l.z, f.x), lerp(l.x, l.y, f.x), f.y);
     }
     return lit / 8.0;
 }
@@ -152,7 +181,7 @@ float ViewShadow(float3 p, float3 ng, float nl, float viewDepth, float rotation)
 float LightVisibility(float3 p, float3 ng, float nl, float viewDepth, float2 pixel, uint focusTaps)
 {
     float rotation = InterleavedGradientNoise(pixel) * (2.0 * PI);
-    return min(FocusShadow(p, ng, nl, rotation, focusTaps), ViewShadow(p, ng, nl, viewDepth, rotation));
+    return min(FocusShadow(p, ng, nl, rotation, focusTaps), ViewShadow(p, ng, nl, viewDepth));
 }
 
 // ---- Ground seen from below ---------------------------------------------------------------------------------------
