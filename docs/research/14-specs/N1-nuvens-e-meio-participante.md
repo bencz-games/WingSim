@@ -329,7 +329,9 @@ na ordem que tira primeiro os defeitos visíveis** (decisão do líder, 2026-10-
   516–655. O histórico bilinear perde para o Catmull-Rom nesse resíduo (943), mas o Catmull-Rom sobe a cabine acima do
   `main` (1 820–1 860 ppm). A seguir: um histórico mais nítido que não afie o ruído nas bordas dos montantes (Catmull-Rom
   com a caixa de recorte só onde o *span* casa, ou a referência `--cloud-reference` com histórico no mesmo caminho de
-  câmera como métrica de aceite).
+  câmera como métrica de aceite). Medido em 2026-10-17: a densidade não é a causa (um em quatro enquanto a vista gira:
+  1 124 ppm, 2,61 ms contra 2,22 do `main`, não ficou); sem AA a saída das nuvens já é 2,5–3× a do `main` (7 964 contra
+  3 139 ppm): a causa está na mistura do histórico (amostra crua por visita contra o "atual" interpolado do `main`).
 - **Encoberto ao sol baixo:** debaixo do St OVC do *preset* (τ ≈ 20) o transporte em colunas deixa passar 50 % da luz
   global limpa a 10° de sol (fotos de encoberto espesso: ~10 %), e o feixe quente pesa na cor (deck 5 990 K contra
   6 400–7 300 K das fotos). A medir: o δ-Eddington da coluna em μ₀ = 0,17 contra a referência de Bohren/adding.
