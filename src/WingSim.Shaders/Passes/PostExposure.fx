@@ -89,22 +89,18 @@ float4 PS_Reduce(FullscreenOut i) : SV_Target0
     return s * 0.25;
 }
 
-// Incident light that reaches the scene through the clouds, as a share of the clear-sky value: the mean over a disc at
-// the camera's height (12 points, Vogel spiral) whose radius grows with the height above the ground (PostProcessor:
-// five times it, 200 m to 8 km), roughly the ground the centre-weighted meter sees. A cloud scatters what it blocks
-// rather than absorbing it: a thick deck passes about 0.2 down as diffuse light
-// (CloudEnvironmentField.BaseTransmittance, what the IBL puts under a cloud base).
-static const float CloudScatteredShare = 0.2;
-
-float SceneCloudTransmission()
+// The share of the direct sun that reaches the scene through the clouds: the mean cloud shadow over a disc at the
+// camera's height (12 points, Vogel spiral) whose radius grows with the height above the ground (PostProcessor: five
+// times it, 200 m to 8 km), roughly the ground the centre-weighted meter sees. The diffuse light under the clouds is
+// DiffuseIlluminance itself (the column transport at the camera, CloudColumn.ApplyAmbient).
+float SceneBeamTransmission()
 {
     float sum = 0.0;
     [unroll] for (uint k = 0; k < 12; k++)
     {
         float r = MeterRadius * sqrt((k + 0.5) / 12.0);
         float a = k * 2.39996; // golden angle
-        float t = CloudShadow(float3(r * cos(a), 0.0, r * sin(a)));
-        sum += t + (1.0 - t) * CloudScatteredShare;
+        sum += CloudShadow(float3(r * cos(a), 0.0, r * sin(a)));
     }
     return sum / 12.0;
 }
@@ -122,7 +118,7 @@ float4 PS_Adapt(FullscreenOut i) : SV_Target0
     reflected = lerp(reflected, max(reflected, litEv), saturate(1.0 - previous / 4.0));
     // Incident reading (ISO 2720 flat receptor, C = 250): EV100 = log2(E · 100 / C). Night (EV < 4) keeps the
     // reflected reading: lamps and the Purkinje regime are handled there.
-    float illuminance = (DirectIlluminance + DiffuseIlluminance) * SceneCloudTransmission();
+    float illuminance = DirectIlluminance * SceneBeamTransmission() + DiffuseIlluminance;
     float incident = log2(max(illuminance, 1e-6) * 0.4);
     float target = lerp(reflected, incident, IncidentWeight * smoothstep(4.0, 8.0, incident));
     target = clamp(target, MinEv, MaxEv);

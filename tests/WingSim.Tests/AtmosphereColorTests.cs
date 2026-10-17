@@ -106,6 +106,49 @@ public class AtmosphereColorTests
     }
 
     [Theory]
+    [InlineData(60)]
+    [InlineData(20)]
+    [InlineData(8)]
+    [InlineData(4)]
+    [InlineData(2.2)]
+    public void DaylightStaysOnTheDaylightLocusDownToTheHorizon(double elevation)
+    {
+        // Measured global daylight (sun + sky on a horizontal plane) lies on the CIE daylight locus
+        // y = −3x² + 2.87x − 0.275 within about ±0.01 at every solar elevation (Hernández-Andrés, Romero, Nieves &
+        // Lee 2001, JOSA A 18(6) 1325; Judd, MacAdam & Wyszecki 1964). Three wavelengths taken for the sRGB primaries put
+        // the low sun's light 0.02 below it, magenta: the sky is computed spectrally (SpectralSampling).
+        var sun = Sun(elevation);
+        var global = Clear.SunTransmittance(0, sun) * (Clear.SunIlluminance * Math.Sin(elevation * Deg)) + Clear.SkyIrradiance(0, sun);
+        var (x, y) = Colorimetry.Chromaticity(global);
+        Assert.InRange(x, 0.25, 0.38);
+        Assert.InRange(y - (-3 * x * x + 2.87 * x - 0.275), -0.008, 0.008);
+    }
+
+    [Fact]
+    public void SpectralSamplingReproducesTheReferenceCoefficientsAndAWhiteSun()
+    {
+        // Ozone (Serdyuchenko et al. 2014 cross-sections × 300 DU) and Rayleigh (λ⁻⁴) at the three wavelengths the former
+        // model used (Bruneton 2017's 680, 550, 440 nm values).
+        Assert.Equal(1, SpectralSampling.OzoneAbsorption(680) / AtmosphericScattering.OzoneAbsorption.R, 2);
+        Assert.Equal(1, SpectralSampling.OzoneAbsorption(550) / AtmosphericScattering.OzoneAbsorption.G, 2);
+        Assert.Equal(1, SpectralSampling.OzoneAbsorption(440) / AtmosphericScattering.OzoneAbsorption.B, 2);
+        Assert.Equal(1, SpectralSampling.RayleighScattering(680) / AtmosphericScattering.RayleighScattering.R, 2);
+        Assert.Equal(1, SpectralSampling.RayleighScattering(440) / AtmosphericScattering.RayleighScattering.B, 2);
+        // The colour-matching fit: ∫ȳ dλ = 106.86 over 380–780 nm in the CIE 1931 tables.
+        double integral = 0;
+        for (double l = 380.5; l < 780; l++)
+            integral += SpectralSampling.ColorMatching(l).Y;
+        Assert.InRange(integral, 105, 109);
+        // The sun above the atmosphere (every band's three values 1) is white, (1, 1, 1).
+        var white = Vec3d.Zero;
+        for (int k = 0; k < SpectralSampling.Bands; k++)
+            white += SpectralSampling.BandToSrgb(k) * new Vec3d(1, 1, 1);
+        Assert.Equal(1, white.X, 9);
+        Assert.Equal(1, white.Y, 9);
+        Assert.Equal(1, white.Z, 9);
+    }
+
+    [Theory]
     [InlineData(10_000)]
     [InlineData(20_000)]
     [InlineData(50_000)]

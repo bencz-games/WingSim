@@ -32,8 +32,7 @@ public sealed partial class HistorySanitisingTests
 
     [Theory]
     [InlineData("PostTemporal.fx", "PS_Resolve")]
-    [InlineData("Clouds.fx", "PS_Temporal")]
-    [InlineData("Clouds.fx", "PS_NearTemporal")]
+    [InlineData("Clouds.fx", "PS_Reconstruct")]
     public void HistoryWritesAreSanitised(string file, string function)
     {
         string body = Body(file, function);

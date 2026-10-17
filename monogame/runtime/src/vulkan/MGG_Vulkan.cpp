@@ -28,6 +28,7 @@
 #include <deque>
 #include <vector>
 #include <thread>
+#include <string>
 
 #define VULKAN_HPP_DISPATCH_LOADER_DYNAMIC 1
 #define VULKAN_HPP_NO_EXCEPTIONS
@@ -337,6 +338,13 @@ struct MGG_GraphicsDevice
 	VkPhysicalDeviceFeatures deviceFeatures;
 	VkPhysicalDeviceMemoryProperties deviceMemoryProperties;
 	bool customBorderColorSupported = false;
+
+	// WingSim fork (issue 012): VK_KHR_pipeline_executable_properties, enabled when MG_PIPELINE_STATISTICS=1 at device
+	// creation and the driver has it: pipelines are then created with their statistics captured, and the last bound
+	// graphics and compute pipelines are kept for MGG_GraphicsDevice_GetPipelineStatistics.
+	bool pipelineStatistics = false;
+	VkPipeline lastGraphicsPipeline = VK_NULL_HANDLE;
+	VkPipeline lastComputePipeline = VK_NULL_HANDLE;
 
 	VkDevice device = VK_NULL_HANDLE;
 
@@ -1542,6 +1550,7 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
 	bool scalarBlockLayoutSupported = false;
 	bool hlslFunctionalitySupported = false;
 	bool userTypeSupported = false;
+	bool pipelineExecutableSupported = false;
 
 	for (const auto& extension : deviceExtensions)
 	{
@@ -1555,6 +1564,8 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
 			hlslFunctionalitySupported = true;
 		if (strcmp(extension.extensionName, VK_GOOGLE_USER_TYPE_EXTENSION_NAME) == 0)
 			userTypeSupported = true;
+		if (strcmp(extension.extensionName, VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME) == 0)
+			pipelineExecutableSupported = true;
 	}
 
 	if (!swapChainSupported)
@@ -1632,6 +1643,24 @@ MGG_GraphicsDevice* MGG_GraphicsDevice_Create(MGG_GraphicsSystem* system, MGG_Gr
 		extensions.push_back(VK_GOOGLE_HLSL_FUNCTIONALITY1_EXTENSION_NAME);
 	if (userTypeSupported)
 		extensions.push_back(VK_GOOGLE_USER_TYPE_EXTENSION_NAME);
+
+	// WingSim fork (issue 012): the drivers' per-pipeline statistics (registers, instructions, spills...), on request:
+	// capturing them may slow pipeline creation, so a game turns them on for a measurement run only.
+	VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR executableFeatures = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR };
+	const char* statisticsRequest = getenv("MG_PIPELINE_STATISTICS");
+	if (statisticsRequest != nullptr && strcmp(statisticsRequest, "1") == 0)
+	{
+		if (pipelineExecutableSupported)
+		{
+			extensions.push_back(VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+			executableFeatures.pipelineExecutableInfo = VK_TRUE;
+			executableFeatures.pNext = lastFeature;
+			lastFeature = &executableFeatures;
+			device->pipelineStatistics = true;
+		}
+		else
+			printf("%s is not supported by this driver: no pipeline statistics.\n", VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME);
+	}
 
 	VkPhysicalDeviceFeatures2 deviceFeatures2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
 	if (lastFeature != nullptr)
@@ -4162,6 +4191,8 @@ static VkPipeline MGVK_CreatePipeline(MGG_GraphicsDevice* device)
 	VkGraphicsPipelineCreateInfo pipelineInfo;
 	memset(&pipelineInfo, 0, sizeof(pipelineInfo));
 	pipelineInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+	if (device->pipelineStatistics)
+		pipelineInfo.flags |= VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR;   // WingSim fork, issue 012
 
 	// We set the viewport and scissor dynamically.
 	static const VkDynamicState dynamicStates[] = {
@@ -4317,6 +4348,7 @@ static void MGVK_UpdatePipeline(MGG_GraphicsDevice* device, VkCommandBuffer comm
 
 		auto pipeline = MGVK_CreatePipeline(device);
 		vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+		device->lastGraphicsPipeline = pipeline;   // WingSim fork, issue 012
 
 		// Since the pipeline changed we need to update other states.
 		device->scissorDirty = true;
@@ -6490,6 +6522,8 @@ static void MGVK_CreateComputePipeline(MGG_GraphicsDevice* device, MGG_Shader* s
 	pipelineInfo.stage.module = shader->module;
 	pipelineInfo.stage.pName = "main";
 	pipelineInfo.layout = shader->computeLayout;
+	if (device->pipelineStatistics)
+		pipelineInfo.flags |= VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR;   // WingSim fork, issue 012
 	res = vkCreateComputePipelines(device->device, device->pipelineCache, 1, &pipelineInfo, nullptr, &shader->computePipeline);
 	VK_CHECK_RESULT(res);
 	VK_SET_OBJECT_NAME(device->device, shader->computePipeline, VK_OBJECT_TYPE_PIPELINE, "MGG_Shader.computePipeline (id: %u)", shader->id);
@@ -7046,11 +7080,79 @@ MG_EXPORT void MGG_GraphicsDevice_GetNativeHandles(const MGG_GraphicsDevice* dev
 // MGG.EnsureRuntimeVersion) checks before anything else: a library built from other sources (the official package, or
 // a stale build of the fork) would fail later at the first missing export, or worse, call an export whose arguments
 // changed. Bumped with every change of an exported function (monogame/issues/002-runtime-version.md).
-#define MGVK_WINGSIM_RUNTIME_VERSION 2
+#define MGVK_WINGSIM_RUNTIME_VERSION 3
 
 MG_EXPORT mgint MGG_WingSim_RuntimeVersion()
 {
 	return MGVK_WINGSIM_RUNTIME_VERSION;
+}
+
+
+// WingSim fork (issue 012): the driver's statistics of the last bound graphics (compute = 0) or compute (compute = 1)
+// pipeline (VK_KHR_pipeline_executable_properties), as UTF-8 text, one line per statistic of each executable (a stage
+// of the pipeline): "executable<TAB>statistic<TAB>value<LF>". Written into `buffer` (at most `capacity` bytes, NUL
+// terminated); returns the length written, 0 when no pipeline has been bound yet, or -1 when the statistics are off
+// (MG_PIPELINE_STATISTICS=1 was not set at device creation, or the driver lacks the extension).
+MG_EXPORT mgint MGG_GraphicsDevice_GetPipelineStatistics(MGG_GraphicsDevice* device, mgint compute, char* buffer, mgint capacity)
+{
+	assert(device != nullptr);
+	if (!device->pipelineStatistics)
+		return -1;
+	VkPipeline pipeline = compute ? device->lastComputePipeline : device->lastGraphicsPipeline;
+	if (pipeline == VK_NULL_HANDLE || buffer == nullptr || capacity <= 0)
+		return 0;
+
+	VkPipelineInfoKHR info = { VK_STRUCTURE_TYPE_PIPELINE_INFO_KHR };
+	info.pipeline = pipeline;
+	uint32_t executables = 0;
+	vkGetPipelineExecutablePropertiesKHR(device->device, &info, &executables, nullptr);
+	std::vector<VkPipelineExecutablePropertiesKHR> properties(executables, { VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_PROPERTIES_KHR });
+	vkGetPipelineExecutablePropertiesKHR(device->device, &info, &executables, properties.data());
+
+	std::string text;
+	for (uint32_t e = 0; e < executables; e++)
+	{
+		VkPipelineExecutableInfoKHR executable = { VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_INFO_KHR };
+		executable.pipeline = pipeline;
+		executable.executableIndex = e;
+		uint32_t count = 0;
+		vkGetPipelineExecutableStatisticsKHR(device->device, &executable, &count, nullptr);
+		std::vector<VkPipelineExecutableStatisticKHR> statistics(count, { VK_STRUCTURE_TYPE_PIPELINE_EXECUTABLE_STATISTIC_KHR });
+		vkGetPipelineExecutableStatisticsKHR(device->device, &executable, &count, statistics.data());
+		for (const auto& statistic : statistics)
+		{
+			char value[64];
+			switch (statistic.format)
+			{
+			case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_BOOL32_KHR:
+				snprintf(value, sizeof(value), "%s", statistic.value.b32 ? "true" : "false");
+				break;
+			case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_INT64_KHR:
+				snprintf(value, sizeof(value), "%lld", (long long)statistic.value.i64);
+				break;
+			case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_UINT64_KHR:
+				snprintf(value, sizeof(value), "%llu", (unsigned long long)statistic.value.u64);
+				break;
+			case VK_PIPELINE_EXECUTABLE_STATISTIC_FORMAT_FLOAT64_KHR:
+				snprintf(value, sizeof(value), "%g", statistic.value.f64);
+				break;
+			default:
+				snprintf(value, sizeof(value), "?");
+				break;
+			}
+			text += properties[e].name;
+			text += '\t';
+			text += statistic.name;
+			text += '\t';
+			text += value;
+			text += '\n';
+		}
+	}
+
+	mgint length = (mgint)std::min<size_t>(text.size(), (size_t)(capacity - 1));
+	memcpy(buffer, text.data(), (size_t)length);
+	buffer[length] = 0;
+	return length;
 }
 
 
@@ -7461,6 +7563,7 @@ static bool MGVK_BeginDispatch(MGG_GraphicsDevice* device, MGVK_Frame*& frameOut
 	MGVK_BarrierBeforeDispatch(device, cmd, shader);
 
 	vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, shader->computePipeline);
+	device->lastComputePipeline = shader->computePipeline;   // WingSim fork, issue 012
 	if (!shader->bindings.empty())
 	{
 		VkDescriptorSet set = VK_NULL_HANDLE;

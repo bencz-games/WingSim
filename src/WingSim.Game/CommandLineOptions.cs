@@ -227,10 +227,10 @@ public sealed class CommandLineOptions
 
     /// <summary>
     /// <c>--cloud-reference ROWS[:history]</c>: the clouds marched at full resolution, every pixel every frame, without a
-    /// history (<c>CloudRendererSettings.ResolutionDivisor</c> 1, <c>MarchStride</c> 1, <c>TemporalHistory</c> off: no lag
+    /// history (<c>CloudRendererSettings.ResolutionDivisor</c> 1, <c>MarchBlockTexels</c> 1, <c>TemporalHistory</c> off: no lag
     /// behind the motion; with <c>:history</c> kept, for a still camera, where it averages the march noise out), with the
-    /// noise level of detail chosen for ROWS screen rows (<c>CloudRendererSettings.DetailRows</c>; 225 = the game's
-    /// quarter-resolution march at 900 rows, so the reference shows the same clouds and only the reconstruction differs):
+    /// noise level of detail chosen for ROWS screen rows (<c>CloudRendererSettings.DetailRows</c>; 450 = the game's
+    /// half-resolution march at 900 rows, so the reference shows the same clouds and only the reconstruction differs):
     /// the ground truth the half-resolution reconstruction's edges and grain are measured against
     /// (tools/parity/cloudedges.py). About 16 times the march cost. Null without the switch.
     /// </summary>
@@ -336,6 +336,12 @@ public sealed class CommandLineOptions
 
     /// <summary><c>--gpu-timing</c>: GPU time per frame section (timestamp queries); printed at the end of capture runs, shown in the HUD.</summary>
     public bool GpuTiming { get; private set; }
+
+    /// <summary>
+    /// <c>--pipeline-statistics</c>: the driver's statistics (registers, instructions, spills...) of the cloud passes'
+    /// pipelines, printed once per pass (monogame/issues/012; the runtime's <c>MG_PIPELINE_STATISTICS</c>).
+    /// </summary>
+    public bool PipelineStatistics { get; private set; }
 
     /// <summary><c>--globe-all-markers</c>: the flight setup's globe shows every airport class at any range (a stress measurement of the markers and labels).</summary>
     public bool GlobeAllMarkers { get; private set; }
@@ -760,6 +766,7 @@ public sealed class CommandLineOptions
                     break;
                 case "--dump-frames": o.DumpFramesPath = Next(); break;
                 case "--gpu-timing": o.GpuTiming = true; break;
+                case "--pipeline-statistics": o.PipelineStatistics = true; break;
                 case "--globe-all-markers": o.GlobeAllMarkers = true; break;
                 case "--pavement-pixels": o.PavementPixels = true; o.GpuTiming = true; break;
                 case "--quality": o.Quality = ParseEnum<QualityPreset>("--quality", Next()); break;

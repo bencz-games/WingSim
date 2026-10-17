@@ -52,8 +52,10 @@ public sealed class AtmosphereRendererSettings
 /// Weather medium of the HDR frame (docs/research/05 §3.4, §4.10, §6.4): fog and mist with height falloff
 /// and patches, precipitation below the cloud base and in shafts under Cb/TCu, crepuscular rays (the haze's
 /// sun light removed in the clouds' shadows) and the beams of the aircraft's lights. Runs after the clouds
-/// have been composited (it sees their depth) as a half-resolution ray march plus a full-resolution
-/// composite whose transmittance is recomputed per pixel, so silhouettes in fog stay sharp. It draws the
+/// have been composited, over the opaque scene's depth, as a quarter-resolution ray march whose samples are seen
+/// through the clouds' transmittance function (the medium behind a cloud is hidden by it as much as it is opaque:
+/// no step where a cloud crosses half opacity) plus a full-resolution composite whose transmittance is recomputed per
+/// pixel, so silhouettes in fog stay sharp. It draws the
 /// <see cref="AtmosphericMedium"/> of the weather snapshot: the extinctions are the physics' own, so the
 /// runway lights fade out at the reported RVR. Allocation free per frame.
 /// </summary>
@@ -127,12 +129,6 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     public FrameLights? Lights { get; set; }
 
     /// <summary>
-    /// Fraction of the clear-sky ambient that reaches under the cloud layers (overcast is darker), set from the
-    /// weather (<see cref="AmbientUnderClouds"/>).
-    /// </summary>
-    public float AmbientScale { get; set; } = 1f;
-
-    /// <summary>
     /// Direct sun above the weather (lux · PreExposure), as returned by <see cref="WeatherVisuals.Apply"/>; the
     /// march attenuates it through the fog per sample. Zero: use the context's sun.
     /// </summary>
@@ -153,27 +149,16 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
     /// <summary>Whether the last frame drew anything (diagnostics).</summary>
     public bool Active => _active;
 
-    /// <summary>
-    /// Share of the sky's diffuse light left under the cloud layers: each layer removes up to 60 % of what
-    /// reaches it, by cover and depth (an estimate; a thick overcast leaves ~15–25 % of the clear-sky ambient).
-    /// </summary>
-    public static float AmbientUnderClouds(CloudLayers? clouds)
-    {
-        if (clouds is null)
-            return 1f;
-        double a = 1;
-        foreach (var l in clouds.Volumetric)
-            a *= 1 - 0.6 * l.Coverage * Math.Min(1, l.Thickness / 1500);
-        return (float)Math.Max(a, 0.15);
-    }
-
     /// <inheritdoc />
     public void Render(in VolumetricFrameInputs inputs)
     {
         var ctx = inputs.Context;
         _active = false;
         if (Medium is not { } medium)
+        {
+            SetField(NoFog, default, NoPrecipitation, Vector4.Zero, default, default, null);
             return;
+        }
 
         bool fog = medium.Fog is { Extinction: > 1e-6 };
         bool precip = medium.Precipitation is { Extinction: > 1e-7 };
@@ -194,7 +179,10 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         }
         bool godRays = gaps && Clouds is { ShadowValid: true } && Settings.HazeShadowing > 0 && ctx.SunDirection.Y > 0.02f;
         if (!fog && !precip && !shafts && !godRays)
+        {
+            SetField(NoFog, default, NoPrecipitation, Vector4.Zero, default, default, null);
             return;
+        }
         _active = true;
 
         EnsureTargets(inputs.Width, inputs.Height);
@@ -204,37 +192,37 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
             p["SunColor"]?.SetValue(SunAboveWeather);
         SetCorners(ctx);
         if (Clouds is { } c)
+        {
             c.ApplyShadowParameters(_effect);
+            c.ApplyTransmittanceParameters(_effect);
+        }
         else
+        {
             p["CloudShadowParams"]?.SetValue(Vector4.Zero);
+            p["CloudTransmittanceParams"]?.SetValue(Vector4.Zero);
+        }
 
         // Fog layer.
+        var fogParams = NoFog;
+        var fogPatch = Vector4.Zero;
         if (medium.Fog is { } f && fog)
         {
             double tile = Settings.PatchTile;
             var cam = ctx.CameraPosition + (Clouds?.WeatherOrigin ?? default); // x east, z south; continuous across re-anchoring
             double u = (cam.X - f.DriftEast * Time) / tile, v = (-cam.Z - f.DriftNorth * Time) / tile;
-            _fogParams = new Vector4((float)f.Extinction, (float)f.KneeMsl, (float)(1 / f.ScaleHeight), (float)f.Patchiness);
-            p["FogParams"]?.SetValue(_fogParams);
-            p["FogPatch"]?.SetValue(new Vector4(Frac(u), Frac(v), (float)(1 / tile), f.Kind == FogKind.Mist ? 1 : 0));
-        }
-        else
-        {
-            _fogParams = NoFog;
-            p["FogParams"]?.SetValue(_fogParams);
+            fogParams = new Vector4((float)f.Extinction, (float)f.KneeMsl, (float)(1 / f.ScaleHeight), (float)f.Patchiness);
+            fogPatch = new Vector4(Frac(u), Frac(v), (float)(1 / tile), f.Kind == FogKind.Mist ? 1 : 0);
         }
         var pr = medium.Precipitation;
         bool showersOnly = pr is { Showers: true } && shafts;
-        _precipParams = new Vector4(precip ? (float)pr!.Value.Extinction : 0, precip ? (float)pr!.Value.BaseMsl : -1e6f,
+        var precipParams = new Vector4(precip ? (float)pr!.Value.Extinction : 0, precip ? (float)pr!.Value.BaseMsl : -1e6f,
             showersOnly ? 1 : 0, (float)medium.StationElevation);
-        p["PrecipParams"]?.SetValue(_precipParams);
-        p["ShaftLayer"]?.SetValue(shafts ? new Vector4(shaftWeather.X, shaftWeather.Y, shaftWeather.Z, 1) : Vector4.Zero);
-        p["ShaftUv"]?.SetValue(shaftUv);
         // Showers at the station make the shafts denser (they are what falls on it).
         float shaftScale = showersOnly ? MathF.Max(1f, (float)(pr!.Value.Extinction / Math.Max(shaftSigma, 1e-6f))) : 1f;
-        p["ShaftShape"]?.SetValue(new Vector4(shaftShape.Y, shaftShape.W, shaftSigma * shaftScale, shaftBase));
-        p["WeatherTexture"]?.SetValue(Clouds?.WeatherTexture ?? _noise);
-        p["NoiseTexture"]?.SetValue(_noise);
+        SetField(fogParams, fogPatch, precipParams,
+            shafts ? new Vector4(shaftWeather.X, shaftWeather.Y, shaftWeather.Z, 1) : Vector4.Zero, shaftUv,
+            new Vector4(shaftShape.Y, shaftShape.W, shaftSigma * shaftScale, shaftBase), Clouds?.WeatherTexture);
+        ApplyMediumParameters(_effect);
         p["BlueNoiseTexture"]?.SetValue(_blueNoise);
         p["SceneDepthTexture"]?.SetValue(inputs.LinearDepth);
 
@@ -252,7 +240,7 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         p["MarchParams"]?.SetValue(new Vector4(longRange ? Settings.LongSteps : Settings.Steps, maxDistance, temporal,
             godRays ? Settings.HazeShadowing : 0f));
         int beams = SetLights(ctx);
-        p["LightParams"]?.SetValue(new Vector4(AmbientScale, Settings.FogAsymmetry, beams, Settings.MediumAlbedo));
+        p["LightParams"]?.SetValue(new Vector4(0f, 0f, beams, 0f));
         var march = _march!;
         p["BlueNoiseScale"]?.SetValue(new Vector2(march.Width / (float)BlueNoiseSize, march.Height / (float)BlueNoiseSize));
         p["TargetSize"]?.SetValue(new Vector4(march.Width, march.Height, 1f / march.Width, 1f / march.Height));
@@ -316,9 +304,52 @@ public sealed class AtmosphereRenderer : IVolumetricRenderer, IDisposable
         p["PrecipParams"]?.SetValue(_active ? _precipParams : NoPrecipitation);
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// The last frame's field (Atmosphere/WeatherField.hlsli): fog with its patches, precipitation, the shafts on the
+    /// clouds' weather map, the medium's light (the diffuse field's scale, the fog phase, the albedo).
+    /// </remarks>
+    public void ApplyMediumParameters(Effect effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        var p = effect.Parameters;
+        p["FogParams"]?.SetValue(_fogParams);
+        p["FogPatch"]?.SetValue(_fogPatch);
+        p["PrecipParams"]?.SetValue(_precipParams);
+        p["ShaftLayer"]?.SetValue(_shaftLayer);
+        p["ShaftUv"]?.SetValue(_shaftUv);
+        p["ShaftShape"]?.SetValue(_shaftShape);
+        // The ambient radiances are already the light under the clouds (the column transport, CloudColumn.ApplyAmbient).
+        p["MediumLight"]?.SetValue(new Vector4(1f, Settings.FogAsymmetry, 0f, Settings.MediumAlbedo));
+        p["NoiseTexture"]?.SetValue(_noise);
+        p["WeatherTexture"]?.SetValue(_weatherTexture ?? _noise);
+    }
+
+    /// <inheritdoc />
+    public int MediumVersion => _mediumVersion;
+
+    // The field of this frame; the version moves when it changes (the environment is rebuilt with it).
+    private void SetField(Vector4 fogParams, Vector4 fogPatch, Vector4 precipParams, Vector4 shaftLayer, Vector4 shaftUv,
+                          Vector4 shaftShape, Texture2D? weather)
+    {
+        // The patches and the shafts' uv drift every frame; the environment follows the field's kind and strength.
+        if (fogParams != _fogParams || precipParams != _precipParams || shaftLayer != _shaftLayer
+            || shaftShape != _shaftShape || !ReferenceEquals(weather, _weatherTexture))
+            _mediumVersion++;
+        _fogParams = fogParams;
+        _fogPatch = fogPatch;
+        _precipParams = precipParams;
+        _shaftLayer = shaftLayer;
+        _shaftUv = shaftUv;
+        _shaftShape = shaftShape;
+        _weatherTexture = weather;
+    }
+
     private static readonly Vector4 NoFog = new(0, -1e6f, 1, 0);
     private static readonly Vector4 NoPrecipitation = new(0, -1e6f, 0, 0);
-    private Vector4 _fogParams = NoFog, _precipParams = NoPrecipitation;
+    private Vector4 _fogParams = NoFog, _precipParams = NoPrecipitation, _fogPatch, _shaftLayer, _shaftUv, _shaftShape;
+    private Texture2D? _weatherTexture;
+    private int _mediumVersion;
 
     // The brightest directional lights (landing, taxi, turnoff) as beams; pre-exposed intensities.
     private int SetLights(RenderContext ctx)

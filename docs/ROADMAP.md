@@ -2,6 +2,17 @@
 
 ## Feito
 
+- Nuvens N1.1 (2026-10-16): luz debaixo das nuvens por transporte em colunas (um ambiente para a cena, o IBL e o SH,
+  névoa acesa pela luz debaixo do deck), cascatas de transmitância do sol por camada em qualquer elevação, disco do sol
+  e Lua pela transmitância exata, uma marcha por *texel* através de todas as camadas com um histórico e a composição na
+  profundidade de cada pixel: o laranja do encoberto com o sol baixo e o disco pelo Cb saíram. Fecho: céu claro
+  espectral (15 comprimentos de onda), névoa e meio iluminados pela média do céu e do chão, terreno com a perspectiva
+  aérea reacesa e Rayleigh, o meio visto pela transmitância das nuvens e o ambiente do IBL através dele: piscar no céu
+  775 → 17 ppm, pista molhada/deck 0,48–0,54 (fotos 0,45–0,53), sem o véu lilás na chuva ao nascer do sol (FECHA
+  4.12–4.15). Critérios do líder: nuvens ≤ `main` nas quatro cenas de custo (marcha de 1 em 8, marcha extra só quando
+  precisa, passos longe pela metade), cabine sobre Cu 1 305 ppm (`main` 1 498), sombra do sol na cabine sem pontilhado
+  (FECHA 4.11), St pelo LWC (o encoberto passa 15 % da luz) com a transmissão das nuvens azulada pela espessura (luz sob o
+  encoberto 6 535 K, como a medida publicada), nevoeiro mais claro olhando para cima, como nas fotos.
 - Núcleo double/WGS-84, corpo rígido 6-DOF em ECEF rotativo (RK4, J2, Coriolis), atmosfera US-1976 + QNH/ISA±ΔT, vento em camadas.
 - Pipeline Blender reproduzível (737 MAX 8: 67 peças animáveis, rig de asa com 23 bones, PBR, glTF).
 - Pacotes de aeronave: barramento de variáveis, scripts C# compilados (Roslyn), animações declarativas.

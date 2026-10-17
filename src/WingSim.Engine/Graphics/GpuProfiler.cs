@@ -19,7 +19,7 @@ public enum GpuSection
     Terrain,
     /// <summary>Globe terrain, depth/normal pre-pass for GTAO (inside Scene).</summary>
     TerrainPrepass,
-    /// <summary>Lighting set-up: IBL refresh and cloud shadow map (inside Scene).</summary>
+    /// <summary>Lighting set-up: shadow cascade fit and IBL refresh when the sky changed (inside Scene).</summary>
     LightingSetup,
     /// <summary>Sun shadow maps (inside Scene).</summary>
     Shadows,
@@ -27,7 +27,7 @@ public enum GpuSection
     AmbientOcclusion,
     /// <summary>Tiled culling of the local lights against the pre-pass depth (inside Scene).</summary>
     LightCulling,
-    /// <summary>Sky, stars and Moon (inside Scene).</summary>
+    /// <summary>Sky and stars (inside Scene).</summary>
     Sky,
     /// <summary>Opaque geometry: pavement, terrain, aircraft, airport lights (inside Scene; includes Terrain).</summary>
     Opaque,
@@ -53,24 +53,24 @@ public enum GpuSection
     CityPrepass,
     /// <summary>City buildings in the view shadow cascades (inside Shadows).</summary>
     CityShadows,
-    /// <summary>Cloud shadow map band (inside Clouds).</summary>
-    CloudShadowMap,
-    /// <summary>Clouds: full-resolution near segment, blur and its temporal pass (inside Clouds).</summary>
-    CloudNear,
-    /// <summary>Clouds: the quarter-resolution march of every layer (inside Clouds).</summary>
+    /// <summary>Clouds: one band of the sun's transmittance cascades (inside Clouds).</summary>
+    CloudShadowCascades,
+    /// <summary>Clouds: the exact transmittance towards the sun's and the Moon's discs (inside Clouds).</summary>
+    CloudBodyTransmittance,
+    /// <summary>Clouds: the half-resolution march of the texels due this frame through every layer (inside Clouds).</summary>
     CloudMarch,
-    /// <summary>Clouds: half-resolution temporal reconstruction (inside Clouds).</summary>
+    /// <summary>Clouds: the march of the texels outside the schedule that must be marched now (inside CloudMarch).</summary>
+    CloudMarchExtra,
+    /// <summary>Clouds: which texels outside the schedule must be marched now, marked in the stencil (inside CloudMarchExtra).</summary>
+    CloudMarchNeed,
+    /// <summary>Clouds: the half-resolution history, reprojected and blended (inside Clouds).</summary>
     CloudReconstruction,
-    /// <summary>Clouds: environment map for the IBL, every few frames (inside Clouds).</summary>
-    CloudEnvironment,
-    /// <summary>Clouds: composite with the edge march and the clouds' motion vectors, and the depth merge (inside Clouds).</summary>
+    /// <summary>Clouds: the column map of the light under and inside the layers, every few frames (inside Clouds).</summary>
+    CloudColumn,
+    /// <summary>Clouds: full-resolution composite at each pixel's depth with the clouds' motion vectors, and the depth merge (inside Clouds).</summary>
     CloudComposite,
     /// <summary>Clouds: cloud depth merged into the linear depth for the TAA (inside CloudComposite).</summary>
     CloudDepthMerge,
-    /// <summary>Clouds: the near segment's denoise blur (inside CloudNear).</summary>
-    CloudNearBlur,
-    /// <summary>Clouds: the near segment's temporal accumulation (inside CloudNear).</summary>
-    CloudNearTemporal,
     /// <summary>Airport buildings (inside Opaque).</summary>
     Buildings,
     /// <summary>Aeronautical lights' reflections in a wet pavement (inside Opaque; the lights themselves are in Overlays).</summary>
@@ -83,6 +83,8 @@ public enum GpuSection
     Menus,
     /// <summary>Compute work over the opaque scene (<see cref="ISceneCompute"/>; inside Scene).</summary>
     SceneCompute,
+    /// <summary>The sun's disc and the Moon over the sky after the cloud composite (inside Scene).</summary>
+    Discs,
 }
 
 /// <summary>
@@ -102,6 +104,8 @@ public sealed class GpuProfiler : IDisposable
     private readonly double[] _sum;           // ms per section
     private readonly double[] _last;
     private readonly int[] _count;
+    private const int MaxSamples = 512;       // per section, for the median (a few frames with a pipeline compile or a driver
+    private readonly float[] _samples;        // stall moved the means by up to 1 ms between otherwise equal runs)
     // CPU time between Begin and End of each section (draw submission, driver work, CPU-side passes), ms.
     private readonly long[] _cpuBegin;
     private readonly double[] _cpuSum;
@@ -117,6 +121,7 @@ public sealed class GpuProfiler : IDisposable
         _sum = new double[SectionCount];
         _last = new double[SectionCount];
         _count = new int[SectionCount];
+        _samples = new float[SectionCount * MaxSamples];
         _cpuBegin = new long[SectionCount];
         _cpuSum = new double[SectionCount];
         _cpuCount = new int[SectionCount];
@@ -151,6 +156,8 @@ public sealed class GpuProfiler : IDisposable
                 }
                 double ms = (end - begin) * 1e-6;
                 _last[s] = ms;
+                if (_count[s] < MaxSamples)
+                    _samples[s * MaxSamples + _count[s]] = (float)ms;
                 _sum[s] += ms;
                 _count[s]++;
             }
@@ -194,7 +201,10 @@ public sealed class GpuProfiler : IDisposable
         Array.Clear(_cpuCount);
     }
 
-    /// <summary>Mean GPU and CPU (submission) time per section since start or <see cref="ResetAverages"/>, two lines.</summary>
+    /// <summary>
+    /// Mean and median GPU time and mean CPU (submission) time per section since start or <see cref="ResetAverages"/>, three
+    /// lines (the median of the first 512 frames: the comparison between builds, which the mean's stalls blurred).
+    /// </summary>
     public string Report()
     {
         var sb = new StringBuilder("GPU ms (mean):");
@@ -202,6 +212,17 @@ public sealed class GpuProfiler : IDisposable
         {
             if (_count[s] > 0)
                 sb.Append(CultureInfo.InvariantCulture, $" {(GpuSection)s} {_sum[s] / _count[s]:0.000}");
+        }
+        sb.Append("\nGPU ms (median):");
+        for (int s = 0; s < SectionCount; s++)
+        {
+            int n = Math.Min(_count[s], MaxSamples);
+            if (n == 0)
+                continue;
+            var sorted = _samples.AsSpan(s * MaxSamples, n).ToArray();
+            Array.Sort(sorted);
+            double median = n % 2 == 1 ? sorted[n / 2] : 0.5 * (sorted[n / 2 - 1] + sorted[n / 2]);
+            sb.Append(CultureInfo.InvariantCulture, $" {(GpuSection)s} {median:0.000}");
         }
         sb.Append("\nCPU ms (mean):");
         for (int s = 0; s < SectionCount; s++)

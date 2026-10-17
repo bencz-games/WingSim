@@ -79,6 +79,9 @@ public sealed class LightingState
     /// <summary>Cloud renderer whose shadow map multiplies the direct sun (null = clear sky).</summary>
     public IVolumetricRenderer? CloudShadows { get; internal set; }
 
+    /// <summary>The weather medium (fog, rain, shafts) the environment sees the sky through (null = clear air).</summary>
+    public IVolumetricRenderer? Medium { get; internal set; }
+
     // ---- Local lights (Lights.LocalLightBudget, LocalLightGrid; Shading.hlsli, AddLocalLights) ----
     /// <summary>The per-tile light masks (<see cref="Lighting.LocalLightGrid"/>), null before the first frame.</summary>
     public Texture2D? LocalLightData { get; internal set; }

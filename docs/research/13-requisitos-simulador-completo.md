@@ -442,7 +442,7 @@ Resolução por fenômeno, como a lista pede:
 | Hora local e UTC, data, estação, latitude | ✅ | |
 | Posição do sol (com refração), duração do dia | ✅ | `SunPosition`, `SolarDay`, `CelestialTests` |
 | Radiação direta e difusa | ✅ render | fotométrica (lux, cd/m²); a física não a usa |
-| Sombreamento por nuvens | ✅ render / 🔴 física | |
+| Sombreamento por nuvens | ✅ render / 🔴 física | cascatas de transmitância do sol por camada (N1 §3.1, 2026-10-16): qualquer elevação do sol, até ±400 km; a luz difusa debaixo das camadas pelo transporte em colunas (N1 §3.2) |
 | Aquecimento e resfriamento do solo, terra × água | 🔴 | bloco B2: balanço de energia de superfície (força-restauração de Deardorff 1978) por classe do WorldCover |
 | Ciclo diário da camada limite | 🔴 | crescimento da CLP convectiva (modelo de camada de mistura) de manhã; CLP estável e inversão de radiação à noite |
 | Formação e dissipação de nevoeiro | 🔴 | hoje o nevoeiro é estático pelo *spread*; nevoeiro de radiação a partir do resfriamento noturno |
@@ -469,19 +469,19 @@ projeto segue.
 | Item | Estado | Observação |
 |---|---|---|
 | Visibilidade predominante, RVR | ✅ | Koschmieder, Allard; `RunwayLightsDisappearAtTheRvr` |
-| Névoa, nevoeiro, chuva, neve | ✅ | |
+| Névoa, nevoeiro, chuva, neve | ✅ | cor da luz sob encoberto e chuva pela transmissão azulada das nuvens (Lee & Hernández-Andrés 2005: 6 535 K sob o St de SBGR contra 6 320–6 450 K medidos; deck da chuva 7 731 K nas fotos); nevoeiro de dia medido contra as fotos de `fog-airport` (N1 §6 item 12: cor 6 543 K contra 6 470–6 610 K, céu/nível 1,22 contra 1,23–1,29, o campo difuso P1 do meio) |
 | Poeira, areia | 🔴 | METAR DU/SA/DS/SS: aerossol mineral (cor e espectro próprios) |
 | Bruma, aerossóis | ✅ | Hänel |
 | Visibilidade horizontal e vertical (oblíqua) | ✅ | meio integrado ao longo do raio |
 | Contraste à distância, dispersão, absorção | ✅ | Rayleigh, Mie, ozônio, multiespalhamento |
 | Sol, crepúsculo, noite | ✅ | escotópica, Purkinje |
 | Ofuscamento | ✅ | CIE 146 |
-| Reflexos, sombras | ✅ / 🟡 | CSM/PCSS, IBL; SSR 🔴 (doc 11). Ray tracing ([R2](14-specs/R2-ray-tracing.md)): a base no fork do MonoGame está pronta (R2.0: compute, imagens e buffers de armazenamento, perfis SM 6.5; `--check-compute`); sombras, AO e reflexos por raio 🔴 (R2.1–R2.5) |
+| Reflexos, sombras | ✅ / 🟡 | CSM/PCSS (amostras por *Gather* bilinear, sem rotação nas penumbras estreitas: a cabine sem pontilhado, FECHA 4.11), IBL; SSR 🔴 (doc 11). Ray tracing ([R2](14-specs/R2-ray-tracing.md)): a base no fork do MonoGame está pronta (R2.0: compute, imagens e buffers de armazenamento, perfis SM 6.5; `--check-compute`); sombras, AO e reflexos por raio 🔴 (R2.1–R2.5) |
 | Luzes de pista, taxiway, aproximação | ✅ | ICAO; degrau noturno do ALS em aberto (doc 08 §4) |
 | Luzes locais (lâmpadas do avião, holofotes e luzes do pátio iluminando superfícies) | ✅ | *culling* por *tile* na GPU com fatias de profundidade (R-FIX item 2): todas as lâmpadas visíveis sombreadas onde alcançam, sem orçamento global; a cabine recebe só as luzes com mapa de sombra (pelas janelas) |
 | Luzes de obstáculo (torres, prédios altos) | 🔴 | dados OSM (`man_made=mast`, altura) + ICAO Anexo 14 cap. 6; especificadas na [W5](14-specs/W5-obstaculos-vegetacao-e-sinalizacao.md) §3.3 |
 | Dentro das nuvens | ✅ | |
-| Bordas e grão das nuvens (sem degraus, sem atraso em movimento) | ✅ | R-FIX item 4: medidos contra uma referência supersampled (`tools/parity/cloudedges.py`); em aberto a pré-filtragem que enche buracos pequenos do deck ([FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 4.2) |
+| Bordas e grão das nuvens (sem degraus, sem atraso em movimento) | 🟡 | N1.1 (2026-10-16) reescreveu a marcha, o histórico e a composição (composição na profundidade de cada pixel, sem marcha de borda) e tirou o degrau do meio na profundidade TAA das nuvens: piscar no céu da prévia 775 → 17 ppm (critério 46), degraus −0,036 e largura 5,99 px contra a referência *supersampled* (−0,028; 5,99); em movimento, a cabine sobre Cu 1 305 ppm (`main` 1 498) com a marcha de 1 em 8 e os vizinhos de mesma profundidade; buracos pequenos do deck 144 níveis (referência 130, `main` 146). Antes: R-FIX item 4: medidos contra uma referência supersampled (`tools/parity/cloudedges.py`); em aberto a pré-filtragem que enche buracos pequenos do deck ([FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 4.2) |
 | Ilusões visuais | ✅ emergente | sairão certas se geometria (inclinação da pista), luz e visibilidade estiverem certas; não se simula a ilusão em si |
 | Iluminação do cockpit | 🟡 | cabine 3D do A320 com as lâmpadas do painel; luz de fora só pelas janelas (mapa da cabine, R-FIX item 6) e luzes locais só com mapa de sombra; faltam *flood*, *dome* e a iluminação integral como luzes |
 | Coerência clima × visual | ✅ | teste de RVR; mesmo `Visibility` |

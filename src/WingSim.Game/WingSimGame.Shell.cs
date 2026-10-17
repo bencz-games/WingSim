@@ -212,7 +212,6 @@ public sealed partial class WingSimGame : ISimulatorShell
         var atmosphere = _skyLighting.Atmosphere;
         _clouds = new CloudRenderer(GraphicsDevice, Content.Load<Effect>("Shaders/Clouds"), _cloudSettings)
         {
-            ShadowScene = false, // the lit shaders apply the cloud shadow to the direct sun (Lighting.fxh)
             // Direct sun (lux) at any altitude: lit cloud tops after ground sunset, pink sunsets.
             SunIlluminance = (altitude, elevation) =>
             {
@@ -222,6 +221,14 @@ public sealed partial class WingSimGame : ISimulatorShell
             },
         };
         _frame.Volumetrics = _clouds;
+        if (_options.PipelineStatistics)
+        {
+            _clouds.PipelineStatistics = (technique, statistics) =>
+            {
+                foreach (var s in statistics)
+                    Console.WriteLine($"Pipeline statistics: Clouds {technique}, {s.Executable}: {s.Name} = {s.Value}");
+            };
+        }
     }
 
     /// <summary>
@@ -258,14 +265,14 @@ public sealed partial class WingSimGame : ISimulatorShell
 
         var cloudQuality = quality.CloudQuality;
         if (_options.CloudReferenceRows is { } referenceRows)
-            (_cloudSettings.ResolutionDivisor, _cloudSettings.MarchStride, _cloudSettings.DetailRows, _cloudSettings.TemporalHistory) =
+            (_cloudSettings.ResolutionDivisor, _cloudSettings.MarchBlockTexels, _cloudSettings.DetailRows, _cloudSettings.TemporalHistory) =
                 (1, 1, referenceRows, _options.CloudReferenceHistory);
-        (_cloudSettings.StepsPerLayer, _cloudSettings.NearSteps) = cloudQuality switch
+        _cloudSettings.StepsPerLayer = cloudQuality switch
         {
-            CloudQuality.Low => (32f, 4f),
-            CloudQuality.Medium => (48f, 6f),
-            CloudQuality.Ultra => (96f, 12f),
-            _ => (56f, 8f),
+            CloudQuality.Low => 32f,
+            CloudQuality.Medium => 48f,
+            CloudQuality.Ultra => 96f,
+            _ => 56f,
         };
         // Weather medium march (fog, shafts, crepuscular rays): its long-range march costs ~1.8 ms at 16 steps
         // (GTX 1050 Ti, 1600×900) in any weather with sunlit cloud gaps.
@@ -508,6 +515,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         if (_shotCounter < 1_000_060)
             return;
         _capture.SaveScreenshot(_options.ScreenshotPath ?? $"ui-{screen}.png");
+        Console.WriteLine(LightReport());
         Exit();
     }
 
@@ -817,13 +825,15 @@ public sealed partial class WingSimGame : ISimulatorShell
         {
             if (!_menuSettleWatch.IsRunning)
                 _menuSettleWatch.Start();
-            bool settled = _gameWorld.Globe is not { } globe || (globe.IsSettled && (_gameWorld.City?.IsSettled ?? true));
+            var globe = _gameWorld.Globe;
+            var city = _gameWorld.City;
+            bool settled = globe is not null && globe.IsSettled && (city?.IsSettled ?? true);
             if (!settled && _menuSettleWatch.Elapsed.TotalSeconds < _options.TerrainWait)
                 return true;
             // Let the temporal filters converge on the settled scene before the first recorded frame.
             _menuDumpStart = _shotCounter + 120;
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"Preview settled after {_menuSettleWatch.Elapsed.TotalSeconds:0.0} s{(settled ? "" : " (terrain wait exceeded)")}"));
+                $"Preview settled after {_menuSettleWatch.Elapsed.TotalSeconds:0.0} s (frame {_shotCounter}){(settled ? "" : " (terrain wait exceeded)")}: terrain {(globe is null ? "none" : $"{globe.Meshes.ResidentCount} meshes, finest L{globe.FinestLevelDrawn}")}, city {(city is null ? "none" : city.IsSettled ? $"settled, {city.TilesSelected} tiles" : "streaming")}"));
         }
         int k = _shotCounter - _menuDumpStart;
         if (k < 0)
@@ -968,6 +978,7 @@ public sealed partial class WingSimGame : ISimulatorShell
         Console.WriteLine(FormattableString.Invariant(
             $"UI: median {_uiMs:0.000} ms/frame CPU over 120 frames (max {_uiSamples.Max():0.000}), {_uiBatch.DrawCalls} draw calls, {_uiBatch.Quads} quads, submit {_uiBatch.SubmitMilliseconds:0.000} ms; max allocation per frame: input {input} B, build {build} B, submit {submit} B; {allocating} of 120 frames allocated"));
         _capture.SaveScreenshot(_options.ScreenshotPath ?? $"ui-{screen}.png");
+        Console.WriteLine(LightReport());
         Exit();
     }
 }

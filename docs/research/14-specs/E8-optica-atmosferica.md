@@ -42,8 +42,9 @@ Incertezas:
 - **Terreno:** horizonte de 400 km com curvatura geométrica (WORLD_DATA §6); nenhum shader de terreno lê a refração. A
   diferença entre o horizonte do terreno (geométrico) e o horizonte aparente do céu (refratado) não foi medida: a E8
   começa por ela (§6).
-- **Nuvens:** fase HG + Draine de Jendersie & d'Eon 2023 (`CloudRenderer.PhaseParameters`, `:1051-1059`), pelo
-  diâmetro de gota (`CloudRendererSettings.DropletDiameter`).
+- **Nuvens:** fase HG + Draine de Jendersie & d'Eon 2023 (`CloudRenderer.PhaseParameters`), por camada, pelo
+  diâmetro de gota do gênero (2 rₑ de `CloudTypeProfile.EffectiveRadius`, o mesmo da extinção: St 12 µm, Cu 16 µm,
+  Cb 20 µm; N1.1, 2026-10-16; antes um diâmetro único de 15 µm).
 - **Halo:** anel de 22° gaussiano no cirrostrato (`Clouds.fx:846-849`, `CirrusStyle.w`).
 - **Chuva:** `Engine/Graphics/Particles/PrecipitationRenderer`, colunas de precipitação das nuvens.
 - **Rastros de condensação:** `Environment/Atmosphere/Contrails.cs` (a pluma do motor existe para eles, não como

@@ -231,14 +231,14 @@ float RoofStain(float2 p, float footprint)
 // Distant shading (beyond CityDistantDistance): sun and Moon diffuse with the view cascades' shadow and the cloud shadow
 // (no focus cascade, GTAO or lamps out there), sky + ground irradiance, a split-sum environment specular from the
 // irradiance (as blurry as these lobes are far) or the prefiltered map for glass.
-float3 ShadeDistant(float3 albedo, float roughness, float3 n, float3 v, float3 rel, float depth, float2 pixel)
+float3 ShadeDistant(float3 albedo, float roughness, float3 n, float3 v, float3 rel, float depth)
 {
     float nv = max(dot(n, v), 1e-3);
     float2 dfg = EnvDfg(nv, roughness);
     float3 fss = 0.04 * dfg.x + dfg.y;
     float3 kD = albedo * (1.0 - fss);
     float nl = dot(n, ShadowLightDirection);
-    float visibility = nl > 0.0 ? ViewShadow(rel, n, nl, depth, InterleavedGradientNoise(pixel) * (2.0 * PI)) : 0.0;
+    float visibility = nl > 0.0 ? ViewShadow(rel, n, nl, depth) : 0.0;
     float3 direct = SunColor * (saturate(dot(n, SunDirection)) * visibility * CloudShadow(rel))
                   + MoonColor * (saturate(dot(n, MoonDirection)) * visibility);
     float3 irradiance = max(SkyIrradiance(n) + GroundIrradiance(n), 0.0);
@@ -304,7 +304,7 @@ CityOutput PS_City(CityVSOut i)
         radiance = r.Diffuse + r.Specular;
     }
     else
-        radiance = ShadeDistant(albedo, roughness, ng, v, rel, depth, pixel);
+        radiance = ShadeDistant(albedo, roughness, ng, v, rel, depth);
     // Night: the lit streets below light the facades. A wall over a uniform ground of luminance L receives E = πL/2 and
     // returns ρL/2; in a built-up block most of that hemisphere is other dark walls and roofs, so only ~30 % of it is lit
     // street, while within ~10 m of the street the lamps themselves add up to three times the open-ground value (EN 13201

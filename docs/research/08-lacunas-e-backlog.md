@@ -329,6 +329,54 @@ camadas andavam ao dobro do vento.
   driver entre as APIs; corrigida com mais memória no TAA para pixels estáticos distantes em repouso (research 12,
   43–44 ppm).
 
+### 9.3b Reescrita N1.1, peças 1–3 (2026-10-16)
+
+Feito ([N1](14-specs/N1-nuvens-e-meio-participante.md), FECHA 4.12): luz debaixo das nuvens por transporte em colunas
+(`CloudColumnTransport`, `CloudColumn`, um ambiente para a cena, o IBL e o SH); névoa reacesa pela luz difusa no lugar
+da câmera (`RelitInScatter`); cascatas de transmitância do sol por camada (`CloudShadowCascades`, substituem o mapa de
+sombra de 384² em 50 km que começava dentro do deck abaixo de 5,7° de sol); disco do sol e Lua depois da composição,
+pela transmitância exata (`BodySlices`); uma marcha por *texel* de ½ através de todas as camadas até a superfície mais
+distante do bloco, um histórico, a composição na profundidade de cada pixel pela função de transmitância de 4 nós
+(`CloudNodes.hlsli`); a marcha, a reconstrução, o segmento próximo, a marcha de borda e o passe de sombra na cena antigos
+apagados. Fecho (2026-10-16): céu claro espectral (`SpectralSampling`), névoa e meio pela média do céu e do chão,
+terreno com a perspectiva aérea reacesa e Rayleigh, meio até a profundidade opaca pela transmitância das nuvens
+(`MergeDepth` depois), ambiente do IBL pelo meio (`WeatherField.hlsli`), fase por camada; histórico em fp16, névoa por
+raio, marcha até 400 km, caixa de recorte 3×3 na grade dos blocos. Medidas na FECHA 4.12–4.15. Situação:
+- ✅ pista molhada/deck 0,54 na tempestade e 0,48 na chuva (fotos 0,45–0,53); o ambiente 3° à frente 228 → 57 cd/m².
+- ✅ piscar no céu da prévia parada 775 (`main`) → 17 ppm (critério 46); sem traços no horizonte; bordas iguais às da
+  referência *supersampled* (degraus −0,036 contra −0,028, largura 5,99 px).
+- ✅ o véu lilás da chuva ao nascer do sol (o céu RGB de três comprimentos de onda; global no lugar certo do locus da
+  luz do dia a ±0,004 de 60° a 0,5°, teste).
+- ✅ custo (critérios do líder, 2026-10-16): marcha de 1 em 8 (blocos 4×2), marcha extra só com camada a menos de 500 m,
+  salto da câmera ou vista girando, segmentos além de 3 km com até metade dos passos, cascatas em 128 faixas. A/B
+  intercalado, três pares, média da seção Clouds: chuva 1,19 ms (`main` 1,37), subida 1,27 (1,51), Cu em órbita 2,10
+  (2,23), tempestade 1,59–1,61 (1,62), cabine 1,85–1,87 (2,40). A grade de luz em voxels do Nubis³ fica registrada na N1
+  §7 para quando apertar de novo.
+- ✅ cabine de dia com Cu pela janela 1 305 ppm (`main` 1 498): a caixa de recorte e o puxão espacial só com os vizinhos
+  que veem as mesmas nuvens (os *texels* claros de um montante tomavam as nuvens ao lado: blocos claros piscando nele),
+  a mistura por visita escalada pelo agendamento, sombra do sol sem pontilhado (FECHA 4.11). O critério da cena (200)
+  segue fora para os dois: as nuvens em movimento a 130 m/s.
+- 🟡 buracos pequenos do deck de Cu no cruzeiro um pouco cheios: 144 níveis contra 130 da referência em resolução cheia
+  com histórico (`main` 146): o histórico reamostrado entre as visitas de 1 em 8.
+- ✅ encoberto de SBGR ao sol baixo: a coluna passa 15 % da luz do topo ao chão (St pelo LWC 0,25 g/m³, era 22 %);
+  horizonte/deck e contraste da base dentro das fotos; a transmissão das nuvens azulada com a espessura (Lee &
+  Hernández-Andrés 2005, T(λ) ∝ λ^−c): luz no chão 6 535 K (medida publicada a 5–12° de sol 6 320–6 450 K), deck
+  6 616–6 703 K (fotos 6 400–7 300 K).
+- 🟡 chuva: deck ao meio-dia 7 731 K e chão/deck 0,32 dentro das fotos; horizonte/deck 0,57 contra o céu encoberto padrão
+  da CIE (0,59) e uma foto (0,98): para a N1.2 com uma cena de geometria igual à das fotos. Ao nascer do sol (sol a 4°)
+  o deck a 9 000 K, no extremo medido pelos autores (9 316 K a 5°).
+- ✅ nevoeiro: o campo difuso do meio em primeira ordem (P1) visto ao longo do raio, mais claro olhando para cima: céu/nível
+  1,01 → 1,22 (fotos de `fog-airport` 1,23–1,29), cor 6 543 K (fotos 6 470–6 610 K; o `main` 7 300 K). Aceite na N1 §6
+  item 12.
+- 🟡 cirros acima do deck mais apagados que antes no `core-x-rain-climb-sbrj` (o céu acima do deck deixou de ser
+  misturado com o céu CIE encoberto; o céu ficou mais azul, céu perto do horizonte/céu acima 2,06, fotos 1,2–5,0): a
+  luz dos cirros é da marcha de hoje, revista na peça 3.
+- ✅ no fork, uma textura lida só com `Load` num *pixel shader* vinha zerada (a soma das fatias do disco dava
+  transmitância 1): dois defeitos do processador de efeitos, corrigidos e verificados em
+  `monogame/runtime/repro/TextureLoadRepro` (`monogame/issues/011`); as fatias são lidas com `Load` de novo.
+- 🟡 custo de CPU por troca de *render target* no fork: ≈ 0,9 ms medidos entre os marcadores de cada passe pequeno
+  (`CloudShadowCascades` 1,8 ms de CPU, como o mapa antigo); a seção de desempenho da V1.
+
 ### 9.4 Ferramentas para capturas temporais
 
 - `--orbit-rate DEG/s` e `--orbit-shake DEG`: câmera orbital girando e tremendo em tempo de simulação, reproduzível.
@@ -562,7 +610,7 @@ Detalhes e medidas em `docs/research/12-monogame-backend.md` ("Luzes que piscam 
 |---|---|---|
 | A1: conjunto de paridade contra o *build* da troca | ✅ | nenhuma diferença sem causa conhecida (nuvens, luzes do aeroporto depois do TAA, HUD); a comparação com o DesktopGL foi aposentada em 2026-10-16 |
 | A2: cenas de estresse (morros do Rio, horizonte do mar, cabine perto do terreno e em nuvem, alvorada, nevoeiro, chuva, neve) | ✅ | tabela em research 12 (GL agora contra Vulkan agora); achados encaminhados aos itens 9 e 11; `terrain-pass`, `ghosts-cloud`, `ghosts-fog` na paridade |
-| A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | ✅ | tabela em research 12; achado: textura lida só por `Load` fica sem *binding* (regra no README dos shaders) |
+| A3: convenções da API (profundidade, geometria, amostradores, formatos, semântica, *early-Z*, sincronização) | ✅ | tabela em research 12; achado: textura lida só por `Load` ficava sem *binding*, corrigido no fork (`monogame/issues/011`, 2026-10-16) |
 | 1. Luzes piscando atrás de silhuetas e luzes distantes | ✅ | histórico de oclusão por lâmpada (`LampVisibility`): pior lâmpada 0,05 % (era até 125 %); `--check-lamps`, cena `lamps` |
 | 1a. Lâmpadas ficam alguns quadros sobre o objeto que passa na frente delas com a câmera em movimento (relato do dono, 2026-10-16) | 🔴 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 4.1.** causa: a visibilidade é a média fixa dos últimos 8 quadros (`LampVisibility.RingLength`, um ciclo do *jitter*), sem levar em conta o movimento; o "esmaecer em cerca de um pixel de deslocamento" do CODEMAP só vale com a câmera parada. A 60 fps, um objeto que cobre a lâmpada leva 8 quadros (~130 ms) para escondê-la por inteiro. Correção: descartar o histórico quando o movimento relativo entre a lâmpada e o que está na frente dela passa de ~1 px (vetores de movimento no texel da lâmpada contra o movimento da própria lâmpada), como a rejeição do histórico do TAA; critério: a lâmpada some no quadro em que fica coberta, com `--check-lamps` e a cena `lamps` sem piora |
 | 1b. Granulado na cabine do A320 de dia (relato do dono, 2026-10-16) | 🔴 | **[FECHA](14-specs/FECHA-defeitos-das-frentes-concluidas.md) 4.11**: pontilhado na penumbra do sol pelas janelas, pior no Low; não converge no TAA |

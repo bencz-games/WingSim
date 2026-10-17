@@ -28,21 +28,28 @@ struct TerrainSurface
     float Occlusion;      // material ambient occlusion
 };
 
-// Aerial perspective along the curved Earth: exponential aerosol haze with the altitude change along the ray taken from
-// the true height of the end point (render y plus the curvature drop d²/2R) instead of the flat-Earth y, so the terrain
-// towards a 400 km horizon is not drowned in sea-level haze.
+// Aerial perspective along the curved Earth: the aerosol's and the air's (Rayleigh, per channel) exponential extinction
+// with the altitude change along the ray taken from the true height of the end point (render y plus the curvature drop
+// d²/2R) instead of the flat-Earth y, so the terrain towards a 400 km horizon is not drowned in sea-level haze; and the
+// in-scatter relit by the light at the camera like the rest of the scene (AerialPerspective.hlsli, Sky.hlsli
+// RelitInScatter). The terrain alone used to take the clear sky's in-scatter and the aerosol's grey extinction: under a
+// sunrise overcast its hills wore the sunlit haze of a clear sunrise, lighter than the deck behind them, and distant
+// ground did not turn blue (FECHA 4.14; research 16 §2 item 14).
 float3 ApplyAtmosphereCurved(float3 color, float3 rel)
 {
     float dist = length(rel);
     float3 dir = rel / max(dist, 1e-3);
     float rise = rel.y + dot(rel.xz, rel.xz) * TerrainCurvature;
-    float k = FogDensity * exp(-max(CameraAltitude, 0.0) / FogHeight);
-    float dy = rise / FogHeight;
-    float opticalDepth = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
-    float transmittance = exp(-opticalDepth);
+    float h0 = max(CameraAltitude, 0.0);
+    float dyM = rise / FogHeight;
+    float dyR = rise / RayleighScaleHeight;
+    float pathM = abs(dyM) > 1e-4 ? dist * (1.0 - exp(-dyM)) / dyM : dist;
+    float pathR = abs(dyR) > 1e-4 ? dist * (1.0 - exp(-dyR)) / dyR : dist;
+    float3 transmittance = exp(-(FogDensity * exp(-h0 / FogHeight) * pathM + RayleighExtinction * (exp(-h0 / RayleighScaleHeight) * pathR)));
     // The air's light along the true ray (curvature included), not the sky beyond it: no line at the sea horizon on
     // the hills that rise above it (R-FIX item 9).
-    float3 haze = AerialInScatter(dir, dist) + NightSkyRadiance * NightSkyGradient(dir.y) * (1.0 - transmittance);
+    float3 haze = RelitInScatter(dir, dist, transmittance, CloudShadow(0.0))
+                  + NightSkyRadiance * NightSkyGradient(dir.y) * (1.0 - transmittance);
     return color * transmittance + haze;
 }
 

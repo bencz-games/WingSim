@@ -1,6 +1,7 @@
 // Image-based lighting from the live sky (Engine/Graphics/Lighting/EnvironmentLighting.cs).
 //  Environment: the sky-view tables (without the solar disc: the sun is a shadowed direct light) and, below the horizon,
-//               the lit ground through the haze, into an octahedral map. At night the ground also carries the pools of
+//               the lit ground through the haze, with the cloud layers in front of them (the column map's light, N1 §3.2:
+//               the bases lit by what the layers above transmit, the tops by what they reflect), into an octahedral map. At night the ground also carries the pools of
 //               the brightest local lights (apron floodlights, the aircraft's landing and taxi lamps), and the airport's
 //               lights are splatted on top (AirportLights.fx, Environment).
 //  Prefilter:   GGX-prefiltered radiance for one roughness level, by filtered importance sampling of the mip-mapped
@@ -9,6 +10,10 @@
 #include "../Core/Fullscreen.hlsli"
 #include "../Core/Frame.hlsli"
 #include "../Atmosphere/SkyDecl.hlsli"
+#include "../Atmosphere/CloudColumnDecl.hlsli"
+#include "../Atmosphere/CloudShadowDecl.hlsli"
+#include "../Atmosphere/MediumDecl.hlsli"
+#include "../Atmosphere/WeatherFieldDecl.hlsli"
 
 // Pools of light on the ground around the probe (EnvironmentLighting.SelectGroundLights): the local lights that shine
 // on the ground, in the local-light form of Lighting/Shading, positions relative to the probe. A Lambertian ground of
@@ -19,12 +24,14 @@ cbuffer IblConstants : register(b0)
 {
     FRAME_CONSTANTS
     SKY_CONSTANTS
+    CLOUD_COLUMN_CONSTANTS
+    CLOUD_SHADOW_CONSTANTS
+    MEDIUM_CONSTANTS
+    WEATHER_FIELD_CONSTANTS
     float3 EnvGround;        // radiance of the lit ground seen from above (GroundAmbient), pre-exposed
     float EnvProbeHeight;    // height of the probe above the ground, m
     float EnvRoughness;      // perceptual roughness of the level being prefiltered
     float EnvSourceSize;     // texels across the octahedral source (mip 0)
-    float4 Overcast;         // rgb overcast zenith radiance (pre-exposed), w share of the sky it covers
-    float2 EnvCloudParams;   // x 1 when the cloud map is bound, y pre-exposure ratio (now / map)
     float4 EnvGroundLightPosition[ENV_GROUND_LIGHTS];   // xyz relative to the probe (m), w source radius² (m²)
     float4 EnvGroundLightColor[ENV_GROUND_LIGHTS];      // rgb peak intensity × albedo/π × PreExposure, w cos(cutoff)
     float4 EnvGroundLightAxis[ENV_GROUND_LIGHTS];       // xyz unit lobe axis, w core sharpness
@@ -33,23 +40,20 @@ cbuffer IblConstants : register(b0)
 };
 
 SKY_RESOURCES(0)
-// Clouds around the probe (CloudRenderer environment map: rgb in-scattered radiance, a transmittance), same octahedral
-// parameterisation as the source.
-Texture2D<float4> EnvClouds : register(t2);
+CLOUD_COLUMN_RESOURCES(2, 4, 5)
+CLOUD_SHADOW_RESOURCES(6)
+WEATHER_FIELD_RESOURCES(7, 8)
 Texture2D<float4> EnvSource : register(t3);
-SamplerState EnvCloudsSampler : register(s2) = sampler_state { Texture = (EnvClouds); MinFilter = Linear; MagFilter = Linear; MipFilter = None; AddressU = Clamp; AddressV = Clamp; };
 SamplerState EnvSourceSampler : register(s3) = sampler_state { Texture = (EnvSource); MinFilter = Linear; MagFilter = Linear; MipFilter = Linear; AddressU = Clamp; AddressV = Clamp; };
 
 #include "../Atmosphere/Sky.hlsli"
+#include "../Atmosphere/Transmittance.hlsli"
+#include "../Atmosphere/CloudShadow.hlsli"
+#include "../Atmosphere/CloudColumn.hlsli"
+#include "../Atmosphere/Medium.hlsli"
+#include "../Atmosphere/WeatherField.hlsli"
 #include "../Lighting/Brdf.hlsli"
 #include "../Lighting/Octahedral.hlsli"
-
-// The sky under the weather's cloud cover: the clear-sky tables blended towards a CIE overcast sky.
-float3 SkyUnderClouds(float3 d)
-{
-    float3 overcast = Overcast.rgb * (1.0 + 2.0 * saturate(d.y)) / 3.0;
-    return lerp(SkySample(d), overcast, Overcast.w);
-}
 
 float3 GroundPools(float3 q)
 {
@@ -74,25 +78,73 @@ float3 GroundPools(float3 q)
 float3 EnvRadiance(float3 d)
 {
     if (d.y >= 0.0)
-        return SkyUnderClouds(d);
+        return SkySample(d);
     float dist = min(max(EnvProbeHeight, 0.5) / max(-d.y, 1e-4), 1e6);
     float k = FogDensity * exp(-max(CameraAltitude, 0.0) / FogHeight);
     float dy = d.y * dist / FogHeight;
     float opticalDepth = abs(dy) > 1e-4 ? k * dist * (1.0 - exp(-dy)) / dy : k * dist;
     float t = exp(-opticalDepth);
-    float3 haze = SkyUnderClouds(normalize(float3(d.x, max(d.y, -0.02), d.z)));
+    float3 haze = SkySample(normalize(float3(d.x, max(d.y, -0.02), d.z)));
     float3 ground = EnvGround + GroundPools(d * min(dist, 3000.0));
     return ground * t + haze * (1.0 - t);
 }
 
+// The weather medium between the probe and what direction d meets (the field of the medium pass, WeatherField.hlsli):
+// fog, rain below the base and the shafts under the cells, each sample lit as in the frame, out to the medium's top, the
+// ground or 60 km (the shafts' reach). Without it a wet runway mirrored the sky behind the rain: under a storm at low
+// sun, three times the sky the frame showed (FECHA 4.12).
+float3 ThroughMedium(float3 d, float3 radiance)
+{
+    if (FogParams.x <= 0.0 && PrecipParams.x <= 0.0 && ShaftLayer.w < 0.5)
+        return radiance;
+    float top = MediumTop();
+    if (CameraAltitude >= top && d.y >= -1e-4)
+        return radiance;
+    float tEnd = d.y < -1e-4 ? min(max(EnvProbeHeight, 0.5) / -d.y, 60000.0) : 60000.0;
+    if (d.y > 1e-4 && CameraAltitude < top)
+        tEnd = min(tEnd, (top - CameraAltitude) / d.y);
+    float tStart = CameraAltitude > top && d.y < -1e-4 ? (CameraAltitude - top) / -d.y : 0.0;
+    // Beyond an optical depth of ~7 of the uniform medium nothing shows (as in the medium pass).
+    float sigmaUniform = FogParams.x + (PrecipParams.z < 0.5 ? PrecipParams.x : 0.0);
+    if (sigmaUniform > 0.0 && ShaftLayer.w < 0.5)
+        tEnd = min(tEnd, tStart + 7.0 / sigmaUniform);
+    if (tEnd <= tStart)
+        return radiance;
+    float sunUp = max(SunDirection.y, 0.03);
+    float fogPhase = FogPhase(dot(d, SunDirection));
+    float3 ambient = MediumAmbient(d);
+    const uint Steps = 24;
+    float span = tEnd - tStart;
+    float3 L = 0.0;
+    float od = 0.0;
+    float tPrev = tStart;
+    [loop] for (uint n = 0; n < Steps; n++)
+    {
+        // Quadratic spacing: dense near the probe, coarse far away (deterministic: the map is filtered, not accumulated).
+        float x = (n + 0.5) / Steps;
+        float t = tStart + span * x * x;
+        float xn = (n + 1.0) / Steps;
+        float tNext = tStart + span * xn * xn;
+        float ds = tNext - tPrev;
+        tPrev = tNext;
+        float3 p = d * t;
+        MediumPoint m = MediumAt(p, CameraAltitude + p.y, fogPhase, sunUp, ambient);
+        [branch] if (m.Sigma > 0.0)
+        {
+            L += m.Source * (exp(-od) * MediumLight.w * (1.0 - exp(-m.Sigma * ds)));
+            od += m.Sigma * ds;
+        }
+    }
+    return radiance * exp(-od) + L;
+}
+
 float4 PS_Environment(FullscreenOut i) : SV_Target0
 {
-    float3 radiance = EnvRadiance(OctDecode(i.Uv));
-    if (EnvCloudParams.x > 0.5)
-    {
-        float4 clouds = EnvClouds.SampleLevel(EnvCloudsSampler, i.Uv, 0);
-        radiance = radiance * clouds.a + clouds.rgb * EnvCloudParams.y;
-    }
+    float3 d = OctDecode(i.Uv);
+    float transmittance;
+    float3 nearClear;
+    float3 clouds = CloudColumnEnvironment(d, CloudShadow(0.0), transmittance, nearClear);
+    float3 radiance = ThroughMedium(d, clouds + max(EnvRadiance(d) - nearClear, 0.0) * transmittance);
     return float4(min(radiance, HdrCap), 1.0);
 }
 

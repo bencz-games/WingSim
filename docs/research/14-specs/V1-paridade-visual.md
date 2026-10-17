@@ -103,7 +103,11 @@ mais que ±0,2 EV. **Custo:** histograma 0,05 ms, grade bilateral 0,3–0,4 ms.
 6. **Sombra do sol na cabine (4.11):** cascata própria no referencial do avião (≈ 4,5 m; texels de 2,2/2,9/4,4 mm),
    a cabine fora do mapa de foco; filtro determinístico (mínimo/médio de profundidade em mip para o bloqueador,
    *Gather* bilinear com padrão fixo), sem rotação aleatória por pixel; se ficar parte estocástica, sequência de ruído
-   azul de período ≥ 32 desacoplada das 8 fases do *jitter*.
+   azul de período ≥ 32 desacoplada das 8 fases do *jitter*. **Feito 2026-10-16 (na N1.1) o filtro:** *Gather* bilinear
+   em cada amostra do PCSS, sem rotação abaixo de 3 *texels* de penumbra, busca de bloqueadores sem rotação (FECHA 4.11:
+   sem pontilhado; energia de alta frequência no nível da referência *supersampled* em High e Low). Falta a cascata da
+   cabine, para a largura física da penumbra (3–14 mm; hoje ≥ 1,5 *texel* da cascata de foco, 3 cm no High, como no
+   `main`): este item é o dono dela, a FECHA 4.11 remete aqui.
 
 **Aceite:** 4.16 e 4.11 como na FECHA (razão painel/janela das fotos; energia de alta frequência no glareshield igual à
 referência `--render-scale 4 --aa off` em todos os *presets*, parado e em movimento; rebatimento convergido).
@@ -350,7 +354,7 @@ Uma entrega por incremento, cada um completo, com fotos e capturas 2× antes/dep
 ```
 monogame/runtime, monogame/framework, monogame/pipeline   D32F e Z reverso, profundidade amostrável com comparação, BC5,
                                                           sRGB, RWTexture3D, texture arrays, fila de transferência,
-                                                          indiretos, timeline semaphores, subgroups (issues/009+)
+                                                          indiretos, timeline semaphores, subgroups (issues/013+)
 src/WingSim.Engine/Graphics/Post/                         histograma, tom local, adaptação da cabine, bloom em graus
 src/WingSim.Engine/Graphics/Cockpit/                      volume de irradiância, sonda reiluminável, luzes de cabine
 src/WingSim.Engine/Graphics/Lighting/                     sondas de fora, sonda do avião, SSR, cascata da cabine

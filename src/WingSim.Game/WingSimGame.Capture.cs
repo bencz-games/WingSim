@@ -25,6 +25,48 @@ public sealed partial class WingSimGame
     /// output read-back and the reports. Kept out of the application class so the frame loop only asks it for the
     /// step and hands it each finished frame; a different render host replaces the read-back, not the bookkeeping.
     /// </summary>
+    /// <summary>
+    /// The light the scene is lit by this frame, as illuminance and CIE xy: the sun, the clear sky's diffuse light, the
+    /// diffuse light at the camera (under the clouds, the column's) and the ground (a render-audit line of the captures:
+    /// research 16, FECHA 4.12).
+    /// </summary>
+    private string LightReport()
+    {
+        // The environment that glossy and wet surfaces reflect, by elevation, against the mean sky radiance at the camera
+        // (E/π): the reflections' audit (a wet runway mirrors the sky a few degrees above the horizon).
+        ReadOnlySpan<float> elevations = [-10f, 0f, 3f, 10f, 30f, 89f];
+        Span<double> environment = stackalloc double[elevations.Length];
+        _frame.ReadEnvironmentProfile(elevations, environment);
+        var text = new System.Text.StringBuilder();
+        text.Append(CultureInfo.InvariantCulture,
+            $"Light: sun {DescribeLight(_render.SunColor)}, clear sky {DescribeLight(_render.ClearSkyAmbient * MathF.PI)}, sky at the camera {DescribeLight(_render.SkyAmbient * MathF.PI)}, ground {DescribeLight(_render.GroundAmbient * MathF.PI)}");
+        if (_clouds?.Column is { } column)
+            text.Append(System.Environment.NewLine).Append("Column at the camera (top down): ").Append(column.DescribeCameraColumn());
+        text.Append(System.Environment.NewLine).Append("Environment (cd/m² by elevation):");
+        for (int k = 0; k < elevations.Length; k++)
+            text.Append(CultureInfo.InvariantCulture, $" {elevations[k]:0}° {environment[k]:0.#}");
+        // The same in the direction the camera looks (what the ground in view reflects).
+        var forward = -new Vector3(_render.View.M13, _render.View.M23, _render.View.M33);
+        _frame.ReadEnvironmentProfile(elevations, environment, forward);
+        text.Append(", ahead ±15°:");
+        for (int k = 0; k < elevations.Length; k++)
+            text.Append(CultureInfo.InvariantCulture, $" {elevations[k]:0}° {environment[k]:0.#}");
+        var sky = _render.SkyAmbient / MathF.Max(_render.PreExposure, 1e-30f);
+        text.Append(CultureInfo.InvariantCulture, $"; sky at the camera E/π {0.2126f * sky.X + 0.7152f * sky.Y + 0.0722f * sky.Z:0.#}");
+        return text.ToString();
+    }
+
+    // A pre-exposed linear-sRGB illuminance as "N lux, xy (x, y)".
+    private string DescribeLight(Vector3 rgb)
+    {
+        var c = rgb / MathF.Max(_render.PreExposure, 1e-30f);
+        double X = 0.4124 * c.X + 0.3576 * c.Y + 0.1805 * c.Z;
+        double Y = 0.2126 * c.X + 0.7152 * c.Y + 0.0722 * c.Z;
+        double Z = 0.0193 * c.X + 0.1192 * c.Y + 0.9505 * c.Z;
+        double s = Math.Max(X + Y + Z, 1e-30);
+        return string.Create(CultureInfo.InvariantCulture, $"{Y:0} lux, xy ({X / s:0.000}, {Y / s:0.000})");
+    }
+
     private sealed class CaptureController(WingSimGame game)
     {
         private readonly Stopwatch _terrainWait = new();
@@ -142,6 +184,7 @@ public sealed partial class WingSimGame
                 var meter = game._frame.ReadMeter();
                 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"Exposure: metered EV100 {meter.X:0.00} (reflected {meter.Y:0.00}, incident {meter.Z:0.00}), sky estimate {game._render.EstimatedEv100:0.00}, lamps lit {game._exteriorLights?.LitCount ?? 0}"));
+                Console.WriteLine(game.LightReport());
                 if (game._scenery is not null && game._scene.GetLightingFocus(game._render) is { } focus)
                 {
                     // Night-lighting acceptance: what the airport's lights deliver at the aircraft (the IBL layer's input).
@@ -301,6 +344,20 @@ public sealed partial class WingSimGame
             using var stream = File.Create(full);
             texture.SaveAsPng(stream, w, h);
             Console.WriteLine($"Screenshot saved: {full}");
+            // The discs' exact transmittance through the clouds (N1 decision 11; FECHA 4.12: the sun through a storm).
+            if (game._clouds?.BodyOpticalDepth is RenderTarget2D bodies)
+            {
+                var slices = new float[bodies.Width * bodies.Height];
+                bodies.GetData(slices);
+                double sun = 0, moon = 0;
+                for (int i = 0; i < bodies.Width; i++)
+                {
+                    sun += slices[i];
+                    moon += slices[bodies.Width + i];
+                }
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Clouds: transmittance towards the sun's disc {Math.Exp(-sun):0.###E+0} (sun {game._skyLighting.SunElevation * MathUtil.RadToDeg:0.0}° up), the Moon's {Math.Exp(-moon):0.###E+0}"));
+            }
         }
 
         /// <summary><c>--check-night-colour</c>: colour temperature of the lit ground (see <see cref="NightColourCheck"/>).</summary>

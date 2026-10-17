@@ -5,8 +5,10 @@ using WingSim.Engine.Graphics.Post;
 namespace WingSim.Engine.Graphics;
 
 /// <summary>
-/// Full-screen physically based sky (sky-view tables + true-size solar disc). Drawn first, with the
-/// colour + linear-depth targets bound; no depth test or write. View rays from the frustum corners.
+/// Full-screen physically based sky (sky-view tables, city skyglow), drawn first with the colour + linear-depth targets
+/// bound, no depth test or write; and the true-size solar disc (<see cref="DrawSunDisc"/>), drawn after the cloud
+/// composite over the sky pixels only, times the clouds' exact transmittance towards it (research 14 N1 decision 11:
+/// through the march's 1 % floor the disc showed through a storm, FECHA 4.12). View rays from the frustum corners.
 /// </summary>
 public sealed class SkyRenderer
 {
@@ -15,7 +17,8 @@ public sealed class SkyRenderer
     private readonly FullScreenTriangle _triangle;
     private readonly SceneUniforms _uniforms;
     private readonly EffectParameter? _topLeft, _topRight, _bottomLeft, _bottomRight, _disc, _radius, _aspect, _pixelAngle;
-    private readonly EffectParameter? _glowColor, _glowLow, _glowHigh, _glowLobe;
+    private readonly EffectParameter? _glowColor, _glowLow, _glowHigh, _glowLobe, _bodyOpticalDepth;
+    private readonly EffectTechnique _skyTechnique, _discTechnique;
 
     public SkyRenderer(GraphicsDevice device, Effect skyEffect, FullScreenTriangle triangle)
     {
@@ -36,6 +39,9 @@ public sealed class SkyRenderer
         _glowLow = p["SkyglowLow"];
         _glowHigh = p["SkyglowHigh"];
         _glowLobe = p["SkyglowLobe"];
+        _bodyOpticalDepth = p["BodyOpticalDepthTexture"];
+        _skyTechnique = skyEffect.Techniques["Sky"];
+        _discTechnique = skyEffect.Techniques["SunDisc"];
     }
 
     public void Draw(RenderContext ctx)
@@ -63,7 +69,29 @@ public sealed class SkyRenderer
         _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.None;
         _device.RasterizerState = RasterizerState.CullNone;
+        _effect.CurrentTechnique = _skyTechnique;
         _triangle.Draw(_effect);
+        _device.DepthStencilState = DepthStencilState.Default;
+    }
+
+    /// <summary>
+    /// Adds the solar disc to the bound HDR colour target where the opaque depth buffer still holds the far plane (the
+    /// scene's depth buffer must be attached), times the clouds' transmittance from <paramref name="bodyOpticalDepth"/>
+    /// (<see cref="IVolumetricRenderer.BodyOpticalDepth"/>). Call after <see cref="Draw"/> in the same frame (it reuses its
+    /// view rays).
+    /// </summary>
+    public void DrawSunDisc(RenderContext ctx, Texture2D bodyOpticalDepth)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        if (ctx.SunDiscRadiance == Vector3.Zero)
+            return;
+        _bodyOpticalDepth?.SetValue(bodyOpticalDepth);
+        _device.BlendState = BlendState.Additive;
+        _device.DepthStencilState = DepthStencilState.DepthRead;
+        _device.RasterizerState = RasterizerState.CullNone;
+        _effect.CurrentTechnique = _discTechnique;
+        _triangle.Draw(_effect);
+        _device.BlendState = BlendState.Opaque;
         _device.DepthStencilState = DepthStencilState.Default;
     }
 }

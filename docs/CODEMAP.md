@@ -374,7 +374,8 @@ setup screen's pages edit it (`Game/Menus`). The Location page (`Game/Menus/Loca
 `Engine/Graphics/FrameRenderer.Render`: lighting setup (shadow cascades, IBL, GTAO, local light culling) → sky → stars → opaque scene
 (pavement `Graphics/Airport`, terrain `Graphics/Terrain`, city `Graphics/City`, aircraft `ModelRenderer`: node draws and
 batched parts, `Model.fx` `*Batched` techniques reading the node palette and the lamp buffer) → motion
-vectors → compute over the opaque scene (`FrameRenderer.SceneCompute`, an `ISceneCompute`; none by default, `Graphics/Compute/ComputeProbe` under `--check-compute`) → clouds (`Graphics/Clouds`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`) →
+vectors → compute over the opaque scene (`FrameRenderer.SceneCompute`, an `ISceneCompute`; none by default, `Graphics/Compute/ComputeProbe` under `--check-compute`) → clouds (`Graphics/Clouds`) → the solar disc and the Moon over the sky pixels,
+times the clouds' exact transmittance towards them (`SkyRenderer.DrawSunDisc`, `CelestialRenderer.DrawMoon`) → atmosphere and weather (`Graphics/Atmosphere`, `Graphics/Particles`: the medium up to the opaque depth, each sample seen through the clouds' transmittance function) → the clouds' TAA depth into the linear depth (`IVolumetricRenderer.MergeDepth`) →
 transparents → TAA → light sprites (`Graphics/Lights`), overlays, lens flare → render scale (`HdrResampler`; below 1,
 TAAU inside the TAA resolve or AMD FSR 1 in `FsrUpscaler`, chosen by `PostSettings.Upscaler` / `Upscalers.Effective`)
 → post (`Graphics/Post`: bloom, exposure, tonemap, SMAA/FXAA). The pass list is the XML summary of `FrameRenderer`. Shaders live in
@@ -384,16 +385,43 @@ frames since a pixel's history was last disturbed by a static depth edge sliding
 on the clouds); the rest treatment of still pixels (wide box, longer memory, kept thin features) waits for a full
 jitter cycle of trust, so a hill passing the sea leaves no hatched curtain. A camera cut writes full trust (its history
 is the current frame alone), so the rest treatment never waits after a cut.
-The clouds (`Graphics/Clouds/CloudRenderer`, `Clouds.fx`) are marched at ¼ resolution in a rotating 2×2 pattern,
-reconstructed at ½ resolution over time (`PS_Temporal`: reprojection along the cloud's distance, or the layer's own
-distance through a gap; Catmull-Rom history where the coverage or the shading changes; a 3×3 neighbourhood clip box) and
-composited at full resolution with the depth-aware upsample (silhouette pixels take the matching texels around them).
-They write their own motion for the TAA, blended by their opacity with the background's, and the resolve gives moving
-cloud pixels at least 0.4 of the current frame (`CloudCurrentWeight`): their reconstruction already averaged them.
+The clouds (`Graphics/Clouds/CloudRenderer`, `Clouds.fx`; research 14 N1 §3.3–§3.5) are one ray per half-resolution
+texel through every layer and the cirrus sheet in the order the ray meets them, up to the farthest surface of the
+texel's 2×2 block of screen pixels, segments beyond 5 km with up to half the steps (`PS_March`: one texel per 4×2 block
+of the history per frame in a rotating order, `CloudRendererSettings.MarchBlockTexels`, on the block grid so every lane
+of a warp marches; `PS_MarchNeed` + `PS_MarchExtra`: in place, the texels whose history's first cloud is within 500 m or
+whose history cannot stand for them, only in frames where a layer is within reach, the camera jumped or the view turned,
+`CloudRenderer.ExtraMarchNeeded`). Each texel keeps the radiance, the total transmittance and the transmittance along the
+ray as four node distances (`Atmosphere/CloudNodes.hlsli`); beyond 60 km a stratiform layer is a slab with its column's
+optical depth and diffuse light. One history (`PS_Reconstruct`: reprojected along the cloud distance and the wind, a
+visit blended at `TemporalBlend` × texels per block / 4 (half at rest) or 1/(n+1), clipped to the YCoCg + T box of the
+texels marched this frame that see the same clouds, a near surface's texels apart, and pulled towards them with the
+motion between visits). The composite evaluates, at each
+pixel's own depth, the function of the four texels around it (no depth matching, no edge march). They write their own
+motion for the TAA, blended by their opacity with the background's, and the resolve gives moving cloud pixels at least
+0.4 of the current frame (`CloudCurrentWeight`): their reconstruction already averaged them.
 `--cloud-reference ROWS[:history]` marches every pixel at full resolution, the reference `tools/parity/cloudedges.py`
 measures stairs, grain and edge error against.
+The light under the clouds is one model, the column transport (research 14 N1 §3.2, `Environment/Weather/CloudColumnTransport`,
+its clouds' diffuse transmission bluer with optical depth, `TransmissionTint`, also on the GPU as `ColumnLayerTint`,
+`Graphics/Clouds/CloudColumn`): the camera's column sets the scene's ambient (`CloudRenderer.ApplyAmbient`, after the sky
+lighting), a map of columns around the camera (`Clouds.fx` `Column`) puts the layers in front of the clear sky and ground
+in the IBL environment (`Ibl.fx`, `Atmosphere/CloudColumn.hlsli`), and its CPU twin
+(`Lighting/CloudColumnRadianceField`) gives the diffuse SH. The haze is the clear sky's in-scatter relit by the light at
+the camera (`Atmosphere/Sky.hlsli` `RelitInScatter`: the sky-lit part of the clear in-scatter replaced by the diffuse
+light there, under a deck what its base sends down, and the sun's part as far as the clouds let it through), in the
+scene's aerial perspective, the clouds' and the environment alike.
+The sun's beam through the clouds is one model too, the transmittance cascades (research 14 N1 §3.1,
+`Graphics/Clouds/CloudShadowCascades`, `Clouds.fx` `ShadowCascade`, `Atmosphere/CloudShadow.hlsli`): per-layer Beer maps
+along the sun, near 512² over 60 km and far 256² over 800 km, read by every lit surface, the medium, the exposure meter
+and the clouds' own light beyond their cone. The discs' transmittance is marched separately at full detail
+(`Clouds.fx` `BodySlices`, 64 slices per disc summed by the disc's pixels, `Atmosphere/BodyTransmittance.hlsli`).
 Sky lighting (`SkyLighting.Update`, before the frame) swaps in tables traced off the render thread: the sky and
-aerial-perspective tables on its own worker, the refraction table at the camera on the thread pool
+aerial-perspective tables on its own worker (the environment map is rebuilt with the clouds' column map and with the
+weather medium, `IVolumetricRenderer.ApplyMediumParameters`/`MediumVersion`, the medium pass's own field,
+`Atmosphere/WeatherField.hlsli`; the clear-sky model `Environment/Celestial/AtmosphericScattering` is
+computed at 15 wavelengths, `SpectralSampling`, and converted to sRGB through the CIE functions: the low sun and the
+sunrise sky keep the spectrum's colour), the refraction table at the camera on the thread pool
 (`Graphics/Atmosphere/RefractionCache`, only the first one traced on the render thread).
 
 ### Night lighting (local lights, reflections, shadows)
@@ -456,7 +484,9 @@ mix time, frame time and the share spent presenting, exit code 6 on a failure or
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
 `--lamp-test` lights every cockpit lamp. GPU timestamps:
 `Engine/Graphics/GpuProfiler.cs` over the MonoGame fork's `GpuTimestampPool` (the Clouds section has sub-sections, Opaque has Buildings and
-AirportLights). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
+AirportLights; the report gives the mean and the median per section, the median for comparing builds). The light report
+of a capture adds the camera's cloud column (`CloudColumn.DescribeCameraColumn`: optical depth and coverage per layer,
+the share of the light on the top that reaches the ground). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
 (`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
 regressions: `tools/parity` against captures of the previous `main` (a no-regression check; acceptance is against real
 reference photographs, CLAUDE.md).

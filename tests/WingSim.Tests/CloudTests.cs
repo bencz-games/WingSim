@@ -268,11 +268,12 @@ public class CloudTests
     [Fact]
     public void InCloudVisibilityAndWaterContentMatchPublishedRanges()
     {
-        // Stratus deck, overcast: σ = 0.035 1/m → Koschmieder visibility 3.912/σ ≈ 112 m and LWC ≈ 0.14 g/m³
-        // (St/Sc 0.1–0.5 g/m³, docs/research/03 §7.1; Kunkel 1984 gives ~100 m for this LWC).
+        // Stratus deck, overcast: σ = 0.0625 1/m → Koschmieder visibility 3.912/σ ≈ 63 m and LWC ≈ 0.25 g/m³
+        // (St/Sc 0.1–0.5 g/m³, docs/research/03 §7.1; Kunkel 1984, β = 144.7·LWC^0.88 km⁻¹, gives ~93 m for this LWC
+        // with the larger droplets of fog).
         var clouds = CloudLayers.Parse("st:ovc:300:700", seed: 2);
         Assert.True(clouds.IsInCloud(100, 200, 500));
-        Assert.InRange(clouds.Visibility(100, 200, 500), 80, 150);
+        Assert.InRange(clouds.Visibility(100, 200, 500), 50, 120);
         Assert.InRange(clouds.LiquidWaterContent(100, 200, 500) * 1000, 0.1, 0.5);
         Assert.False(clouds.IsInCloud(100, 200, 250));
         Assert.Equal(double.PositiveInfinity, clouds.Visibility(100, 200, 900));
@@ -290,5 +291,21 @@ public class CloudTests
         Assert.Throws<FormatException>(() => CloudLayers.Parse("cu:9:1000:2000"));
         Assert.Throws<ArgumentException>(() => CloudLayers.Parse("cu:4:1000:2000,sc:4:1500:2500"));
         Assert.Throws<ArgumentException>(() => CloudLayers.Parse("cu:4:2000:1000"));
+    }
+
+    [Fact]
+    public void EachGenusScattersWithItsOwnDropletSize()
+    {
+        // The phase of each layer comes from twice its genus' effective radius (the radius the extinction uses), inside
+        // the 5–50 µm range of the Jendersie & d'Eon 2023 fit: larger convective droplets scatter more forward.
+        double st = 2e6 * CloudLayers.Profile(CloudType.Stratus).EffectiveRadius;
+        double cb = 2e6 * CloudLayers.Profile(CloudType.Cumulonimbus).EffectiveRadius;
+        Assert.InRange(st, 5, 50);
+        Assert.InRange(cb, 5, 50);
+        var stratus = CloudRenderer.PhaseParameters(st);
+        var storm = CloudRenderer.PhaseParameters(cb);
+        Assert.True(storm.X > stratus.X, $"g_HG {stratus.X:0.0000} (stratus) vs {storm.X:0.0000} (cumulonimbus)");
+        Assert.InRange(stratus.X, 0.95f, 1f);
+        Assert.InRange(stratus.W, 0f, 1f);
     }
 }

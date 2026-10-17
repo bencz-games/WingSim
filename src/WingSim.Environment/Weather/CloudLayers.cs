@@ -76,6 +76,17 @@ public readonly record struct CloudTypeProfile(
         if (h < 0 || h > 1) return 0;
         return MathUtil.SmoothStep(ProfileA, ProfileB, h) * (1.0 - MathUtil.SmoothStep(ProfileC, ProfileD, h));
     }
+
+    /// <summary>∫₀¹ <see cref="Height"/>(h) dh (midpoint rule, 256 intervals): the share of the layer's thickness that
+    /// counts at the peak extinction, so the cloudy part's vertical optical depth is σmax · thickness · this.</summary>
+    public double HeightIntegral()
+    {
+        const int N = 256;
+        double sum = 0;
+        for (int i = 0; i < N; i++)
+            sum += Height((i + 0.5) / N);
+        return sum / N;
+    }
 }
 
 /// <summary>
@@ -322,7 +333,11 @@ public sealed class CloudLayers
         // Profiles: Cu rises fast from a flat base and rounds off from mid-height (cauliflower dome), St/As/Ns
         // are flat sheets, Sc flat-topped rolls, Cb nearly full height plus an anvil.
         //                                          a     b     c     d     σmax   rₑ     cell    cellular spread erosion anvil shape
-        CloudType.Stratus => new CloudTypeProfile(0.00, 0.10, 0.75, 1.00, 0.035, 6e-6, 8_000, 0.0, 0.30, 0.20, 0.0, 14_000),
+        // St: LWC 0.25 g/m³ (the middle of St/Sc 0.1–0.5 g/m³, research 03 §7.1) at rₑ 6 µm, σ = 3·LWC/(2·ρw·rₑ)
+        // = 0.0625 1/m. The former 0.035 (LWC 0.14 g/m³, the bottom of the range) gave a 700 m deck an optical depth of
+        // 20: the column let 22 % of the light on its top reach the ground under the overcast preset at a 10° sun,
+        // where the photographs of the condition show about half that (FECHA 4.12, N1 §7).
+        CloudType.Stratus => new CloudTypeProfile(0.00, 0.10, 0.75, 1.00, 0.0625, 6e-6, 8_000, 0.0, 0.30, 0.20, 0.0, 14_000),
         CloudType.Stratocumulus => new CloudTypeProfile(0.00, 0.15, 0.55, 0.95, 0.045, 7e-6, 6_000, 0.4, 0.60, 0.35, 0.0, 6_000),
         CloudType.Cumulus => new CloudTypeProfile(0.00, 0.08, 0.30, 0.95, 0.070, 8e-6, 5_000, 1.0, 0.90, 0.45, 0.0, 4_500),
         CloudType.Altocumulus => new CloudTypeProfile(0.00, 0.20, 0.45, 0.95, 0.030, 6e-6, 4_000, 0.7, 0.70, 0.45, 0.0, 2_000),
@@ -396,6 +411,36 @@ public sealed class CloudLayers
             return p.SigmaMax * ci.Coverage * p.Height((altitudeMsl - ci.BaseMsl) / ci.Thickness);
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Vertical optical depth of the cloudy part of volumetric layer <paramref name="layer"/>: σmax · thickness ·
+    /// ∫P(h) dh (the area-mean extinction <see cref="Extinction"/> divided by the local coverage, integrated over the
+    /// height). Its column, with <see cref="LocalCoverage"/>, is what <see cref="CloudColumnTransport"/> solves.
+    /// </summary>
+    public double VerticalOpticalDepth(int layer)
+    {
+        var l = _volumetric[layer];
+        var p = Profile(l.Type);
+        return p.SigmaMax * l.Thickness * p.HeightIntegral();
+    }
+
+    /// <summary>
+    /// The column of volumetric layers at a horizontal position, from the top down (as
+    /// <see cref="CloudColumnTransport.Solve"/> takes it): each layer's cloudy optical depth and local coverage. Returns
+    /// how many layers were written (all of them; layers without cover at the point keep coverage 0).
+    /// </summary>
+    public int Column(double east, double north, double time, Span<ColumnLayer> column)
+    {
+        int n = _volumetric.Length;
+        if (column.Length < n)
+            throw new ArgumentException($"Room for {n} layers needed.", nameof(column));
+        for (int i = 0; i < n; i++)
+        {
+            int layer = n - 1 - i;
+            column[i] = new ColumnLayer(VerticalOpticalDepth(layer), LocalCoverage(layer, east, north, time));
+        }
+        return n;
     }
 
     /// <summary>True when the area-mean extinction is at least half the genus peak (inside the cloud body).</summary>

@@ -283,7 +283,7 @@ ResolveOut PS_Resolve(FullscreenOut i)
     }
     history = Compress(Expand(history) * ClipParams.y); // pre-exposure changed since last frame
     float currentWeight = lerp(BlendParams.x, BlendParams.y, saturate(speed / BlendParams.z));
-    // Clouds that move on screen lean on this frame: their reconstruction (Clouds.fx PS_Temporal) has already averaged
+    // Clouds that move on screen lean on this frame: their reconstruction (Clouds.fx PS_Reconstruct) has already averaged
     // them over time, and their TAA depth is a transmittance-weighted guess, so the reprojection drifts by a small
     // fraction of a pixel per frame. Over the 25 frames of the rest weight that drift became a lag that blurred and
     // displaced the cruise's cloud deck (edge error against the supersampled reference 15.0, with SMAA 8.5; research 12).

@@ -203,7 +203,9 @@ public sealed class SkyLighting : IDisposable
         ctx.MoonDiscRadiance = ToVector(MoonlightColor * (fullMoon / moonSolidAngle * p));
         ctx.MoonAngularRadius = (float)moon.AngularRadius;
         ctx.SkyAmbient = ToVector(skyMean * p);
+        ctx.ClearSkyAmbient = ctx.SkyAmbient;
         ctx.GroundAmbient = ToVector(groundRadiance * p);
+        ctx.ClearGroundAmbient = ctx.GroundAmbient;
         ctx.NightSkyRadiance = ToVector(nightRadiance * p);
         ctx.SkyLut = _lut;
         ctx.SkyTableRayleighData = _front.RayleighFloats;
@@ -228,6 +230,7 @@ public sealed class SkyLighting : IDisposable
         ctx.DaylightIlluminant = _daylight;
         ctx.DirectHorizontalIlluminance = (float)(sunLight * sinSun + moonLight * sinMoon).Luminance;
         ctx.DiffuseHorizontalIlluminance = (float)(skyMean * Math.PI).Luminance;
+        ctx.ClearDiffuseHorizontalIlluminance = ctx.DiffuseHorizontalIlluminance;
 
         // Aerial perspective from the same aerosol and air as the sky (Common.fxh ApplyAtmosphere).
         ctx.FogDensity = (float)atmosphere.MieExtinctionSeaLevel;

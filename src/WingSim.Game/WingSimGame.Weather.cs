@@ -213,9 +213,10 @@ public sealed partial class WingSimGame
         {
             _clouds.Layers = wx.Clouds;
             _clouds.Profiler = _frame.Profiler;
+            // The light under the clouds at the camera's column (N1 §3.2): ambient, ground, diffuse illuminance.
+            _clouds.ApplyAmbient(_render);
         }
         _atmosphere.Medium = wx.Medium;
-        _atmosphere.AmbientScale = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
         _atmosphere.Time = _session.Clock.Time;
         _atmosphere.Profiler = _frame.Profiler;
         _atmosphere.MediumStartDistance = ActiveCamera is CockpitCamera ? 2.5f : 0f;
@@ -235,7 +236,7 @@ public sealed partial class WingSimGame
         if (_aircraft is not null && _aircraft.Instance.Variables.TryResolve("airdata.tas_mps", out var tasHandle))
             tas = _aircraft.Instance.Variables[tasHandle];
         _precipitation.Airspeed = (float)tas;
-        _precipitation.SunVisibility = AtmosphereRenderer.AmbientUnderClouds(wx.Clouds);
+        _precipitation.SunVisibility = _clouds?.Column.BeamShareAtCamera ?? 1f;
     }
 
     /// <summary>Contrails and smoke: emitted from the aircraft's state in the shared weather, then drifted.</summary>
