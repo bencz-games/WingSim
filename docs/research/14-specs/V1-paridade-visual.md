@@ -103,7 +103,10 @@ mais que ±0,2 EV. **Custo:** histograma 0,05 ms, grade bilateral 0,3–0,4 ms.
 6. **Sombra do sol na cabine (4.11):** cascata própria no referencial do avião (≈ 4,5 m; texels de 2,2/2,9/4,4 mm),
    a cabine fora do mapa de foco; filtro determinístico (mínimo/médio de profundidade em mip para o bloqueador,
    *Gather* bilinear com padrão fixo), sem rotação aleatória por pixel; se ficar parte estocástica, sequência de ruído
-   azul de período ≥ 32 desacoplada das 8 fases do *jitter*.
+   azul de período ≥ 32 desacoplada das 8 fases do *jitter*. **Feito 2026-10-16 (na N1.1) o filtro:** *Gather* bilinear
+   em cada amostra do PCSS, sem rotação abaixo de 3 *texels* de penumbra, busca de bloqueadores sem rotação (FECHA 4.11:
+   sem pontilhado; energia de alta frequência no nível da referência *supersampled* em High e Low). Falta a cascata da
+   cabine, para a largura física da penumbra.
 
 **Aceite:** 4.16 e 4.11 como na FECHA (razão painel/janela das fotos; energia de alta frequência no glareshield igual à
 referência `--render-scale 4 --aa off` em todos os *presets*, parado e em movimento; rebatimento convergido).

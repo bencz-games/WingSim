@@ -347,17 +347,22 @@ raio, marcha até 400 km, caixa de recorte 3×3 na grade dos blocos. Medidas na 
   referência *supersampled* (degraus −0,036 contra −0,028, largura 5,99 px).
 - ✅ o véu lilás da chuva ao nascer do sol (o céu RGB de três comprimentos de onda; global no lugar certo do locus da
   luz do dia a ±0,004 de 60° a 0,5°, teste).
-- 🔴 custo: nuvens 1,37 → 1,94 ms (`core-f-rain-sbrj`), 1,57 → 2,14 (subida), 2,23 → 3,35 (Cu em movimento), 1,63 → 2,69
-  (tempestade) na GTX 1050 Ti; registradores da marcha 124 → 96 (`--pipeline-statistics`, fork 012). Causa: 4× os raios
-  da marcha antiga de ¼ (90 k contra 22,5 k por quadro) e ≈ 1,3 ms de passes fixos (reconstrução, composição,
-  `MarchNeed`, fusão). Candidatos na N1 §7: grade de luz em voxels (Nubis³), marcha em duas resoluções.
-- 🟡 encoberto de SBGR ao sol baixo a 5 990 K (fotos 6 400–7 300 K): a coluna deixa passar 50 % da luz global limpa sob o
-  St do *preset* a 10° de sol (N1 §7).
-- 🟡 a cabine de dia com Cu pela janela pisca mais que no `main` (1 498 → 2 178 ppm; o critério da cena, 200, nenhum dos
-  dois atinge: as nuvens em movimento a 130 m/s).
-- 🟡 o nevoeiro mais escuro em relação à luz incidente (o meio somava 1,2 do campo, agora a média do céu e do chão):
-  `m-p-fog-day` céu de nevoeiro 0,83 → 0,49 na imagem; a medir contra as fotos de `fog-airport` (sem regiões medidas
-  ainda).
+- ✅ custo (critérios do líder, 2026-10-16): marcha de 1 em 8 (blocos 4×2), marcha extra só com camada a menos de 500 m,
+  salto da câmera ou vista girando, segmentos além de 5 km com até metade dos passos, cascatas em 64 faixas. Nuvens
+  (mediana): chuva 1,21 ms (`main` 1,37), subida 1,28 (1,57), Cu em órbita 2,22 (2,23), tempestade 1,60 (1,63), cabine
+  1,96 (2,93). A grade de luz em voxels do Nubis³ fica registrada na N1 §7 para quando apertar de novo.
+- ✅ cabine de dia com Cu pela janela 1 305 ppm (`main` 1 498): a caixa de recorte e o puxão espacial só com os vizinhos
+  que veem as mesmas nuvens (os *texels* claros de um montante tomavam as nuvens ao lado: blocos claros piscando nele),
+  a mistura por visita escalada pelo agendamento, sombra do sol sem pontilhado (FECHA 4.11). O critério da cena (200)
+  segue fora para os dois: as nuvens em movimento a 130 m/s.
+- 🟡 buracos pequenos do deck de Cu no cruzeiro um pouco cheios: 144 níveis contra 130 da referência em resolução cheia
+  com histórico (`main` 146): o histórico reamostrado entre as visitas de 1 em 8.
+- 🟡 encoberto de SBGR ao sol baixo: a coluna agora passa 15 % da luz do topo ao chão (St pelo LWC 0,25 g/m³, era 22 %);
+  horizonte/deck e contraste da base dentro das fotos; a cor (6 086 K) contra 6 400–7 300 K de fotos com balanço de
+  branco automático, a comparar com a mesma correção.
+- ✅ nevoeiro: o campo difuso do meio em primeira ordem (P1) visto ao longo do raio, mais claro olhando para cima: céu/nível
+  1,01 → 1,22 (fotos de `fog-airport` 1,23–1,29), cor 6 543 K (fotos 6 470–6 610 K; o `main` 7 300 K). Aceite na N1 §6
+  item 12.
 - 🟡 cirros acima do deck mais apagados que antes no `core-x-rain-climb-sbrj` (o céu acima do deck deixou de ser
   misturado com o céu CIE encoberto; o céu ficou mais azul, céu perto do horizonte/céu acima 2,06, fotos 1,2–5,0): a
   luz dos cirros é da marcha de hoje, revista na peça 3.

@@ -387,12 +387,16 @@ jitter cycle of trust, so a hill passing the sea leaves no hatched curtain. A ca
 is the current frame alone), so the rest treatment never waits after a cut.
 The clouds (`Graphics/Clouds/CloudRenderer`, `Clouds.fx`; research 14 N1 §3.3–§3.5) are one ray per half-resolution
 texel through every layer and the cirrus sheet in the order the ray meets them, up to the farthest surface of the
-texel's 2×2 block of screen pixels (`PS_March`: one texel per block per frame in a rotating pattern, on the block grid so
-every lane of a warp marches; `PS_MarchExtra`: in place, the texels whose history's first cloud is within 2 km or whose
-history cannot stand for them). Each texel keeps the radiance, the total transmittance and the transmittance along the
+texel's 2×2 block of screen pixels, segments beyond 5 km with up to half the steps (`PS_March`: one texel per 4×2 block
+of the history per frame in a rotating order, `CloudRendererSettings.MarchBlockTexels`, on the block grid so every lane
+of a warp marches; `PS_MarchNeed` + `PS_MarchExtra`: in place, the texels whose history's first cloud is within 500 m or
+whose history cannot stand for them, only in frames where a layer is within reach, the camera jumped or the view turned,
+`CloudRenderer.ExtraMarchNeeded`). Each texel keeps the radiance, the total transmittance and the transmittance along the
 ray as four node distances (`Atmosphere/CloudNodes.hlsli`); beyond 60 km a stratiform layer is a slab with its column's
-optical depth and diffuse light. One history (`PS_Reconstruct`: reprojected along the cloud distance and the wind,
-blended at 1/(n+1), clipped to the YCoCg + T box of the texels marched this frame). The composite evaluates, at each
+optical depth and diffuse light. One history (`PS_Reconstruct`: reprojected along the cloud distance and the wind, a
+visit blended at `TemporalBlend` × texels per block / 4 (half at rest) or 1/(n+1), clipped to the YCoCg + T box of the
+texels marched this frame that see the same clouds, a near surface's texels apart, and pulled towards them with the
+motion between visits). The composite evaluates, at each
 pixel's own depth, the function of the four texels around it (no depth matching, no edge march). They write their own
 motion for the TAA, blended by their opacity with the background's, and the resolve gives moving cloud pixels at least
 0.4 of the current frame (`CloudCurrentWeight`): their reconstruction already averaged them.
@@ -479,7 +483,9 @@ mix time, frame time and the share spent presenting, exit code 6 on a failure or
 the model draw calls per frame by pass (`ModelRenderer.DrawCalls`) and the `MODEL` load report (time, VRAM per part);
 `--lamp-test` lights every cockpit lamp. GPU timestamps:
 `Engine/Graphics/GpuProfiler.cs` over the MonoGame fork's `GpuTimestampPool` (the Clouds section has sub-sections, Opaque has Buildings and
-AirportLights). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
+AirportLights; the report gives the mean and the median per section, the median for comparing builds). The light report
+of a capture adds the camera's cloud column (`CloudColumn.DescribeCameraColumn`: optical depth and coverage per layer,
+the share of the light on the top that reaches the ground). With `--gpu-timing` a capture holds 150 warm-up frames after the terrain settles
 (`WingSimGame.Capture.cs`, `GpuWarmupFrames`) so the GPU times at its boost clock. Every capture reads its pixels in `Game/WingSimGame.Capture.cs` `ReadOutput`, always through an off-screen target. Rendering
 regressions: `tools/parity` against captures of the previous `main` (a no-regression check; acceptance is against real
 reference photographs, CLAUDE.md).

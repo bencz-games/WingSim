@@ -8,8 +8,9 @@ e o meio participante do Hillaire e do Unreal. A auditoria confirmou a suspeita 
 defeito é de estrutura, não de parâmetro. Esta especificação decide **reescrever** o render das nuvens e do meio,
 mantendo o campo que a física lê e os blocos já validados.
 
-**Estado (2026-10-16): N1.1 implementada (peças 1–3) e fechada com medidas; dois critérios em aberto (custo e
-encoberto ao sol baixo); N1.2 a seguir.** Peça 1: o transporte em colunas, o ambiente de uma fonte e a névoa reacesa
+**Estado (2026-10-16): N1.1 implementada (peças 1–3) e fechada com medidas, com os critérios do líder atendidos
+(custo ≤ `main` por cena, cabine ≤ `main`, céu parado ≤ 46 ppm, quadro na chuva ≤ `main`, nevoeiro pelas fotos); N1.2 a
+seguir.** Peça 1: o transporte em colunas, o ambiente de uma fonte e a névoa reacesa
 (decisão 10, §3.2). Peça 2: as cascatas de transmitância do sol (§3.1) e a transmitância exata dos discos (decisão 11).
 Peça 3: a marcha, o histórico e a composição (§3.3–§3.5). Fecho: o céu claro espectral (15 comprimentos de onda,
 `SpectralSampling`, §3.7); a névoa, a chuva e o nevoeiro iluminados pela média do céu e do chão (o meio somava 1,2); o
@@ -18,10 +19,13 @@ das nuvens, a profundidade TAA delas depois (`MergeDepth`); o ambiente do IBL at
 com a névoa da frente da primeira camada acesa pela sombra na câmera; a fase de cada camada pelo raio efetivo do gênero.
 Medido contra o `main` (FECHA 4.12–4.15): piscar no céu da prévia 775 → 17 ppm; pista molhada/deck na tempestade 4,3 →
 0,54 e na chuva 1,43 → 0,48 (fotos 0,45–0,53); o véu lilás da chuva ao nascer do sol saiu; morro/horizonte 0,90–0,95.
-Em aberto: o custo (nuvens 1,37 → 1,94 ms em `core-f-rain-sbrj`, 1,57 → 2,14 na subida, 2,23 → 3,35 nos Cu em
-movimento, 1,63 → 2,69 na tempestade; GTX 1050 Ti, TAA 0,88 ms) e o encoberto ao sol baixo a 5 990 K (fotos
-6 400–7 300 K); a cabine de dia com Cu pela janela pisca mais que no `main` (1 498 → 2 178 ppm, ambos acima de 200).
-Seguimentos no §7.
+Depois (critérios da N1.1, §3.4 e §7): nuvens 1,21 ms na chuva (`main` 1,37), 1,28 na subida (1,57), 2,22 nos Cu em
+órbita (2,23), 1,60 na tempestade (1,63), 1,96 na cabine (2,93) (GTX 1050 Ti, mediana, TAA 0,88–0,93 ms); cabine de dia
+com Cu pela janela 1 305 ppm (`main` 1 498; a sombra do sol sem pontilhado, FECHA 4.11); céu da prévia parada 22–27 ppm,
+quadro 7 699–8 938 (`main` 10 020); St do encoberto pelo LWC (chão/topo 0,221 → 0,154); nevoeiro mais claro olhando
+para cima (céu/nível 1,22, fotos 1,23–1,29; cor 6 543 K, fotos 6 470–6 610 K). Em aberto: a cor do encoberto ao sol
+baixo (6 086 K contra 6 400–7 300 K das fotos com balanço automático) e os buracos pequenos do deck um pouco cheios
+(144 níveis contra 130 da referência; `main` 146). Seguimentos no §7.
 Fecha a FECHA 4.2, 4.3, 4.7, 4.12, 4.13, 4.14 (parte das nuvens e do meio) e a
 parte das nuvens da 4.15; as fotos de referência de cada condição estão em `data/cache/reference-photos` (pesquisa
 16 §10).
@@ -148,8 +152,13 @@ distâncias ao longo do raio (do início ao fim do trecho com nuvem), RGBA16F.
 ### 3.4 Reconstrução
 
 Um histórico em ½: reprojeta pela distância representativa e o vento do campo; caixa YCoCg+T 3×3 dos *texels*
-marchados neste quadro e nos três anteriores (com a idade de cada um); peso do novo ~ 1/4 parado, mais com movimento;
-rejeição por desoclusão pela profundidade de tela do bloco. Os 4 nós de τ são reprojetados e misturados junto.
+marchados neste quadro; peso do novo ~ 1/4 parado, mais com movimento; rejeição por desoclusão pela profundidade de tela
+do bloco. Os 4 nós de τ são reprojetados e misturados junto.
+**Como ficou (2026-10-16):** um *texel* por bloco de 4×2 por quadro (1 em 8, ordem de Bayer); a marcha extra
+(`MarchNeed`) só nos quadros com uma camada a menos de 500 m, um salto da câmera ou a vista girando; a mistura por visita
+`TemporalBlend` × 8/4 = 0,4 (metade parado), sem ganho por movimento; a caixa e o puxão espacial só com os vizinhos que
+veem as mesmas nuvens (o *span* de cada um contra o do *texel*); histórico bilinear; os segmentos além de 5 km com até
+metade dos passos.
 
 ### 3.5 Composição
 
@@ -260,6 +269,13 @@ nas cenas `@core` e `@matrix`, com recortes 2× antes/depois ao lado das fotos:
     somados), ≤ 4 ms em tempestade.
 11. **Temporal em movimento:** `ghosts-cloud`, `ghosts-fog`, `core-f-scattered-motion`, `core-f-haze-dusk-trail`
     sem piora; `--check-flicker` ≤ 46 ppm nas cenas paradas.
+12. **Nevoeiro de dia** (`m-p-fog-day`; regiões medidas em 2026-10-16 nas fotos de `fog-airport` tiradas dentro de
+    nevoeiro denso de dia, `It_was_a_wonder…` e `The_runway_lights…`, com `refphoto.py measure`, céu
+    `[0.1, 0.05, 0.9, 0.3]`, nevoeiro no nível `[0.1, 0.4, 0.9, 0.5]`, chão velado `[0.05, 0.6, 0.45, 0.67]`): cor do
+    nevoeiro xy (0,310–0,313, 0,328–0,334), 6 470–6 610 K, b/r 0,99–1,03; céu/nevoeiro no nível 1,23–1,29 (o nevoeiro é
+    mais claro olhando para cima); chão velado/céu 0,57–0,58. Na cena (céu `[0.46, 0.11, 0.98, 0.28]`, nível
+    `[0.80, 0.42, 0.98, 0.50]`): 2026-10-16 xy (0,312, 0,328), 6 543 K, b/r 1,01; céu/nível 1,22 (o `main` 7 300 K,
+    b/r 1,19, 0,90); o chão perto da câmera não é velado e não se compara com o das fotos.
 
 Testes novos: `CloudTransmittanceTests` (cascatas contra a integral de referência em CPU a 2°, 10°, 60°),
 `CloudColumnTransportTests` (dois fluxos contra Bohren e a soma de camadas), `CloudFieldConsistencyTests` (render ×
@@ -294,10 +310,16 @@ na ordem que tira primeiro os defeitos visíveis** (decisão do líder, 2026-10-
   (90 k contra 22,5 k por quadro), e os passes fixos (reconstrução, composição, `MarchNeed`, fusão de profundidade) somam
   ≈ 1,3 ms. Candidatos medidos depois: a grade de luz em voxels do Nubis³ (Schneider 2023; `references/Frostnova`, sem
   licença, só a técnica: o autor relata 30–40 % do tempo) no lugar das amostras do cone, e a marcha em duas resoluções
-  (perto em ½, longe em ¼).
+  (perto em ½, longe em ¼). **Feito 2026-10-16:** 1 em 8 (45 k raios), a marcha extra só quando precisa, os segmentos
+  longe com até metade dos passos, as cascatas em 64 faixas e a leitura da marcha extra só onde marcada. Mediana do
+  `GpuProfiler` (seção Clouds, ms) contra o `main`: chuva 1,21 (1,37), subida 1,28 (1,57), Cu em órbita 2,22 (2,23),
+  tempestade 1,60 (1,63), cabine 1,96 (2,93). A grade de luz do Nubis³ fica para quando o custo voltar a apertar.
 - **Encoberto ao sol baixo:** debaixo do St OVC do *preset* (τ ≈ 20) o transporte em colunas deixa passar 50 % da luz
   global limpa a 10° de sol (fotos de encoberto espesso: ~10 %), e o feixe quente pesa na cor (deck 5 990 K contra
   6 400–7 300 K das fotos). A medir: o δ-Eddington da coluna em μ₀ = 0,17 contra a referência de Bohren/adding.
+  **2026-10-16:** o transporte confere com Bohren; a causa era a extinção do St (LWC 0,14 g/m³, o fundo da faixa), agora
+  LWC 0,25 g/m³ (σ 0,0625 m⁻¹, τ 36): chão/topo 0,221 → 0,154; a cor do deck (6 086 K) não mudou e as fotos têm balanço
+  de branco automático (FECHA 4.12). Falta citar o LWC e o rₑ de cada gênero contra medidas (Miles et al. 2000).
 
 Primeira frente da entrega de render (pedido do dono: 4.12 e 4.13 primeiro).
 - **N1.1** (incremento 1): §3.1, §3.2, §3.3, §3.4, §3.5, §3.7 (ambiente e SH na GPU) e o disco do sol: 4.12, 4.13,

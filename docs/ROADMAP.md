@@ -9,7 +9,9 @@
   espectral (15 comprimentos de onda), névoa e meio iluminados pela média do céu e do chão, terreno com a perspectiva
   aérea reacesa e Rayleigh, o meio visto pela transmitância das nuvens e o ambiente do IBL através dele: piscar no céu
   775 → 17 ppm, pista molhada/deck 0,48–0,54 (fotos 0,45–0,53), sem o véu lilás na chuva ao nascer do sol (FECHA
-  4.12–4.15; em aberto o custo e o encoberto ao sol baixo).
+  4.12–4.15). Critérios do líder: nuvens ≤ `main` nas quatro cenas de custo (marcha de 1 em 8, marcha extra só quando
+  precisa, passos longe pela metade), cabine sobre Cu 1 305 ppm (`main` 1 498), sombra do sol na cabine sem pontilhado
+  (FECHA 4.11), St pelo LWC (o encoberto passa 15 % da luz), nevoeiro mais claro olhando para cima, como nas fotos.
 - Núcleo double/WGS-84, corpo rígido 6-DOF em ECEF rotativo (RK4, J2, Coriolis), atmosfera US-1976 + QNH/ISA±ΔT, vento em camadas.
 - Pipeline Blender reproduzível (737 MAX 8: 67 peças animáveis, rig de asa com 23 bones, PBR, glTF).
 - Pacotes de aeronave: barramento de variáveis, scripts C# compilados (Roslyn), animações declarativas.
