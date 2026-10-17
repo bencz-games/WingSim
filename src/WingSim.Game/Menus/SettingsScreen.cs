@@ -13,7 +13,7 @@ namespace WingSim.Game.Menus;
 /// Settings overlay, persisted to the user's settings.json: graphics (anti-aliasing, render scale, cloud and
 /// shadow quality, VSync, display mode, resolution), controls (key/button binding editor, joystick axes with
 /// deadzone, expo, sensitivity and inversion and a live response curve), units, sound (master and category volumes,
-/// compressor, sound in the pause menu) and the interface.
+/// compressor, sound while paused) and the interface.
 /// </summary>
 internal sealed class SettingsScreen
 {
@@ -796,7 +796,7 @@ internal sealed class SettingsScreen
         }
         y += 60;
         bool paused = a.PlayWhilePaused;
-        var prow = Row(x, y, w, "Sound in the pause menu", "Keep playing while the simulation is paused", 60);
+        var prow = Row(x, y, w, "Sound while paused", "Keep playing in the pause menu and with the pause key", 60);
         if (_ui.Switch(UiContext.Id("snd.pause"), new UiRect(prow.X - 300, prow.Y, prow.W + 300, prow.H), ref paused))
         {
             a.PlayWhilePaused = paused;

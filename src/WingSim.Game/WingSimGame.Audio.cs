@@ -15,7 +15,7 @@ namespace WingSim.Game;
 /// Sound (research 14 E2): the session's <see cref="AudioEngine"/>, fed once per frame with the aircraft's interpolated
 /// pose, the listener at the active camera and the air there; the device in normal play, nothing in automation (unless
 /// <c>--sound</c>), or an offline WAV on the simulation clock with <c>--audio-capture</c>. Muted on the setup screen,
-/// while loading and in the pause menu (unless the settings keep it).
+/// while loading, and while paused, in the pause menu or by the pause key (unless the settings keep it).
 /// </summary>
 public sealed partial class WingSimGame
 {
@@ -42,7 +42,10 @@ public sealed partial class WingSimGame
             return;
         if (_audio.Recorder is null)
             _audio.Apply(_settings.Audio);
-        bool muted = _mode == Mode.Setup || (_mode == Mode.Paused && !_settings.Audio.PlayWhilePaused);
+        // Both pauses freeze the simulation: the pause menu and the in-flight pause key (owner, 2026-10-16: the engines
+        // kept running in the key pause with the setting off).
+        bool paused = _mode == Mode.Paused || (_mode == Mode.Flying && _paused);
+        bool muted = _mode == Mode.Setup || (paused && !_settings.Audio.PlayWhilePaused);
         var pose = AudioPose(out double time);
         ListenerState listener;
         if (_audioFixedListener is { } fixedPoint)

@@ -150,7 +150,7 @@ public sealed class AudioSettings
     /// <summary>Compress the loud scenes (recommended); off plays the levels as computed, which clip beside a jet at take-off power.</summary>
     public bool Compressor { get; set; } = true;
 
-    /// <summary>Keep the sound playing while the pause menu is open (the simulation is frozen either way).</summary>
+    /// <summary>Keep the sound playing while the simulation is paused (pause menu or pause key; frozen either way).</summary>
     public bool PlayWhilePaused { get; set; }
 }
 
