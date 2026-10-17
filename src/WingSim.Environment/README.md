@@ -35,7 +35,7 @@ renderer needs to draw the same weather. **One weather state feeds both physics 
 | `Gusts/CosineGustEvent`, `SpatialCosineGust`, `TunedDiscreteGust` | (1 − cos) discrete gusts (time and space). |
 | `Shear/OsegueraBowlesMicroburst`, `FFactorEstimator` | Microburst wind field; wind-shear F-factor. |
 | `CloudLayers`, `CloudWeatherMap`, `AtmosphericMedium` | Cloud layers and the 2D weather map shared with the renderer (`VerticalOpticalDepth`, `Column`: a column for the transport below); fog and precipitation medium. |
-| `CloudColumnTransport` | The light under and inside a stack of cloud layers: δ-Eddington two-stream slabs joined by the adding method (research 14 N1 §3.2); the renderer's ambient and environment, and the shader's column map, solve the same equations. |
+| `CloudColumnTransport` | The light under and inside a stack of cloud layers: δ-Eddington two-stream slabs joined by the adding method (research 14 N1 §3.2), the cloudy part's diffuse transmission bluer the thicker it is (`TransmissionTint`, T(λ) ∝ λ^−c measured by Lee & Hernández-Andrés 2005); the renderer's ambient and environment, and the shader's column map, solve the same equations. |
 | `Metar/MetarParser`, `MetarReport`, `MetarScenarioBuilder` | METAR decoding and METAR → scenario. |
 | `RealWeather/*`, `IRealWeatherSource`, `IStationSource` | Station interpolation, winds-aloft climatology/Open-Meteo levels; the source contracts (implemented in `WingSim.Simulation/Weather/AviationWeatherSource`). |
 | `Metar/TafParser`, `TafReport`, `TafTimeline` | TAF decoding (METAR group grammar) and the forecast state at any instant: FM in 10 min, BECMG linear, TEMPO/PROB as deterministic spells, TX/TN curve. |

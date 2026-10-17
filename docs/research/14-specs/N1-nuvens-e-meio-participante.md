@@ -19,13 +19,16 @@ das nuvens, a profundidade TAA delas depois (`MergeDepth`); o ambiente do IBL at
 com a névoa da frente da primeira camada acesa pela sombra na câmera; a fase de cada camada pelo raio efetivo do gênero.
 Medido contra o `main` (FECHA 4.12–4.15): piscar no céu da prévia 775 → 17 ppm; pista molhada/deck na tempestade 4,3 →
 0,54 e na chuva 1,43 → 0,48 (fotos 0,45–0,53); o véu lilás da chuva ao nascer do sol saiu; morro/horizonte 0,90–0,95.
-Depois (critérios da N1.1, §3.4 e §7): nuvens 1,21 ms na chuva (`main` 1,37), 1,28 na subida (1,57), 2,22 nos Cu em
-órbita (2,23), 1,60 na tempestade (1,63), 1,96 na cabine (2,93) (GTX 1050 Ti, mediana, TAA 0,88–0,93 ms); cabine de dia
-com Cu pela janela 1 305 ppm (`main` 1 498; a sombra do sol sem pontilhado, FECHA 4.11); céu da prévia parada 22–27 ppm,
-quadro 7 699–8 938 (`main` 10 020); St do encoberto pelo LWC (chão/topo 0,221 → 0,154); nevoeiro mais claro olhando
-para cima (céu/nível 1,22, fotos 1,23–1,29; cor 6 543 K, fotos 6 470–6 610 K). Em aberto: a cor do encoberto ao sol
-baixo (6 086 K contra 6 400–7 300 K das fotos com balanço automático) e os buracos pequenos do deck um pouco cheios
-(144 níveis contra 130 da referência; `main` 146). Seguimentos no §7.
+Depois (critérios da N1.1, §3.4 e §7), nuvens em A/B intercalado com o `main` (três pares por cena, mesma sessão, média
+da seção Clouds, GTX 1050 Ti): chuva 1,19 ms (`main` 1,37), subida 1,27 (1,51), Cu em órbita 2,10 (2,23), tempestade
+1,59–1,61 (1,62), cabine 1,85–1,87 (2,40); cabine de dia com Cu pela janela 1 310 ppm (`main` 1 498; a sombra do sol sem
+pontilhado, FECHA 4.11); céu da prévia parada 20–22 ppm (`main` 723–796), quadro 7 635–7 711 (`main` 9 434–9 447);
+St do encoberto pelo LWC (chão/topo 0,221 → 0,154) e a transmissão das nuvens azulada com a espessura (Lee &
+Hernández-Andrés 2005): luz sob o encoberto de SBGR 6 535 K (medida publicada 6 320–6 450 K a 5–12° de sol), deck
+6 616–6 703 K (fotos 6 400–7 300 K); chuva ao meio-dia com o deck a 7 731 K (fotos 7 060–9 120 K); nevoeiro mais claro
+olhando para cima (céu/nível 1,22, fotos 1,23–1,29; cor 6 543 K, fotos 6 470–6 610 K). Em aberto: horizonte/deck na
+chuva 0,57 (céu encoberto padrão da CIE 0,59, uma foto 0,98; N1.2), a chuva ao nascer do sol a 9 000 K e os buracos
+pequenos do deck um pouco cheios (144 níveis contra 130 da referência; `main` 146). Seguimentos no §7.
 Fecha a FECHA 4.2, 4.3, 4.7, 4.12, 4.13, 4.14 (parte das nuvens e do meio) e a
 parte das nuvens da 4.15; as fotos de referência de cada condição estão em `data/cache/reference-photos` (pesquisa
 16 §10).
@@ -311,15 +314,19 @@ na ordem que tira primeiro os defeitos visíveis** (decisão do líder, 2026-10-
   ≈ 1,3 ms. Candidatos medidos depois: a grade de luz em voxels do Nubis³ (Schneider 2023; `references/Frostnova`, sem
   licença, só a técnica: o autor relata 30–40 % do tempo) no lugar das amostras do cone, e a marcha em duas resoluções
   (perto em ½, longe em ¼). **Feito 2026-10-16:** 1 em 8 (45 k raios), a marcha extra só quando precisa, os segmentos
-  longe com até metade dos passos, as cascatas em 64 faixas e a leitura da marcha extra só onde marcada. Mediana do
-  `GpuProfiler` (seção Clouds, ms) contra o `main`: chuva 1,21 (1,37), subida 1,28 (1,57), Cu em órbita 2,22 (2,23),
-  tempestade 1,60 (1,63), cabine 1,96 (2,93). A grade de luz do Nubis³ fica para quando o custo voltar a apertar.
+  longe com até metade dos passos (além de 3 km, metade a 15 km), as cascatas em 128 faixas e a leitura da marcha extra
+  só onde marcada. A/B intercalado (três pares, média da seção Clouds, ms; o `main` não tem a mediana): chuva 1,190–1,197
+  (`main` 1,364–1,368), subida 1,265–1,268 (1,510–1,514), Cu em órbita 2,094–2,102 (2,224–2,225, uma corrida do `main`
+  carregada 2,834), tempestade 1,592–1,610 (1,618–1,624), cabine 1,850–1,872 (2,402–2,409). A grade de luz do Nubis³ fica
+  para quando o custo voltar a apertar.
 - **Encoberto ao sol baixo:** debaixo do St OVC do *preset* (τ ≈ 20) o transporte em colunas deixa passar 50 % da luz
   global limpa a 10° de sol (fotos de encoberto espesso: ~10 %), e o feixe quente pesa na cor (deck 5 990 K contra
   6 400–7 300 K das fotos). A medir: o δ-Eddington da coluna em μ₀ = 0,17 contra a referência de Bohren/adding.
   **2026-10-16:** o transporte confere com Bohren; a causa era a extinção do St (LWC 0,14 g/m³, o fundo da faixa), agora
-  LWC 0,25 g/m³ (σ 0,0625 m⁻¹, τ 36): chão/topo 0,221 → 0,154; a cor do deck (6 086 K) não mudou e as fotos têm balanço
-  de branco automático (FECHA 4.12). Falta citar o LWC e o rₑ de cada gênero contra medidas (Miles et al. 2000).
+  LWC 0,25 g/m³ (σ 0,0625 m⁻¹, τ 36): chão/topo 0,221 → 0,154. A cor: a nuvem transmitia em cinza a luz quente do topo;
+  agora a transmissão difusa azula com a espessura, T(λ) ∝ λ^−c (Lee & Hernández-Andrés 2005, `TransmissionTint`): luz
+  no chão 5 931 → 6 535 K, deck 6 616–6 703 K (FECHA 4.12). Falta citar o LWC e o rₑ de cada gênero contra medidas
+  (Miles et al. 2000) e medir a profundidade óptica dos grupos do artigo (c por τ foi inferido pela Eq. 2 dele).
 
 Primeira frente da entrega de render (pedido do dono: 4.12 e 4.13 primeiro).
 - **N1.1** (incremento 1): §3.1, §3.2, §3.3, §3.4, §3.5, §3.7 (ambiente e SH na GPU) e o disco do sol: 4.12, 4.13,

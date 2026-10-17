@@ -348,18 +348,23 @@ raio, marcha até 400 km, caixa de recorte 3×3 na grade dos blocos. Medidas na 
 - ✅ o véu lilás da chuva ao nascer do sol (o céu RGB de três comprimentos de onda; global no lugar certo do locus da
   luz do dia a ±0,004 de 60° a 0,5°, teste).
 - ✅ custo (critérios do líder, 2026-10-16): marcha de 1 em 8 (blocos 4×2), marcha extra só com camada a menos de 500 m,
-  salto da câmera ou vista girando, segmentos além de 5 km com até metade dos passos, cascatas em 64 faixas. Nuvens
-  (mediana): chuva 1,21 ms (`main` 1,37), subida 1,28 (1,57), Cu em órbita 2,22 (2,23), tempestade 1,60 (1,63), cabine
-  1,96 (2,93). A grade de luz em voxels do Nubis³ fica registrada na N1 §7 para quando apertar de novo.
+  salto da câmera ou vista girando, segmentos além de 3 km com até metade dos passos, cascatas em 128 faixas. A/B
+  intercalado, três pares, média da seção Clouds: chuva 1,19 ms (`main` 1,37), subida 1,27 (1,51), Cu em órbita 2,10
+  (2,23), tempestade 1,59–1,61 (1,62), cabine 1,85–1,87 (2,40). A grade de luz em voxels do Nubis³ fica registrada na N1
+  §7 para quando apertar de novo.
 - ✅ cabine de dia com Cu pela janela 1 305 ppm (`main` 1 498): a caixa de recorte e o puxão espacial só com os vizinhos
   que veem as mesmas nuvens (os *texels* claros de um montante tomavam as nuvens ao lado: blocos claros piscando nele),
   a mistura por visita escalada pelo agendamento, sombra do sol sem pontilhado (FECHA 4.11). O critério da cena (200)
   segue fora para os dois: as nuvens em movimento a 130 m/s.
 - 🟡 buracos pequenos do deck de Cu no cruzeiro um pouco cheios: 144 níveis contra 130 da referência em resolução cheia
   com histórico (`main` 146): o histórico reamostrado entre as visitas de 1 em 8.
-- 🟡 encoberto de SBGR ao sol baixo: a coluna agora passa 15 % da luz do topo ao chão (St pelo LWC 0,25 g/m³, era 22 %);
-  horizonte/deck e contraste da base dentro das fotos; a cor (6 086 K) contra 6 400–7 300 K de fotos com balanço de
-  branco automático, a comparar com a mesma correção.
+- ✅ encoberto de SBGR ao sol baixo: a coluna passa 15 % da luz do topo ao chão (St pelo LWC 0,25 g/m³, era 22 %);
+  horizonte/deck e contraste da base dentro das fotos; a transmissão das nuvens azulada com a espessura (Lee &
+  Hernández-Andrés 2005, T(λ) ∝ λ^−c): luz no chão 6 535 K (medida publicada a 5–12° de sol 6 320–6 450 K), deck
+  6 616–6 703 K (fotos 6 400–7 300 K).
+- 🟡 chuva: deck ao meio-dia 7 731 K e chão/deck 0,32 dentro das fotos; horizonte/deck 0,57 contra o céu encoberto padrão
+  da CIE (0,59) e uma foto (0,98): para a N1.2 com uma cena de geometria igual à das fotos. Ao nascer do sol (sol a 4°)
+  o deck a 9 000 K, no extremo medido pelos autores (9 316 K a 5°).
 - ✅ nevoeiro: o campo difuso do meio em primeira ordem (P1) visto ao longo do raio, mais claro olhando para cima: céu/nível
   1,01 → 1,22 (fotos de `fog-airport` 1,23–1,29), cor 6 543 K (fotos 6 470–6 610 K; o `main` 7 300 K). Aceite na N1 §6
   item 12.

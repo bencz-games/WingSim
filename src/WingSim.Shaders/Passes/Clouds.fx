@@ -639,14 +639,17 @@ ColumnTargets PS_Column(RayOut i)
             float c = coverage[k];
             float4 slab = ColumnSlab(ColumnLayerGeom[k].z, sunUp ? mu0 : 1.0);
             float3 beam = sunUp ? SunAt(ColumnLayerGeom[k].y) * (mu0 * beamShare) : 0.0;
-            float rd = c * slab.w, td = 1.0 - rd;
+            float rd = c * slab.w;
             float beamThrough = 1.0 - c + c * slab.z;
             float rb = below[k];
             float3 beamOut = beam * beamThrough;
-            float3 downBase = (beam * (c * slab.y) + down * td + beamOut * (rb * rd)) / (1.0 - rd * rb);
+            // The cloudy part's diffuse transmission is bluer than what it receives (CloudColumnTransport.TransmissionTint).
+            float3 tint = ColumnLayerTint[k].rgb;
+            float3 throughCloud = (beam * slab.y + down * (1.0 - slab.w)) * tint;
+            float3 downBase = (throughCloud * c + down * (1.0 - c) + beamOut * (rb * rd)) / (1.0 - rd * rb);
             float3 upBase = (downBase + beamOut) * rb;
-            float3 upTop = beam * slab.x + down * slab.w + upBase * (1.0 - slab.w);
-            float3 downBaseCloud = beam * slab.y + down * (1.0 - slab.w) + upBase * slab.w;
+            float3 upTop = beam * slab.x + down * slab.w + upBase * tint * (1.0 - slab.w);
+            float3 downBaseCloud = throughCloud + upBase * slab.w;
             if (k == band)
             {
                 o.Down = float4(down, beamShare);
@@ -771,10 +774,10 @@ void MarchSegment(inout MarchState s, float3 rd, uint k, float t0, float t1, flo
     float large = LargeAt(rd * (0.5 * (t0 + t1)), l);
     // Step: a fixed count across the segment, kept between a near bound (fine detail close by) and a far bound that
     // grows with distance, so a camera inside a thick layer still samples densely near itself.
-    // Near and far resolution along the ray (N1 §7, the two-resolution march): a segment that starts beyond 5 km takes
-    // fewer steps, down to half at 20 km, where a march texel covers tens of metres of cloud and the haze in front
+    // Near and far resolution along the ray (N1 §7, the two-resolution march): a segment that starts beyond 3 km takes
+    // fewer steps, down to half at 15 km, where a march texel covers tens of metres of cloud and the haze in front
     // softens what the steps resolve (the noise LOD follows the step: footprint below).
-    float dsSegment = (t1 - t0) / (MarchParams.y * lerp(1.0, 0.5, saturate((t0 - 5000.0) / 15000.0)));
+    float dsSegment = (t1 - t0) / (MarchParams.y * lerp(1.0, 0.5, saturate((t0 - 3000.0) / 12000.0)));
     float ds = clamp(dsSegment, MarchParams.z + t0 * 0.004, MarchParams.z + t0 * MarchParams.w);
     float t = t0 + ds * jitter;
     bool wasEmpty = false;

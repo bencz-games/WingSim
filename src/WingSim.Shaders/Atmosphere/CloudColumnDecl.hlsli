@@ -8,6 +8,7 @@
 
 #define CLOUD_COLUMN_CONSTANTS \
     float4 ColumnLayerGeom[CLOUD_COLUMN_LAYERS]; /* x base, y top (m MSL), z cloudy vertical optical depth, w cloud size (m) */ \
+    float4 ColumnLayerTint[CLOUD_COLUMN_LAYERS]; /* rgb colour of the cloudy part's diffuse transmission (CloudColumnTransport.TransmissionTint) */ \
     float4 ColumnParams;   /* x 1/cell size (1/m), y cells per side, z layer bands of the map, w layer count */ \
     float4 ColumnOrigin;   /* xy camera-relative render x/z of the centre of cell (0, 0) (m), z 1 = map valid */
 

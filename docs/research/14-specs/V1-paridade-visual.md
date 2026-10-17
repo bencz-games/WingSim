@@ -106,7 +106,8 @@ mais que ±0,2 EV. **Custo:** histograma 0,05 ms, grade bilateral 0,3–0,4 ms.
    azul de período ≥ 32 desacoplada das 8 fases do *jitter*. **Feito 2026-10-16 (na N1.1) o filtro:** *Gather* bilinear
    em cada amostra do PCSS, sem rotação abaixo de 3 *texels* de penumbra, busca de bloqueadores sem rotação (FECHA 4.11:
    sem pontilhado; energia de alta frequência no nível da referência *supersampled* em High e Low). Falta a cascata da
-   cabine, para a largura física da penumbra.
+   cabine, para a largura física da penumbra (3–14 mm; hoje ≥ 1,5 *texel* da cascata de foco, 3 cm no High, como no
+   `main`): este item é o dono dela, a FECHA 4.11 remete aqui.
 
 **Aceite:** 4.16 e 4.11 como na FECHA (razão painel/janela das fotos; energia de alta frequência no glareshield igual à
 referência `--render-scale 4 --aa off` em todos os *presets*, parado e em movimento; rebatimento convergido).

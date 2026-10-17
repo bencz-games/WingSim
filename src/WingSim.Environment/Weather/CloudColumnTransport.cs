@@ -43,6 +43,46 @@ public static class CloudColumnTransport
     public const int MaxLayers = CloudLayers.MaxVolumetricLayers;
 
     /// <summary>
+    /// Exponent c of the spectral transmission T(λ) ∝ λ^−c of a cloud per unit of its vertical optical depth. Lee &amp;
+    /// Hernández-Andrés (2005, "Colors of the daytime overcast sky", Appl. Opt. 44, 5712–5722) measured overcasts bluing
+    /// the daylight on their tops, more the thicker the cloud: stratus T(λ) ∝ λ^−0.270 for the brighter group and
+    /// λ^−0.611 for the darker one (their Fig. 9), a 100 m stratus nearly neutral (c = 0.065, MODTRAN, Fig. 11), from
+    /// absorption by the droplets beyond 590 nm that multiple scattering amplifies. The paper does not print the groups'
+    /// optical depths: 0.011 per unit puts c = 0.27 at τ ≈ 25 (its Eq. 2 at T ≈ 0.4) and 0.065 at τ ≈ 6.
+    /// </summary>
+    public const double BluingPerOpticalDepth = 0.011;
+
+    /// <summary>Largest exponent of <see cref="BluingPerOpticalDepth"/>: the darkest stratus group measured (λ^−0.611).</summary>
+    public const double MaxBluingExponent = 0.611;
+
+    /// <summary>
+    /// The colour of the light a cloud of vertical optical depth <paramref name="tau"/> transmits diffusely, as a
+    /// channel-wise factor of unit luminance on linear sRGB: the filter λ^−c (<see cref="BluingPerOpticalDepth"/>) applied
+    /// to the sun's spectrum through the spectral samples of the sky model. A grey cloud left the overcast at the colour
+    /// of the light on its top, which at a low sun is mostly the warm beam: the SBGR deck at a 10° sun read 5 930 K at the
+    /// ground (6 540 K with the tint), where the same authors measured 6 320–6 450 K beneath overcasts at 5–12° of sun
+    /// (their Table 2) and 6 358 ± 336 K over all their 4 278 overcast spectra.
+    /// </summary>
+    public static Rgb TransmissionTint(double tau)
+    {
+        double c = Math.Min(BluingPerOpticalDepth * Math.Max(tau, 0), MaxBluingExponent);
+        if (c <= 0)
+            return new Rgb(1, 1, 1);
+        double r = 0, g = 0, b = 0;
+        for (int band = 0; band < SpectralSampling.Bands; band++)
+        {
+            var (l0, l1, l2) = SpectralSampling.BandWavelengths(band);
+            var m = SpectralSampling.BandToSrgb(band);
+            double t0 = Math.Pow(l0 / 550.0, -c), t1 = Math.Pow(l1 / 550.0, -c), t2 = Math.Pow(l2 / 550.0, -c);
+            r += m.M11 * t0 + m.M12 * t1 + m.M13 * t2;
+            g += m.M21 * t0 + m.M22 * t1 + m.M23 * t2;
+            b += m.M31 * t0 + m.M32 * t1 + m.M33 * t2;
+        }
+        var tint = new Rgb(r, g, b);
+        return tint * (1 / tint.Luminance);
+    }
+
+    /// <summary>
     /// Reflectance and transmittances of a conservative slab of optical depth <paramref name="tau"/> lit by a beam
     /// at cosine of zenith angle <paramref name="mu0"/> (δ-Eddington): beam reflectance, beam turned into diffuse
     /// transmitted light, the direct transmittance, and the reflectance and transmittance under diffuse light.
@@ -98,16 +138,20 @@ public static class CloudColumnTransport
             double c = Math.Clamp(layer.Coverage, 0, 1);
             var cloud = sunUp ? Slab(layer.OpticalDepth, mu0) : Slab(layer.OpticalDepth, 1);
             var beam = sunUp ? beamTop[i] * (mu0 * beamShare) : default;
-            double rd = c * cloud.DiffuseReflect, td = 1 - c + c * cloud.DiffuseTransmit;
+            double rd = c * cloud.DiffuseReflect;
             double beamThrough = 1 - c + c * cloud.Direct;
             double rb = reflectBelow[i + 1];
             var beamOut = beam * beamThrough;
+            // What the cloudy part transmits diffusely is bluer than what it receives (TransmissionTint); the gaps and the
+            // reflections keep their colour.
+            var tint = TransmissionTint(layer.OpticalDepth);
             // Diffuse light leaving the base downwards (area mean), with the reflections between this layer and the
             // column below; what rises onto the base; and the cloudy part's own emergent light.
-            var downBase = (beam * (c * cloud.DiffuseFromBeam) + down * td + beamOut * (rb * rd)) * (1 / (1 - rd * rb));
+            var throughCloud = (beam * cloud.DiffuseFromBeam + down * cloud.DiffuseTransmit) * tint;
+            var downBase = (throughCloud * c + down * (1 - c) + beamOut * (rb * rd)) * (1 / (1 - rd * rb));
             var upBase = (downBase + beamOut) * rb;
-            var upTopCloud = beam * cloud.Reflect + down * cloud.DiffuseReflect + upBase * cloud.DiffuseTransmit;
-            var downBaseCloud = beam * cloud.DiffuseFromBeam + down * cloud.DiffuseTransmit + upBase * cloud.DiffuseReflect;
+            var upTopCloud = beam * cloud.Reflect + down * cloud.DiffuseReflect + upBase * tint * cloud.DiffuseTransmit;
+            var downBaseCloud = throughCloud + upBase * cloud.DiffuseReflect;
             fluxes[i] = new ColumnFluxes(beam, down, upTopCloud, downBaseCloud, upBase, beamShare);
             down = downBase;
             beamShare *= beamThrough;

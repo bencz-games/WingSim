@@ -40,6 +40,7 @@ public sealed class CloudColumn : IDisposable
     private readonly RenderTarget2D _down, _up, _base;
     private readonly RenderTargetBinding[] _targets = new RenderTargetBinding[3];
     private readonly Vector4[] _geom = new Vector4[CloudLayers.MaxVolumetricLayers];
+    private readonly Vector4[] _tint = new Vector4[CloudLayers.MaxVolumetricLayers];   // CloudColumnTransport.TransmissionTint per layer
     private readonly ColumnLayer[] _column = new ColumnLayer[CloudColumnTransport.MaxLayers];
     private readonly Rgb[] _beamTop = new Rgb[CloudColumnTransport.MaxLayers];
     private readonly ColumnFluxes[] _fluxes = new ColumnFluxes[CloudColumnTransport.MaxLayers];
@@ -246,6 +247,7 @@ public sealed class CloudColumn : IDisposable
         var p = effect.Parameters;
         var cam = CameraWeather;
         p["ColumnLayerGeom"]?.SetValue(_geom);
+        p["ColumnLayerTint"]?.SetValue(_tint);
         p["ColumnParams"]?.SetValue(new Vector4(1f / CellSize, Cells, CloudLayers.MaxVolumetricLayers, _layers?.Volumetric.Length ?? 0));
         p["ColumnOrigin"]?.SetValue(new Vector4((float)(_builtOrigin.X - cam.X), (float)(_builtOrigin.Z - cam.Z), valid ? 1f : 0f, 0f));
         p["ColumnDownTexture"]?.SetValue(_down);
@@ -271,6 +273,8 @@ public sealed class CloudColumn : IDisposable
                 ? new Vector4((float)volumetric[i].BaseMsl, (float)volumetric[i].TopMsl, (float)layers.VerticalOpticalDepth(i),
                     (float)CloudColumnRadianceField.CloudSize(volumetric[i].Type))
                 : new Vector4(1e6f, 1e6f + 1, 0f, 0f);
+            var tint = CloudColumnTransport.TransmissionTint(_geom[i].Z);
+            _tint[i] = new Vector4((float)tint.R, (float)tint.G, (float)tint.B, 1f);
         }
     }
 

@@ -63,10 +63,35 @@ public sealed class CloudColumnTransportTests
         var (beam, ground) = CloudColumnTransport.Solve(layers, [default], sky, 0, albedo, fluxes);
         Assert.Equal(0, beam.G);
         var f = fluxes[0];
-        // Area mean of the light leaving the top: the cloudy part's and, through the gap, what rises from below.
-        double up = 0.6 * f.UpTopCloud.G + 0.4 * f.UpBase.G;
-        double absorbed = (1 - albedo) * ground.G;
-        Assert.Equal(sky.G, up + absorbed, 6);
+        // Area mean of the light leaving the top: the cloudy part's and, through the gap, what rises from below. The
+        // transmission's tint (unit luminance, TransmissionTint) moves light between the channels, not its luminance,
+        // except where the light crosses the cloud twice (down and back up): a fraction of a per cent here.
+        var up = f.UpTopCloud * 0.6 + f.UpBase * 0.4;
+        var absorbed = ground * (1 - albedo);
+        Assert.Equal(1.0, (up + absorbed).Luminance / sky.Luminance, 2);
+    }
+
+    [Fact]
+    public void ThickCloudsTransmitBluerLight()
+    {
+        // Lee & Hernández-Andrés 2005 (Appl. Opt. 44, 5712): overcasts blue the daylight on their tops, more the
+        // thicker they are, T(λ) ∝ λ^−c with c 0.27–0.61 for stratus. The tint keeps the luminance and is grey without
+        // cloud.
+        var none = CloudColumnTransport.TransmissionTint(0);
+        Assert.Equal(1.0, none.R, 12);
+        Assert.Equal(1.0, none.B, 12);
+        var thin = CloudColumnTransport.TransmissionTint(6);
+        var deck = CloudColumnTransport.TransmissionTint(36);
+        var thick = CloudColumnTransport.TransmissionTint(130);
+        Assert.Equal(1.0, deck.Luminance, 9);
+        Assert.True(thin.B / thin.R > 1.0 && deck.B / deck.R > thin.B / thin.R && thick.B / thick.R > deck.B / deck.R);
+        // λ^−0.611 (the darkest group measured) between the wavelengths the sRGB blue and red channels gather from the
+        // sun's spectrum (≈ 450 and 620 nm) is ≈ 1.22; integrated over the spectral samples 1.25.
+        Assert.InRange(thick.B / thick.R, 1.15, 1.30);
+        // A deck at τ 36 under a low sun's warm light: the light under it is bluer than the light on its top.
+        var top = new Rgb(1.0, 0.86, 0.66);   // ≈ 5 200 K, the mix of a 10° sun and the sky over the deck
+        var under = top * deck;
+        Assert.True(under.B / under.R > top.B / top.R * 1.05, $"b/r {under.B / under.R:0.000} against {top.B / top.R:0.000}");
     }
 
     [Fact]

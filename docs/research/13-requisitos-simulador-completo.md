@@ -469,7 +469,7 @@ projeto segue.
 | Item | Estado | Observação |
 |---|---|---|
 | Visibilidade predominante, RVR | ✅ | Koschmieder, Allard; `RunwayLightsDisappearAtTheRvr` |
-| Névoa, nevoeiro, chuva, neve | ✅ | nevoeiro de dia medido contra as fotos de `fog-airport` (N1 §6 item 12: cor 6 543 K contra 6 470–6 610 K, céu/nível 1,22 contra 1,23–1,29, o campo difuso P1 do meio) |
+| Névoa, nevoeiro, chuva, neve | ✅ | cor da luz sob encoberto e chuva pela transmissão azulada das nuvens (Lee & Hernández-Andrés 2005: 6 535 K sob o St de SBGR contra 6 320–6 450 K medidos; deck da chuva 7 731 K nas fotos); nevoeiro de dia medido contra as fotos de `fog-airport` (N1 §6 item 12: cor 6 543 K contra 6 470–6 610 K, céu/nível 1,22 contra 1,23–1,29, o campo difuso P1 do meio) |
 | Poeira, areia | 🔴 | METAR DU/SA/DS/SS: aerossol mineral (cor e espectro próprios) |
 | Bruma, aerossóis | ✅ | Hänel |
 | Visibilidade horizontal e vertical (oblíqua) | ✅ | meio integrado ao longo do raio |

@@ -403,6 +403,7 @@ motion for the TAA, blended by their opacity with the background's, and the reso
 `--cloud-reference ROWS[:history]` marches every pixel at full resolution, the reference `tools/parity/cloudedges.py`
 measures stairs, grain and edge error against.
 The light under the clouds is one model, the column transport (research 14 N1 §3.2, `Environment/Weather/CloudColumnTransport`,
+its clouds' diffuse transmission bluer with optical depth, `TransmissionTint`, also on the GPU as `ColumnLayerTint`,
 `Graphics/Clouds/CloudColumn`): the camera's column sets the scene's ambient (`CloudRenderer.ApplyAmbient`, after the sky
 lighting), a map of columns around the camera (`Clouds.fx` `Column`) puts the layers in front of the clear sky and ground
 in the IBL environment (`Ibl.fx`, `Atmosphere/CloudColumn.hlsli`), and its CPU twin
