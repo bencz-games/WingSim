@@ -372,3 +372,74 @@ docs/CODEMAP.md, ARCHITECTURE.md, READMEs, pesquisa 11, 13, 16, backlog 08, FECH
 
 Pesquisa 16 (auditoria, com as evidências por arquivo e linha) e as fontes citadas em cada seção acima; a lista
 completa com URLs entra na implementação de cada item, verificada.
+
+## 14. Lista de fotorrealismo do dono (2026-10-17): o que já existe, o que está especificado, o que entra
+
+O dono trouxe uma lista geral de técnicas de fotorrealismo (fundamentos, materiais, luz direta, indireta, reflexos,
+atmosfera, pós, arquitetura, validação). Ela foi cruzada com o código e as especificações. Só o que faltava entra
+como item novo (14.1–14.6).
+
+| Bloco da lista | No WingSim |
+|---|---|
+| Fluxo linear, HDR em ponto flutuante | feito: cor em linear, *targets* fp16, saída sRGB no fim |
+| Unidades físicas de luz | feito: sol e céu em lux/cd·m⁻², luzes em cd (`lights.json`, ICAO para o aeroporto), EV100 |
+| Exposição física e adaptação | feito: medição incidente pela região vista com constantes do olho (`PostExposure.fx`); tom local e adaptação na §1 |
+| Tonemapping fílmico | feito: transformação fotográfica própria (Fry 2017), Khronos PBR Neutral e AgX (`DisplayTransform`) |
+| LUT 3D de *grading* | **não adotada como padrão**: a meta é colorimétrica (ColorChecker ΔE00 1,16–2,54) e o aceite é contra fotos; um *look* artístico em cima estragaria a medição. Pode entrar só como opção do usuário, desligada |
+| GGX, Smith correlacionado, Schlick; metal/rugosidade | feito (`Brdf.hlsli`) |
+| Compensação de multiespalhamento | feito (Fdez-Agüera 2019, `EnvironmentBrdf`) |
+| *Specular antialiasing* | feito (`Brdf.hlsli`, `Material.hlsli`) |
+| Tangentes MikkTSpace | feito (`TangentGenerator`) |
+| *Parallax occlusion* | feito no pavimento (`Pavement.fx`) |
+| *Clear coat* | feito no `Model.fx`; reflexo de verdade na pintura pela §3 (SSR e sonda do avião) |
+| *Sheen* (tecido) | **falta**: 14.2 |
+| Luzes de área (LTC, ponto representativo) | especificado: §2.5 (esfera/tubo de Karis 2013 para luzes locais, LTC para as telas) |
+| Atenuação inversa do quadrado com janela | feito: inverso do quadrado em cd (`Shading.hlsli`); a luz é descartada onde o pico cai abaixo de 10⁻⁴·d², sem função de janela (sem degrau visível nesse nível) |
+| Perfis IES | parcial: feixes em cd por ângulo nos pacotes e no ICAO; **falta** tabela angular medida: 14.4 |
+| CSM estáveis com PCF/PCSS | feito; cascata da cabine na §2.6 |
+| *Contact shadows* | **falta**: 14.1 |
+| IBL (SH, *split-sum*), sonda do céu dinâmica | feito (`Ibl.fx`, céu e nuvens no mapa a cada mudança) |
+| Sondas locais com correção de paralaxe, volumes de irradiância | especificado: §3.1–3.2 (fora, avião) e §2.3 (cabine, transporte pré-calculado: melhor que *lightmap* porque o sol se move) |
+| GTAO e oclusão especular | feito (GTAO; oclusão especular de Lagarde 2014) |
+| SSGI | coberto pelas sondas da §3 e, em GPU moderna, pela GI por raio da [R2](R2-ray-tracing.md) |
+| SSR, reflexo planar | SSR especificada na §3.3; reflexo planar não entra (a SSR com *fallback* para a sonda cobre água e pista; a R2 faz o fora da tela) |
+| Céu de Hillaire, perspectiva aérea | feito, espectral (15 comprimentos de onda) |
+| Neblina em *froxels* | especificada: [N1](N1-nuvens-e-meio-participante.md).2 |
+| Nuvens volumétricas | feito (N1.1); o quadriculado do relato de 2026-10-17 está com a N1 |
+| TAA, *bloom* sem limiar, *flare*, nitidez | feito (TAA de Karis, *bloom* em pirâmide sem limiar, *flare*, RCAS do FSR 1); ajustes no incremento de lâmpadas e TAA (§11.2) |
+| Profundidade de campo, *motion blur* | especificados: §10 (câmeras externas e modo foto; desligados na cabine) |
+| Imperfeições de lente (vinheta, aberração, grão, sujeira) | **falta**: 14.3 |
+| Forward+ em *tiles*, *prepass*, vetores de movimento | feito (`LightCull.fx`) |
+| Decalques | parcial: sujeira e desgaste do avião na §8.3; **falta** a cabine: 14.5 |
+| Albedo plausível, modos de depuração | parcial: ColorChecker e falsa cor de EV100 existem; **faltam** os modos de material e a marcação de albedo inválido: 14.6 |
+| Esferas de calibração (cinza 18 %, cromada) | **falta**: 14.6 |
+
+**Itens novos:**
+1. ***Contact shadows* em tela** (caminho Pascal; na GPU moderna a sombra por raio da R2): uma marcha curta pela
+   profundidade em direção ao sol, ≤ 16 passos, comprimento em metros pela distância (pneus e trem no pavimento,
+   botões e legendas do painel, frestas). Aceite: a linha de contato do pneu nas fotos de avião na pista ao sol;
+   sem halo na silhueta, parado e em movimento (`ghosts-*`); custo ≤ 0,2 ms. Incremento Cabine (§11.4) para o painel,
+   Reflexos e GI (§11.7) para o resto.
+2. ***Sheen* para tecidos** (bancos, carpete, cortinas, cintos): o lobo de Charlie (Estevez e Kulla 2017) com o
+   albedo direcional pré-calculado para conservar energia, `sheenColor`/`sheenRoughness` do glTF
+   (`KHR_materials_sheen`). Aceite: bancos da cabine contra fotos de cabine de A320 com a mesma luz. Incremento
+   Cabine.
+3. **Imperfeições de lente, só nas câmeras externas e no modo foto** (na cabine é o olho, que não tem nenhuma):
+   - vinheta de cos⁴ pelo campo de visão;
+   - aberração cromática lateral de lente real (≤ 1 px na borda a 1600×900);
+   - grão pelo ISO da exposição;
+   - sujeira na lente acesa pelo *bloom*.
+   Tudo desligado por padrão e medido contra fotos da mesma lente. Junto da §10.
+4. **Perfis fotométricos medidos**: tabela angular (importação IES LM-63 ou EULUMDAT) por luz no `lights.json` e no
+   `cockpit.json → lights`, no lugar do feixe analítico onde o fabricante publica a curva (faróis de pouso e táxi,
+   *flood*). Aceite: isolux no pavimento contra a curva publicada. Incremento de lâmpadas (§11.2).
+5. **Sujeira e uso na cabine**: variação de rugosidade por máscara (dedos nas telas e nos botões, desgaste do
+   *sidestick*, poeira no glareshield), gerada na carga pela geometria, como a §8.3 faz para o lado de fora. Aceite:
+   os reflexos nas telas e no glareshield contra fotos de cabine com o sol. Incremento Cabine.
+6. **Validação de material**:
+   - modos de depuração `--debug-view albedo|normal|roughness|metal|lighting` ("só luz" com o material cinza 18 %);
+   - marcação em falsa cor de albedo fora de 0,03–0,90 e de metal parcial;
+   - um relatório de albedo por material na carga do pacote;
+   - na cena `colorchecker` e numa cena de pista, uma esfera cinza 18 % e uma cromada, comparadas com fotos de sonda
+     HDR da mesma condição.
+   É a ferramenta que acha erro de material sem adivinhar. Entra antes do incremento Cabine, porque ele depende disso.
