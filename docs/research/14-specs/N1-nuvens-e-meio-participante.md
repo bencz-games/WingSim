@@ -27,8 +27,10 @@ St do encoberto pelo LWC (chão/topo 0,221 → 0,154) e a transmissão das nuven
 Hernández-Andrés 2005): luz sob o encoberto de SBGR 6 535 K (medida publicada 6 320–6 450 K a 5–12° de sol), deck
 6 616–6 703 K (fotos 6 400–7 300 K); chuva ao meio-dia com o deck a 7 731 K (fotos 7 060–9 120 K); nevoeiro mais claro
 olhando para cima (céu/nível 1,22, fotos 1,23–1,29; cor 6 543 K, fotos 6 470–6 610 K). Em aberto: horizonte/deck na
-chuva 0,57 (céu encoberto padrão da CIE 0,59, uma foto 0,98; N1.2), a chuva ao nascer do sol a 9 000 K e os buracos
-pequenos do deck um pouco cheios (144 níveis contra 130 da referência; `main` 146). Seguimentos no §7.
+chuva 0,57 (céu encoberto padrão da CIE 0,59, uma foto 0,98; N1.2), a chuva ao nascer do sol a 9 000 K, os buracos
+pequenos do deck um pouco cheios (141 níveis contra 130 da referência; `main` 146) e, na órbita a 20°/s, a mudança
+compensada pelo movimento a 2,5× a do `main` (1 264–1 560 contra 516–655 ppm; era 15 000), com os *checks* de piscar e
+fantasma abaixo do `main` (FECHA 4.13). Seguimentos no §7.
 Fecha a FECHA 4.2, 4.3, 4.7, 4.12, 4.13, 4.14 (parte das nuvens e do meio) e a
 parte das nuvens da 4.15; as fotos de referência de cada condição estão em `data/cache/reference-photos` (pesquisa
 16 §10).
@@ -318,7 +320,16 @@ na ordem que tira primeiro os defeitos visíveis** (decisão do líder, 2026-10-
   só onde marcada. A/B intercalado (três pares, média da seção Clouds, ms; o `main` não tem a mediana): chuva 1,190–1,197
   (`main` 1,364–1,368), subida 1,265–1,268 (1,510–1,514), Cu em órbita 2,094–2,102 (2,224–2,225, uma corrida do `main`
   carregada 2,834), tempestade 1,592–1,610 (1,618–1,624), cabine 1,850–1,872 (2,402–2,409). A grade de luz do Nubis³ fica
-  para quando o custo voltar a apertar.
+  para quando o custo voltar a apertar. **2026-10-17, depois da correção do movimento** (sem o puxão espacial, caixa e
+  mistura em movimento rápido), A/B intercalado de novo: Cu em órbita 2,092–2,094 (`main` 2,219–2,225), tempestade
+  1,592–1,601 (1,617–1,620), cabine 1,827–1,866 (2,410–2,411), chuva 1,192–1,197 (1,363–1,365), subida 1,262–1,263
+  (1,514–1,521).
+- **Estabilidade em movimento rápido** (FECHA 4.13, 2026-10-17): na órbita a 20°/s a mudança que sobra depois de
+  compensar o movimento (registro de fase por *tile*) caiu de 14 600–15 460 para 1 264–1 560 ppm; o `main` fica em
+  516–655. O histórico bilinear perde para o Catmull-Rom nesse resíduo (943), mas o Catmull-Rom sobe a cabine acima do
+  `main` (1 820–1 860 ppm). A seguir: um histórico mais nítido que não afie o ruído nas bordas dos montantes (Catmull-Rom
+  com a caixa de recorte só onde o *span* casa, ou a referência `--cloud-reference` com histórico no mesmo caminho de
+  câmera como métrica de aceite).
 - **Encoberto ao sol baixo:** debaixo do St OVC do *preset* (τ ≈ 20) o transporte em colunas deixa passar 50 % da luz
   global limpa a 10° de sol (fotos de encoberto espesso: ~10 %), e o feixe quente pesa na cor (deck 5 990 K contra
   6 400–7 300 K das fotos). A medir: o δ-Eddington da coluna em μ₀ = 0,17 contra a referência de Bohren/adding.

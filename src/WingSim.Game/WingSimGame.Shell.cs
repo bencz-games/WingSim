@@ -33,6 +33,9 @@ public sealed partial class WingSimGame : ISimulatorShell
     private int _shotStage, _shotCounter;
     private int _menuDumpStart = -1;                    // --ui-screenshot --dump-frames: _shotCounter of the first recorded frame
     private readonly Stopwatch _menuSettleWatch = new(); // how long the recording has waited for the preview's terrain
+    // The recorded frames' wall time (reported: the read-back and the PNG write take ~0.27 s a frame; the preview itself
+    // advances 1/60 s per recorded frame, CaptureController.FrameStep).
+    private readonly Stopwatch _menuRecordWatch = new();
     private DisplayResolution[] _resolutions = [];
 
     private void CreateMenus()
@@ -840,9 +843,13 @@ public sealed partial class WingSimGame : ISimulatorShell
             return true;
         if (k < _options.ScreenshotFrames)
         {
+            if (k == 0)
+                _menuRecordWatch.Restart();
             _capture.RecordMenuFrame(Path.Combine(dumpDir, string.Create(CultureInfo.InvariantCulture, $"frame_{k:000}.png")));
             return true;
         }
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"Preview recorded {_options.ScreenshotFrames} frames in {_menuRecordWatch.Elapsed.TotalSeconds:0.000} s ({_menuRecordWatch.Elapsed.TotalMilliseconds / Math.Max(_options.ScreenshotFrames - 1, 1):0.0} ms of wall time per frame, read-back and PNG write included; the preview advances 1/60 s per frame)"));
         _capture.ReportStability();
         return false;
     }
